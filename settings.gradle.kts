@@ -14,7 +14,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Auvalys"
+rootProject.name = "Velora"
 
 include(":engine")
 include(":app")

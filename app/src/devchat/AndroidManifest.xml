@@ -3,9 +3,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
         <activity
-            android:name="com.auvalys.music.feature.live.DevChatActivity"
+            android:name="com.velora.music.feature.live.DevChatActivity"
             android:exported="true"
-            android:theme="@style/Theme.Auvalys"
+            android:theme="@style/Theme.Velora"
             android:windowSoftInputMode="adjustResize" />
     </application>
 </manifest>
