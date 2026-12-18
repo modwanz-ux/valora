@@ -1,8 +1,11 @@
 package com.velora.music.feature.library
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.IconButton
@@ -134,7 +137,7 @@ fun LibraryScreen(scope: ScreenScope) {
             else -> state.grid(tab).let { it.firstVisibleItemIndex to it.firstVisibleItemScrollOffset }
         }
     }
-    val head = LibHead(tab) { t ->
+    val head = LibHead(tab, onCreate = { creating = true }) { t ->
         if (t != tab) {
             state.searching = false
             state.query.value = ""
@@ -180,18 +183,53 @@ fun LibraryScreen(scope: ScreenScope) {
     }
 }
 
-/** The first item of every tab: the large title row and the underline tab row (spec 10.2). */
-private class LibHead(val tab: LibTab, val onTab: (LibTab) -> Unit)
+/** The first item of every tab: Velora header, Pustaka title + circular '+', and pill filter chips. */
+private class LibHead(val tab: LibTab, val onCreate: () -> Unit, val onTab: (LibTab) -> Unit)
 
 @Composable
-private fun LibHeadContent(head: LibHead, collapse: () -> Float) {
+private fun LibHeadContent(scope: ScreenScope, head: LibHead, collapse: () -> Float) {
+    val c = Au.colors
     Column(Modifier.fillMaxWidth()) {
-        LargeTitleRow(stringResource(R.string.library_title), collapse)
+        com.velora.music.ui.components.VeloraBrandHeader(scope)
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(22.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            LibTab.entries.forEach { t -> TextTab(tabLabel(t), t == head.tab) { head.onTab(t) } }
+            Text(stringResource(R.string.library_title), style = Ts.largeTitle, color = c.text, modifier = Modifier.weight(1f))
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(c.text)
+                    .specClick(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, scale = 0.94f, onClick = head.onCreate),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(LibIcons.Plus, stringResource(R.string.playlists_new), tint = c.background, modifier = Modifier.size(22.dp))
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            LibTab.entries.forEach { t ->
+                val selected = t == head.tab
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (selected) c.text else Color(0xFF171717))
+                        .then(if (!selected) Modifier.border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape) else Modifier)
+                        .specClick(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, scale = 0.96f) { head.onTab(t) }
+                        .padding(horizontal = 18.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        tabLabel(t),
+                        style = Ts.chip,
+                        color = if (selected) c.background else c.text,
+                        maxLines = 1,
+                    )
+                }
+            }
         }
     }
 }
@@ -238,10 +276,10 @@ private fun LibGrid(scope: ScreenScope, grid: LazyGridState, asGrid: Boolean, he
         LazyVerticalGrid(
             state = grid,
             columns = if (asGrid) GridCells.Adaptive(cell) else GridCells.Fixed(1),
-            contentPadding = PaddingValues(top = topRoom(), bottom = scope.bottomPadding.calculateBottomPadding() + if (endSpace) 88.dp else 0.dp),
+            contentPadding = PaddingValues(bottom = scope.bottomPadding.calculateBottomPadding() + if (endSpace) 88.dp else 0.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
-            item(key = "head", span = { GridItemSpan(maxLineSpan) }) { LibHeadContent(head) { headCollapse(grid.firstVisibleItemIndex, grid.firstVisibleItemScrollOffset, rowPx) } }
+            item(key = "head", span = { GridItemSpan(maxLineSpan) }) { LibHeadContent(scope, head) { headCollapse(grid.firstVisibleItemIndex, grid.firstVisibleItemScrollOffset, rowPx) } }
             content()
         }
     }
@@ -312,26 +350,61 @@ private fun <T> Chips(values: List<T>, selected: T, label: @Composable (T) -> St
     }
 }
 
-/** The Koleksi block (spec 10.6): the title and one bare 56 dp row per automatic list, filtered by the search text. */
+private data class LibShortcut(
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val title: String,
+    val subtitle: String,
+    val colors: List<Color>,
+    val route: Route,
+)
+
+/** 2-column 6-card Shortcut Library grid matching Screenshot 4. */
 @Composable
 private fun CollectionsBlock(scope: ScreenScope, query: String) {
-    val prefs = scope.graph.prefs
-    val n by prefs.state(LibraryPrefs.TopLength)
-    val rows =
-        listOfNotNull(
-            Triple(AuIcons.HeartFilled, stringResource(R.string.library_liked_songs), Route.Feature(PlaylistScreens.AUTO, mapOf("kind" to "liked"))),
-            Triple(SpecIcons.Offline, stringResource(R.string.library_downloaded_songs), Route.Feature(PlaylistScreens.AUTO, mapOf("kind" to "downloaded"))),
-            Triple(SpecIcons.Cached, stringResource(R.string.library_cached_songs), Route.Feature(PlaylistScreens.CACHED)),
-            Triple(AuIcons.Storage, stringResource(R.string.library_on_device), Route.Feature(LocalScreens.ON_DEVICE)),
-            Triple(AuIcons.TrendingUp, stringResource(R.string.library_my_top, n.coerceIn(1, 100)), Route.Feature(PlaylistScreens.TOP)),
-            Triple(AuIcons.Upload, stringResource(R.string.library_uploaded_songs), Route.Feature(PlaylistScreens.AUTO, mapOf("kind" to "uploaded"))),
-        )
+    val c = Au.colors
+    val cards = listOf(
+        LibShortcut(AuIcons.HeartFilled, "Disukai", "Lagu favorit", listOf(Color(0xFF9B6BFF), Color(0xFF6C47FF)), Route.Feature(PlaylistScreens.AUTO, mapOf("kind" to "liked"))),
+        LibShortcut(AuIcons.TrendingUp, "Terakhir diputar", "Riwayat putar", listOf(Color(0xFF5B9BF8), Color(0xFF3572E6)), Route.Feature(com.velora.music.ui.screens.common.YtScreens.HISTORY)),
+        LibShortcut(SpecIcons.Offline, "Diunduh", "Musik offline", listOf(Color(0xFF3BB59B), Color(0xFF248F7E)), Route.Feature(PlaylistScreens.AUTO, mapOf("kind" to "downloaded"))),
+        LibShortcut(AuIcons.Storage, "Di HP", "FLAC & file lokal", listOf(Color(0xFF3B6EF6), Color(0xFF1E44B8)), Route.Feature(LocalScreens.ON_DEVICE)),
+        LibShortcut(AuIcons.Radio, "Dengar Bersama", "Ruang & obrolan", listOf(Color(0xFFD65DB1), Color(0xFF7B52F4)), com.velora.music.feature.live.LiveNav.roomRoute),
+        LibShortcut(AuIcons.PlaylistPlay, "Tersimpan", "Playlist & koleksi", listOf(Color(0xFFF26B5B), Color(0xFFE8964A)), Route.Feature(PlaylistScreens.CACHED)),
+    )
     val f = Text.fold(query.trim())
-    val shown = if (f.isEmpty()) rows else rows.filter { Text.matches(it.second, f) }
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp)) {
-        Text(stringResource(R.string.library_collections), style = Ts.section, color = Au.colors.text, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-        if (f.isEmpty()) LibraryExtensions.collectionsTop?.invoke(scope)
-        shown.forEach { (icon, label, route) -> CollectionRow(icon, label) { scope.open(route) } }
+    val shown = if (f.isEmpty()) cards else cards.filter { Text.matches(it.title, f) || Text.matches(it.subtitle, f) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        shown.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { card ->
+                    val shape = RoundedCornerShape(16.dp)
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(68.dp)
+                            .clip(shape)
+                            .background(Color(0xFF171717))
+                            .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
+                            .specClick(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, scale = 0.97f) { scope.open(card.route) },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(62.dp, 68.dp)
+                                .background(Brush.linearGradient(card.colors)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(card.icon, contentDescription = card.title, tint = Color.White, modifier = Modifier.size(24.dp))
+                        }
+                        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                            Text(card.title, style = Ts.rowTitleSmall, color = c.text, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            Spacer(Modifier.size(2.dp))
+                            Text(card.subtitle, style = Ts.caption, color = c.muted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
     }
 }
 
@@ -557,8 +630,8 @@ private fun SongsTab(scope: ScreenScope, state: LibraryState, head: LibHead) {
     val allTitle = stringResource(R.string.library_all_songs)
     val list = state.songList
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(state = list, contentPadding = PaddingValues(top = topRoom(), bottom = scope.bottomPadding.calculateBottomPadding()), modifier = Modifier.fillMaxSize()) {
-            item(key = "head") { LibHeadContent(head) { headCollapse(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset, rowPx) } }
+        LazyColumn(state = list, contentPadding = PaddingValues(bottom = scope.bottomPadding.calculateBottomPadding()), modifier = Modifier.fillMaxSize()) {
+            item(key = "head") { LibHeadContent(scope, head) { headCollapse(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset, rowPx) } }
             item(key = "chips") { Chips(SongFilter.entries, filter, { songFilterLabel(it) }) { prefs.put(LibraryPrefs.SongFilterBy, it) } }
             item(key = "header") {
                 TabHeader(
@@ -780,8 +853,8 @@ private fun PodcastsTab(scope: ScreenScope, state: LibraryState, head: LibHead) 
             refreshing = false
         }
     }) {
-        LazyColumn(state = list, contentPadding = PaddingValues(top = topRoom(), bottom = scope.bottomPadding.calculateBottomPadding()), modifier = Modifier.fillMaxSize()) {
-            item(key = "head") { LibHeadContent(head) { headCollapse(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset, rowPx) } }
+        LazyColumn(state = list, contentPadding = PaddingValues(bottom = scope.bottomPadding.calculateBottomPadding()), modifier = Modifier.fillMaxSize()) {
+            item(key = "head") { LibHeadContent(scope, head) { headCollapse(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset, rowPx) } }
             item(key = "chips") { Chips(PodcastFilter.entries, filter, { podcastFilterLabel(it) }) { prefs.put(LibraryPrefs.PodcastFilterBy, it) } }
             if (d == null) return@LazyColumn
             when (filter) {

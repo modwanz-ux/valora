@@ -584,7 +584,11 @@ private fun DiscoveryBlock(d: DiscoveryData, screen: ScreenScope?, actions: Item
             }
         }
         DiscoverySection(stringResource(R.string.search_browse_all), Modifier.iosEntrance(index)) {
-            TileGrid(Discovery.TILES.map { (label, query) -> label to { onQuery(query) } })
+            ColoredDotTileGrid(
+                Discovery.TILES.mapIndexed { idx, (label, query) ->
+                    Triple(label, Color(Discovery.COLORS[idx % Discovery.COLORS.size])) { onQuery(query) }
+                },
+            )
         }
         Spacer(Modifier.height(0.dp))
     }
@@ -596,6 +600,36 @@ private fun DiscoverySection(title: String, modifier: Modifier = Modifier, conte
         Text(title, style = Ts.section, color = Au.colors.text, modifier = Modifier.padding(horizontal = 20.dp))
         Spacer(Modifier.height(12.dp))
         content()
+    }
+}
+
+/** Charcoal 2-column category cards with colored dot matching Screenshot 3. */
+@Composable
+private fun ColoredDotTileGrid(tiles: List<Triple<String, Color, () -> Unit>>) {
+    Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        tiles.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { (label, dotColor, onClick) ->
+                    val interactions = remember { MutableInteractionSource() }
+                    Row(
+                        Modifier
+                            .weight(1f)
+                            .height(58.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFF171717))
+                            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
+                            .specClick(interactions, scale = 0.97f, onClick = onClick)
+                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(10.dp).clip(CircleShape).background(dotColor))
+                        Spacer(Modifier.width(12.dp))
+                        Text(label, style = Ts.rowTitleSmall.copy(fontWeight = FontWeight.Bold), color = Au.colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
     }
 }
 

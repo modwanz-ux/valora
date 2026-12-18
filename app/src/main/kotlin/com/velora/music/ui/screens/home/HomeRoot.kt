@@ -184,9 +184,10 @@ fun HomeRoot(entry: Entry, yt: YouTubeMusic, actions: ItemActions, open: (Route)
                 Box(Modifier.fillMaxSize().then(if (frost != null) Modifier.layerBackdrop(frost) else Modifier)) {
                 LazyColumn(
                     state = list,
-                    contentPadding = PaddingValues(top = top, bottom = bottomPadding.calculateBottomPadding()),
+                    contentPadding = PaddingValues(bottom = bottomPadding.calculateBottomPadding()),
                     modifier = Modifier.fillMaxSize(),
                 ) {
+                    item(key = "brand-header") { com.velora.music.ui.components.VeloraBrandHeader(screen) }
                     if (chip == null) {
                         item(key = "greeting") {
                             Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {

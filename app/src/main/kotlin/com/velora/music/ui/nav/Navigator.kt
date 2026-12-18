@@ -22,6 +22,8 @@ import java.util.UUID
 sealed interface Route {
     data object Home : Route
 
+    data object Explore : Route
+
     data object Search : Route
 
     /** The Library tab; it shows the screen a feature registered as "library". */
@@ -63,7 +65,7 @@ class Entry(val route: Route) {
  * [startTab] is the "Default open tab" setting (0 Home, 1 Search, 2 Library) or a launcher shortcut.
  */
 class Navigator(startTab: Int = TAB_HOME) {
-    val tabs = listOf(Route.Home, Route.Search, Route.Library, Route.You)
+    val tabs = listOf(Route.Home, Route.Explore, Route.Search, Route.Library)
     private val stacks = tabs.map { mutableStateListOf(Entry(it)) }
 
     var tab by mutableIntStateOf(startTab.coerceIn(0, tabs.lastIndex))
@@ -173,8 +175,9 @@ class Navigator(startTab: Int = TAB_HOME) {
 
     companion object {
         const val TAB_HOME = 0
-        const val TAB_SEARCH = 1
-        const val TAB_LIBRARY = 2
+        const val TAB_EXPLORE = 1
+        const val TAB_SEARCH = 2
+        const val TAB_LIBRARY = 3
         const val TAB_YOU = 3
 
         /** Feature screens that exist once in the app (the Dengar Bersama room); features add theirs at start. */

@@ -370,7 +370,7 @@ fun AppRoot(graph: AppGraph, player: PlayerConnection, onExit: () -> Unit) {
                 if (rail) {
                     val railShade =
                         androidx.compose.animation.core.animateFloatAsState(
-                            nav.current.route.let { if (it == Route.Home || it == Route.Library || it == Route.You) 1f else 0f },
+                            nav.current.route.let { if (it == Route.Home || it == Route.Explore || it == Route.Library || it == Route.You) 1f else 0f },
                             tween(350, easing = FastOutSlowInEasing),
                             label = "railShade",
                         )
@@ -398,6 +398,7 @@ fun AppRoot(graph: AppGraph, player: PlayerConnection, onExit: () -> Unit) {
                                 saveable.SaveableStateProvider(entry.key) {
                                     when (val r = entry.route) {
                                         Route.Home -> HomeScreen(entry, yt, radioActions, nav::open, bottom, scopeOf(entry, forActions = radioActions))
+                                        Route.Explore -> com.velora.music.feature.explore.ExploreTabScreen(scopeOf(entry, forActions = radioActions), radioActions)
                                         is Route.Settings -> SettingsHub(scopeOf(entry), r)
                                         is Route.Feature ->
                                             Features.screen(r.screenId)?.Content(scopeOf(entry, r.args))

@@ -41,16 +41,16 @@ object HomeLayout {
     const val INSET = 20f
 
     /** Space between two cards of a shelf (and between the columns of a grid). */
-    const val GAP = 14f
+    const val GAP = 12f
 
     /** How much of the next card shows at the right edge when a shelf rests. */
-    const val PEEK = 32f
+    const val PEEK = 28f
 
     /** Space above a section title (the rhythm between two sections). */
-    const val SECTION_TOP = 32f
+    const val SECTION_TOP = 28f
 
     /** Space between a section title and its shelf. */
-    const val HEADER_BOTTOM = 14f
+    const val HEADER_BOTTOM = 12f
 
     /** Height of one row of a song grid. */
     const val SONG_ROW = 64f
@@ -60,7 +60,7 @@ object HomeLayout {
 
     /** Rows of the mood grid and the height of one mood tile. */
     const val MOOD_ROWS = 3
-    const val MOOD_HEIGHT = 56f
+    const val MOOD_HEIGHT = 52f
     const val MOOD_GAP = 10f
 
     /** Space between the rows of "Andalan kamu". */

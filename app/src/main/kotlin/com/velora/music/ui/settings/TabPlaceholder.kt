@@ -35,6 +35,7 @@ fun TabPlaceholder(route: Route?, scope: ScreenScope) {
     val title =
         when (route) {
             Route.Library -> R.string.look_tab_library
+            Route.Explore -> R.string.look_tab_explore
             Route.You -> R.string.look_tab_you
             else -> null
         }

@@ -117,9 +117,15 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sign
 
-private val tabLabels = listOf(R.string.look_tab_home, R.string.look_tab_search, R.string.look_tab_library, R.string.look_tab_you)
+private val tabLabels = listOf(R.string.look_tab_home, R.string.look_tab_explore, R.string.look_tab_search, R.string.look_tab_library)
 
-private fun tabIcon(i: Int, selected: Boolean = true): ImageVector = AuIcons.tab(i, selected)
+private fun tabIcon(i: Int, selected: Boolean = true): ImageVector =
+    when (i) {
+        0 -> AuIcons.tab(0, selected)
+        1 -> AuIcons.Explore
+        2 -> AuIcons.tab(1, selected)
+        else -> AuIcons.tab(2, selected)
+    }
 
 /**
  * Folding of the Kaca bar on scroll (spec 5.5): the scrolled distance is summed per direction (reset when the direction

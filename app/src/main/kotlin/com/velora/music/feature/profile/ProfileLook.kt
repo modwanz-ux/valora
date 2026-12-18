@@ -62,10 +62,10 @@ import com.velora.music.ui.theme.pressScale
  */
 
 internal object ProfileLook {
-    val GroupShape: androidx.compose.ui.graphics.Shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
+    val GroupShape: androidx.compose.ui.graphics.Shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
 
     /** The space between two groups (with or without a title). */
-    val GroupGap: Dp = 24.dp
+    val GroupGap: Dp = 28.dp
 }
 
 /** The name under the photo: 26 / 32 sp in the title weight, drawn a little tighter. */
@@ -144,7 +144,7 @@ internal fun ProfileStatValue(number: String?, unit: String, icon: ImageVector? 
 internal fun InsetGroup(color: Color, modifier: Modifier = Modifier, inset: Dp = 16.dp, content: @Composable () -> Unit) {
     val shape = ProfileLook.GroupShape
     DividedColumn(
-        modifier.padding(horizontal = 16.dp).fillMaxWidth().background(color, shape).border(hairlineDp(), Au.colors.line, shape).clip(shape),
+        modifier.padding(horizontal = 16.dp).fillMaxWidth().background(color, shape).clip(shape),
         color = IosPop.hairline(Au.colors.dark),
         thickness = hairlineDp(),
         start = inset,

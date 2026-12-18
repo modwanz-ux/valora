@@ -2,6 +2,7 @@
 <resources>
     <!-- tabs -->
     <string name="look_tab_home">Home</string>
+    <string name="look_tab_explore">Explore</string>
     <string name="look_tab_search">Search</string>
     <string name="look_tab_library">Library</string>
     <string name="look_tab_you">You</string>

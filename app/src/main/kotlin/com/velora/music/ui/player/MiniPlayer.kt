@@ -257,21 +257,17 @@ fun MiniPlayer(
         if (background == MiniPlayerBackground.GRADIENT || background == MiniPlayerBackground.BLUR) {
             CoverBackdrop(item, blur = background == MiniPlayerBackground.BLUR)
         }
-        // Integrated 2.5 dp luminous gradient progress strip along the bottom edge of the capsule
+        // Subtle 2 dp progress strip along the bottom edge of the floating capsule
         Box(
-            // its own layer: the strip moves ten times a second without redrawing the mini player and its glass
             Modifier.fillMaxSize().graphicsLayer().drawWithContent {
                 drawContent()
                 val dur = player.durationMs
                 val f = if (dur > 0) (position.value.toFloat() / dur).coerceIn(0f, 1f) else 0f
-                val h = 2.5.dp.toPx()
+                val h = 2.dp.toPx()
                 val y = size.height - h
                 drawRect(trackColor, topLeft = Offset(0f, y), size = Size(size.width, h))
-                if (f > 0f) {
-                    val progressBrush = Brush.horizontalGradient(listOf(fillColor.copy(alpha = 0.65f), fillColor))
-                    if (rtl) drawRect(progressBrush, topLeft = Offset(size.width * (1f - f), y), size = Size(size.width * f, h))
-                    else drawRect(progressBrush, topLeft = Offset(0f, y), size = Size(size.width * f, h))
-                }
+                if (rtl) drawRect(fillColor, topLeft = Offset(size.width * (1f - f), y), size = Size(size.width * f, h))
+                else drawRect(fillColor, topLeft = Offset(0f, y), size = Size(size.width * f, h))
             },
         )
         Row(

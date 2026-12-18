@@ -38,35 +38,35 @@ import com.materialkolor.rememberDynamicColorScheme
  */
 @Immutable
 data class Palette(
-    val background: Color = Color(0xFF07080B),
-    val surface: Color = Color(0xFF111318),
-    val surfaceHigh: Color = Color(0xFF191C24),
-    val line: Color = Color(0x18FFFFFF),
-    val text: Color = Color(0xFFF6F7FA),
-    val muted: Color = Color(0xFFA8AFBE),
-    val faint: Color = Color(0xFF737B8C),
-    val accent: Color = Color(0xFFE6C78A),
-    val accentSoft: Color = Color(0x24E6C78A),
-    val onAccent: Color = Color(0xFF0A0B0E),
-    val surfaceHigher: Color = Color(0xFF242833),
+    val background: Color = Color(0xFF101010),
+    val surface: Color = Color(0xFF171717),
+    val surfaceHigh: Color = Color(0xFF1E1E1E),
+    val line: Color = Color(0x1FFFFFFF),
+    val text: Color = Color(0xFFFFFFFF),
+    val muted: Color = Color(0xFFA0A0A0),
+    val faint: Color = Color(0xFF6E6E6E),
+    val accent: Color = Color(0xFFFFFFFF),
+    val accentSoft: Color = Color(0x1FFFFFFF),
+    val onAccent: Color = Color(0xFF101010),
+    val surfaceHigher: Color = Color(0xFF282828),
     val scrim: Color = Color(0x99000000),
     val error: Color = Color(0xFFFF8A80),
     val dark: Boolean = true,
     val pureBlack: Boolean = false,
     /** True when the accent is the ink (Neutral, and Cover while no usable cover colour is known). */
-    val neutral: Boolean = false,
+    val neutral: Boolean = true,
     /** Second accent (player button colour "Tertiary"). */
     val tertiary: Color = Brand.Cyan,
     /** The playing cover's tint for washes (headers, sheets, dialogs, menus); Unspecified = none. */
     val coverTint: Color = Color.Unspecified,
     /** Sheets, menus and dialogs: the opaque surface-1 pane (tier 3 overlay). */
-    val sheet: Color = Color(0xFF111318),
-    /** Grouped rows inside a sheet: the control-glass fill laid over the sheet (white 12 % dark; ink 7 % + white 46 % light). */
-    val sheetGroup: Color = Color(0xFF1B1E26),
+    val sheet: Color = Color(0xFF171717),
+    /** Grouped rows inside a sheet: the control-glass fill laid over the sheet. */
+    val sheetGroup: Color = Color(0xFF222222),
     /** Text on [error]. */
-    val onError: Color = Color(0xFF07080B),
+    val onError: Color = Color(0xFF101010),
     /** Danger at 12 % laid over the page, opaque. */
-    val errorContainer: Color = Color(0xFF28191B),
+    val errorContainer: Color = Color(0xFF281B1D),
 )
 
 /**
@@ -81,20 +81,20 @@ data class Palette(
  */
 @Immutable
 data class Type(
-    val display: TextStyle = TextStyle(fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp),
-    val title: TextStyle = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp),
+    val display: TextStyle = TextStyle(fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp),
+    val title: TextStyle = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold),
     val item: TextStyle = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
     val body: TextStyle = TextStyle(fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Normal),
     val small: TextStyle = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium),
-    val label: TextStyle = TextStyle(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp),
-    val pageTitle: TextStyle = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp),
-    val playerHeadline: TextStyle = TextStyle(fontSize = 25.sp, lineHeight = 31.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.35).sp),
+    val label: TextStyle = TextStyle(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold),
+    val pageTitle: TextStyle = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold),
+    val playerHeadline: TextStyle = TextStyle(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold),
     val itemSmall: TextStyle = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold),
     val caption: TextStyle = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum"),
     val button: TextStyle = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold),
     val chip: TextStyle = TextStyle(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold),
-    val hero: TextStyle = TextStyle(fontSize = 34.sp, lineHeight = 38.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp),
-    val headline: TextStyle = TextStyle(fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.35).sp),
+    val hero: TextStyle = TextStyle(fontSize = 34.sp, lineHeight = 38.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp),
+    val headline: TextStyle = TextStyle(fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp),
 )
 
 /** Look settings that many components need while drawing. */
