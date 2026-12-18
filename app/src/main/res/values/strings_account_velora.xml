@@ -13,7 +13,7 @@
     <string name="account_velora_no_browser">Perlu browser untuk masuk</string>
     <string name="account_velora_sign_in_failed">Gagal masuk. Coba lagi.</string>
     <string name="account_velora_sign_in_expired">Waktu masuk habis. Coba lagi.</string>
-    <string name="account_velora_unavailable">Gunakan akun Velora (username & password)</string>
+    <string name="account_velora_unavailable">Gunakan akun Velora (username &amp; password)</string>
     <string name="account_velora_gone">Akun tidak ditemukan. Masuk lagi.</string>
 
     <string name="account_velora_backup_now">Cadangkan sekarang</string>
