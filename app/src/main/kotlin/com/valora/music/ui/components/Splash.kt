@@ -200,9 +200,6 @@ object Splash {
                 contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    val density = LocalDensity.current
-                    val shiftX = with(density) { 48.dp.toPx() }
-                    val shiftY = with(density) { 28.dp.toPx() }
                     val logoPainter = painterResource(R.drawable.ic_launcher_valora_fg)
                     Box(
                         modifier = Modifier
@@ -210,10 +207,10 @@ object Splash {
                             .drawBehind {
                                 if (!warm) {
                                     val t = time()
-                                    // Impact halo blooms right as Piece 1 & Piece 2 unite at t ~ 480ms
-                                    val bloom = Decelerate.transform(step(t, 440f, 340f))
-                                    val settle = 1f - 0.32f * step(t, 760f, 480f)
-                                    val a = (0.30f * bloom * settle).coerceIn(0f, 1f)
+                                    // Soft glow blooms once the "V" finishes being written (~640ms)
+                                    val bloom = Decelerate.transform(step(t, 600f, 340f))
+                                    val settle = 1f - 0.28f * step(t, 920f, 360f)
+                                    val a = (0.28f * bloom * settle).coerceIn(0f, 1f)
                                     if (a > 0.005f) {
                                         drawCircle(
                                             brush = Brush.radialGradient(
@@ -225,11 +222,39 @@ object Splash {
                                             center = center,
                                         )
                                     }
+                                    // Traveling luminous pen-tip glint following the "V" stroke
+                                    val p1 = Decelerate.transform(step(t, 0f, 350f))
+                                    val p2 = Decelerate.transform(step(t, 330f, 350f))
+                                    val tipAlpha = (step(t, 0f, 60f) * (1f - step(t, 640f, 120f))).coerceIn(0f, 1f)
+                                    if (tipAlpha > 0.01f) {
+                                        val w = size.width
+                                        val h = size.height
+                                        val tip = if (t < 340f) {
+                                            Offset(
+                                                x = w * (0.27f + (0.50f - 0.27f) * p1),
+                                                y = h * (0.23f + (0.76f - 0.23f) * p1),
+                                            )
+                                        } else {
+                                            Offset(
+                                                x = w * (0.50f + (0.73f - 0.50f) * p2),
+                                                y = h * (0.76f + (0.23f - 0.76f) * p2),
+                                            )
+                                        }
+                                        drawCircle(
+                                            brush = Brush.radialGradient(
+                                                colors = listOf(Color.White.copy(alpha = 0.72f * tipAlpha), Color.Transparent),
+                                                center = tip,
+                                                radius = w * 0.14f,
+                                            ),
+                                            radius = w * 0.14f,
+                                            center = tip,
+                                        )
+                                    }
                                 }
                             },
                         contentAlignment = Alignment.Center,
                     ) {
-                        // Potongan 2 (lengan kanan V): meluncur masuk dari kanan-atas menuju tengah
+                        // Goresan 1 (kiri-atas turun ke bawah): mengungkap lengan kiri V dari atas ke bawah
                         Image(
                             painter = logoPainter,
                             contentDescription = null,
@@ -237,28 +262,21 @@ object Splash {
                             modifier = Modifier
                                 .size(116.dp)
                                 .graphicsLayer {
-                                    if (warm) {
-                                        alpha = 0f
-                                    } else {
-                                        val t = time()
-                                        val p = step(t, 60f, 480f)
-                                        val e = Decelerate.transform(p)
-                                        val hideAfterMerge = 1f - step(t, 560f, 70f)
-                                        translationX = (1f - e) * shiftX
-                                        translationY = -(1f - e) * shiftY
-                                        rotationZ = (1f - e) * 18f
-                                        scaleX = (0.86f + 0.14f * e) * 1.18f
-                                        scaleY = (0.86f + 0.14f * e) * 1.18f
-                                        alpha = ((p / 0.4f).coerceIn(0f, 1f) * hideAfterMerge).coerceIn(0f, 1f)
-                                    }
+                                    scaleX = 1.18f
+                                    scaleY = 1.18f
+                                    alpha = if (warm) 0f else (1f - step(t = time(), start = 690f, duration = 70f)).coerceIn(0f, 1f)
                                 }
                                 .drawWithContent {
-                                    clipRect(left = size.width * 0.495f, top = 0f, right = size.width, bottom = size.height) {
-                                        this@drawWithContent.drawContent()
+                                    val p1 = Decelerate.transform(step(time(), 0f, 350f))
+                                    if (p1 > 0.001f) {
+                                        val revealY = size.height * (0.14f + 0.76f * p1)
+                                        clipRect(left = 0f, top = 0f, right = size.width * 0.515f, bottom = revealY) {
+                                            this@drawWithContent.drawContent()
+                                        }
                                     }
                                 },
                         )
-                        // Potongan 1 (lengan kiri V): meluncur masuk dari kiri-atas menyatu dengan potongan kanan
+                        // Goresan 2 (dari ujung bawah naik ke kanan-atas): mengungkap lengan kanan V dari bawah ke atas
                         Image(
                             painter = logoPainter,
                             contentDescription = null,
@@ -266,28 +284,21 @@ object Splash {
                             modifier = Modifier
                                 .size(116.dp)
                                 .graphicsLayer {
-                                    if (warm) {
-                                        alpha = 0f
-                                    } else {
-                                        val t = time()
-                                        val p = step(t, 0f, 480f)
-                                        val e = Decelerate.transform(p)
-                                        val hideAfterMerge = 1f - step(t, 560f, 70f)
-                                        translationX = -(1f - e) * shiftX
-                                        translationY = -(1f - e) * shiftY
-                                        rotationZ = -(1f - e) * 18f
-                                        scaleX = (0.86f + 0.14f * e) * 1.18f
-                                        scaleY = (0.86f + 0.14f * e) * 1.18f
-                                        alpha = ((p / 0.4f).coerceIn(0f, 1f) * hideAfterMerge).coerceIn(0f, 1f)
-                                    }
+                                    scaleX = 1.18f
+                                    scaleY = 1.18f
+                                    alpha = if (warm) 0f else (1f - step(t = time(), start = 690f, duration = 70f)).coerceIn(0f, 1f)
                                 }
                                 .drawWithContent {
-                                    clipRect(left = 0f, top = 0f, right = size.width * 0.505f, bottom = size.height) {
-                                        this@drawWithContent.drawContent()
+                                    val p2 = Decelerate.transform(step(time(), 330f, 350f))
+                                    if (p2 > 0.001f) {
+                                        val revealTop = size.height * (0.90f - 0.76f * p2)
+                                        clipRect(left = size.width * 0.485f, top = revealTop, right = size.width, bottom = size.height) {
+                                            this@drawWithContent.drawContent()
+                                        }
                                     }
                                 },
                         )
-                        // Logo V utuh: muncul mulus tepat saat kedua potongan bersatu dengan efek lock-in pulse
+                        // Logo V utuh: mengunci mulus tepat setelah goresan selesai tanpa garis sambungan
                         Image(
                             painter = logoPainter,
                             contentDescription = "Valora",
@@ -299,19 +310,19 @@ object Splash {
                                         alpha = 0f
                                     } else {
                                         val t = time()
-                                        val mergeIn = step(t, 500f, 90f)
-                                        val lockBounce = 1f + 0.065f * kotlin.math.sin(step(t, 520f, 340f) * Math.PI.toFloat())
-                                        scaleX = 1.18f * lockBounce
-                                        scaleY = 1.18f * lockBounce
-                                        alpha = mergeIn.coerceIn(0f, 1f)
+                                        val finishIn = step(t, 650f, 80f)
+                                        val finishPulse = 1f + 0.045f * kotlin.math.sin(step(t, 660f, 320f) * Math.PI.toFloat())
+                                        scaleX = 1.18f * finishPulse
+                                        scaleY = 1.18f * finishPulse
+                                        alpha = finishIn.coerceIn(0f, 1f)
                                     }
                                 },
                         )
                     }
                     Spacer(Modifier.height(8.dp))
-                    Letters("VALORA", wordStyle.copy(fontSize = 24.sp, letterSpacing = 2.4.sp), if (warm) background else Color.White, time, start = 580f, stagger = 34f, duration = 340f, rise = 12f, spread = 0f)
+                    Letters("VALORA", wordStyle.copy(fontSize = 24.sp, letterSpacing = 2.4.sp), if (warm) background else Color.White, time, start = 640f, stagger = 34f, duration = 320f, rise = 12f, spread = 0f)
                     Spacer(Modifier.height(4.dp))
-                    Letters("Music", tagStyle.copy(fontSize = 12.sp, letterSpacing = 1.0.sp), (if (warm) background else Color.White).copy(alpha = 0.55f), time, start = 820f, stagger = 0f, duration = 320f, rise = 6f, spread = 0f)
+                    Letters("Music", tagStyle.copy(fontSize = 12.sp, letterSpacing = 1.0.sp), (if (warm) background else Color.White).copy(alpha = 0.55f), time, start = 860f, stagger = 0f, duration = 300f, rise = 6f, spread = 0f)
                 }
             }
         }
