@@ -1,6 +1,10 @@
 package com.valora.music.ui.components
 
 import androidx.compose.foundation.Canvas
+import com.valora.music.R
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -355,16 +359,14 @@ private fun ValoraProfileQuickDialog(
 
 @Composable
 internal fun ValoraWaveformGlyph(color: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
-        val heights = floatArrayOf(0.55f, 0.92f, 0.48f, 0.78f, 0.42f)
-        val count = heights.size
-        val barW = size.width / (count * 2f - 1f)
-        val radius = CornerRadius(barW / 2f, barW / 2f)
-        for (i in 0 until count) {
-            val h = size.height * heights[i]
-            val x = i * barW * 2f
-            val y = (size.height - h) / 2f
-            drawRoundRect(color = color, topLeft = Offset(x, y), size = Size(barW, h), cornerRadius = radius)
-        }
-    }
+    // Renders the custom glossy Valora "V" logo (scaled to fill past adaptive-icon safe padding)
+    Image(
+        painter = painterResource(R.drawable.ic_launcher_valora_fg),
+        contentDescription = "Valora",
+        contentScale = ContentScale.Fit,
+        modifier = modifier.graphicsLayer {
+            scaleX = 1.55f
+            scaleY = 1.55f
+        },
+    )
 }

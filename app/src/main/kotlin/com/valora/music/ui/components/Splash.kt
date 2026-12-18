@@ -6,6 +6,11 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -203,11 +208,59 @@ object Splash {
                 contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    ValoraWaveformGlyph(color = if (warm) background else Color.White, modifier = Modifier.size(64.dp))
-                    Spacer(Modifier.height(18.dp))
-                    Letters("VALORA", wordStyle.copy(fontSize = 24.sp, letterSpacing = 2.sp), if (warm) background else Color.White, time, start = 300f, stagger = 32f, duration = 340f, rise = 12f, spread = 0f)
+                    val density = LocalDensity.current
+                    val risePx = with(density) { 18.dp.toPx() }
+                    Box(
+                        modifier = Modifier
+                            .size(118.dp)
+                            .drawBehind {
+                                if (!warm) {
+                                    val t = time()
+                                    val glowIn = Decelerate.transform(step(t, 80f, 520f))
+                                    val pulse = 1f - 0.14f * step(t, 560f, 500f)
+                                    val a = (0.24f * glowIn * pulse).coerceIn(0f, 1f)
+                                    if (a > 0.005f) {
+                                        drawCircle(
+                                            brush = Brush.radialGradient(
+                                                colors = listOf(Color.White.copy(alpha = a), Color.Transparent),
+                                                center = center,
+                                                radius = size.minDimension * 0.62f * (0.75f + 0.25f * glowIn),
+                                            ),
+                                            radius = size.minDimension * 0.62f,
+                                            center = center,
+                                        )
+                                    }
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.ic_launcher_valora_fg),
+                            contentDescription = "Valora",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .size(112.dp)
+                                .graphicsLayer {
+                                    if (warm) {
+                                        alpha = 0f
+                                    } else {
+                                        val t = time()
+                                        val pIn = step(t, 0f, 520f)
+                                        val s = 0.68f + 0.32f * Rise.transform(pIn)
+                                        val settle = 1f + 0.03f * kotlin.math.sin(step(t, 420f, 600f) * Math.PI.toFloat())
+                                        scaleX = s * settle * 1.18f
+                                        scaleY = s * settle * 1.18f
+                                        translationY = (1f - Decelerate.transform(pIn)) * risePx
+                                        rotationZ = -6f * (1f - Decelerate.transform(pIn))
+                                        alpha = (pIn / 0.55f).coerceIn(0f, 1f)
+                                    }
+                                },
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Letters("VALORA", wordStyle.copy(fontSize = 24.sp, letterSpacing = 2.4.sp), if (warm) background else Color.White, time, start = 340f, stagger = 34f, duration = 340f, rise = 12f, spread = 0f)
                     Spacer(Modifier.height(4.dp))
-                    Letters("Music", tagStyle.copy(fontSize = 12.sp, letterSpacing = 0.8.sp), (if (warm) background else Color.White).copy(alpha = 0.55f), time, start = 560f, stagger = 0f, duration = 320f, rise = 6f, spread = 0f)
+                    Letters("Music", tagStyle.copy(fontSize = 12.sp, letterSpacing = 1.0.sp), (if (warm) background else Color.White).copy(alpha = 0.55f), time, start = 580f, stagger = 0f, duration = 320f, rise = 6f, spread = 0f)
                 }
             }
         }
