@@ -29,10 +29,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -48,17 +50,20 @@ import com.valora.music.ui.theme.AppFont
 import com.valora.music.ui.theme.fontFamilyOf
 import kotlinx.coroutines.delay
 import kotlin.math.PI
+import kotlin.math.hypot
 import kotlin.math.sin
 
 /**
- * VALORA Splash Screen — CINEMATIC LUXURY SHINE (0–2100 ms).
+ * VALORA Splash Screen — DIAGONAL LIGHT BEAM (0–1850 ms).
  *
- * - 0–420 ms: Pure #000000 emergence — original glossy 3D V logo fades in with gentle scale-up & soft studio aura.
- * - 380–1260 ms: Signature diagonal Shine sweep — dual-band specular light glides across the V surface (masked strictly via SrcAtop).
- * - 760–1560 ms: Identity reveal — "VALORA" & minimalist "MUSIC" rise smoothly, followed by a subtle shine across "VALORA".
- * - 1600–2100 ms: Seamless crossfade exit directly into the prebuilt app screen (zero blank black frame).
+ * - 0–1020 ms: A volumetric white diagonal light beam sweeps from top-left to bottom-right across pure #000000 black,
+ *   illuminating the center with soft studio radiance.
+ * - 220–980 ms: As the beam crosses the center, the locked original glossy 3D V asset (R.drawable.ic_launcher_valora_fg)
+ *   emerges with a surface-masked specular highlight glint (SrcAtop).
+ * - 700–1380 ms: "VALORA" wordmark and minimalist "MUSIC" subtitle fade and rise cleanly into place.
+ * - 1450–1850 ms: Seamless crossfade exit directly into the prebuilt app screen (zero blank black frame).
  *
- * Uses the original locked glossy 3D V asset (R.drawable.ic_launcher_valora_fg) and honors system Reduce Motion.
+ * Hardware-accelerated Compose drawing, zero new PNGs, honors system Reduce Motion.
  */
 object Splash {
     @Volatile private var played = false
@@ -67,14 +72,14 @@ object Splash {
     var gone by mutableStateOf(false)
         private set
 
-    private const val MOTION_END = 1400f
-    private const val PREBUILD_AT = 1100f
+    private const val MOTION_END = 1450f
+    private const val PREBUILD_AT = 1150f
     private const val EXIT_MS = 400
     private const val STILL_MS = 550L
     private const val MAX_STEP_MS = 34f
 
+    private val BeamEase = CubicBezierEasing(0.32f, 0.0f, 0.22f, 1.0f)
     private val RevealEase = CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
-    private val ShineEase = CubicBezierEasing(0.32f, 0.0f, 0.18f, 1.0f)
     private val ExitEase = CubicBezierEasing(0.40f, 0.0f, 0.20f, 1.0f)
 
     @Composable
@@ -192,6 +197,61 @@ object Splash {
                 .fillMaxSize()
                 .graphicsLayer { alpha = 1f - exit.value }
                 .background(Color.Black)
+                .drawBehind {
+                    if (!still) {
+                        val t = time()
+                        // Full-screen volumetric Diagonal Light Beam sweeping from top-left to bottom-right
+                        val beamT = step(t, 0f, 1020f)
+                        if (beamT > 0f && beamT < 1f) {
+                            val p = BeamEase.transform(beamT)
+                            val env = sin(beamT * PI.toFloat()).coerceIn(0f, 1f)
+                            val exitFade = (1f - exit.value * 1.6f).coerceIn(0f, 1f)
+                            val alphaBase = env * exitFade
+                            val diag = hypot(size.width, size.height)
+                            val beamHeight = diag * 1.35f
+                            val wideW = size.width * 0.68f
+                            val coreW = size.width * 0.20f
+                            val startOffset = -diag * 0.55f
+                            val endOffset = diag * 0.55f
+                            val shiftX = startOffset + (endOffset - startOffset) * p
+
+                            rotate(degrees = 32f, pivot = center) {
+                                // Wide soft ambient volumetric haze
+                                drawRect(
+                                    brush = Brush.horizontalGradient(
+                                        colorStops = arrayOf(
+                                            0.0f to Color.Transparent,
+                                            0.32f to Color.White.copy(alpha = 0.045f * alphaBase),
+                                            0.50f to Color.White.copy(alpha = 0.13f * alphaBase),
+                                            0.68f to Color.White.copy(alpha = 0.045f * alphaBase),
+                                            1.0f to Color.Transparent,
+                                        ),
+                                        startX = center.x + shiftX - wideW / 2f,
+                                        endX = center.x + shiftX + wideW / 2f,
+                                    ),
+                                    topLeft = Offset(center.x + shiftX - wideW / 2f, center.y - beamHeight / 2f),
+                                    size = Size(wideW, beamHeight),
+                                )
+                                // Crisp focused core ray
+                                drawRect(
+                                    brush = Brush.horizontalGradient(
+                                        colorStops = arrayOf(
+                                            0.0f to Color.Transparent,
+                                            0.42f to Color.White.copy(alpha = 0.16f * alphaBase),
+                                            0.50f to Color.White.copy(alpha = 0.34f * alphaBase),
+                                            0.58f to Color.White.copy(alpha = 0.16f * alphaBase),
+                                            1.0f to Color.Transparent,
+                                        ),
+                                        startX = center.x + shiftX - coreW / 2f,
+                                        endX = center.x + shiftX + coreW / 2f,
+                                    ),
+                                    topLeft = Offset(center.x + shiftX - coreW / 2f, center.y - beamHeight / 2f),
+                                    size = Size(coreW, beamHeight),
+                                )
+                            }
+                        }
+                    }
+                }
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -202,33 +262,30 @@ object Splash {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.graphicsLayer {
-                    // Subtle 2.6% scale-down during seamless exit
-                    val s = 1f - 0.026f * exit.value
+                    val s = 1f - 0.025f * exit.value
                     scaleX = s
                     scaleY = s
                     alpha = (1f - exit.value * 1.12f).coerceIn(0f, 1f)
                 },
             ) {
-                // Logo V with soft studio ambient aura + diagonal Shine sweep masked onto the V surface
+                // Logo V with soft studio halo + surface-masked diagonal specular beam
                 Box(
                     modifier = Modifier
                         .size(164.dp)
                         .drawBehind {
                             val t = time()
-                            val baseGlow = if (still) 0.16f else RevealEase.transform(step(t, 80f, 440f)) * 0.14f
-                            // Subtle radiance boost while the shine crosses the center of the logo
-                            val shineP = if (still) 0f else ShineEase.transform(step(t, 320f, 760f))
-                            val shinePeak = sin(shineP * PI.toFloat()).coerceIn(0f, 1f)
+                            val baseGlow = if (still) 0.15f else RevealEase.transform(step(t, 260f, 520f)) * 0.13f
+                            val beamPeak = if (still) 0f else sin(step(t, 240f, 640f) * PI.toFloat()).coerceIn(0f, 1f)
                             val exitFade = (1f - exit.value * 1.6f).coerceIn(0f, 1f)
-                            val glowAlpha = (baseGlow + shinePeak * 0.11f) * exitFade
+                            val glowAlpha = (baseGlow + beamPeak * 0.12f) * exitFade
                             if (glowAlpha > 0.004f) {
-                                val r = size.minDimension * (0.95f + 0.12f * shinePeak)
+                                val r = size.minDimension * (0.94f + 0.14f * beamPeak)
                                 drawCircle(
                                     brush = Brush.radialGradient(
                                         colorStops = arrayOf(
                                             0.0f to Color.White.copy(alpha = glowAlpha),
-                                            0.42f to Color(0xFFE6ECF5).copy(alpha = glowAlpha * 0.44f),
-                                            0.76f to Color.White.copy(alpha = glowAlpha * 0.10f),
+                                            0.44f to Color(0xFFE6ECF5).copy(alpha = glowAlpha * 0.42f),
+                                            0.78f to Color.White.copy(alpha = glowAlpha * 0.09f),
                                             1.0f to Color.Transparent,
                                         ),
                                         center = center,
@@ -247,9 +304,9 @@ object Splash {
                             .graphicsLayer {
                                 compositingStrategy = CompositingStrategy.Offscreen
                                 val t = time()
-                                val enterP = if (still) 1f else RevealEase.transform(step(t, 0f, 420f))
+                                val enterP = if (still) 1f else RevealEase.transform(step(t, 220f, 500f))
                                 alpha = enterP
-                                val s = 0.90f + 0.10f * enterP
+                                val s = 0.93f + 0.07f * enterP
                                 scaleX = s
                                 scaleY = s
                             }
@@ -257,28 +314,24 @@ object Splash {
                                 drawContent()
                                 if (!still) {
                                     val t = time()
-                                    val sweepT = step(t, 320f, 780f)
+                                    val sweepT = step(t, 280f, 720f)
                                     if (sweepT > 0f && sweepT < 1f) {
-                                        val p = ShineEase.transform(sweepT)
-                                        val envelope = sin(sweepT * PI.toFloat()).coerceIn(0f, 1f)
-                                        val travel = size.width * 2.5f
+                                        val p = BeamEase.transform(sweepT)
+                                        val env = sin(sweepT * PI.toFloat()).coerceIn(0f, 1f)
+                                        val travel = size.width * 2.6f
                                         val x = -size.width * 0.85f + travel * p
-                                        val bandW = size.width * 0.62f
-
-                                        // Dual-band luxury diagonal specular Shine masked strictly onto the glossy V logo
+                                        val bandW = size.width * 0.52f
                                         drawRect(
                                             brush = Brush.linearGradient(
                                                 colorStops = arrayOf(
                                                     0.00f to Color.Transparent,
-                                                    0.26f to Color.White.copy(alpha = 0.22f * envelope),
-                                                    0.46f to Color.White.copy(alpha = 0.88f * envelope),
-                                                    0.54f to Color.White.copy(alpha = 0.34f * envelope),
-                                                    0.66f to Color.White.copy(alpha = 0.52f * envelope),
-                                                    0.78f to Color.White.copy(alpha = 0.12f * envelope),
+                                                    0.30f to Color.White.copy(alpha = 0.24f * env),
+                                                    0.50f to Color.White.copy(alpha = 0.82f * env),
+                                                    0.70f to Color.White.copy(alpha = 0.24f * env),
                                                     1.00f to Color.Transparent,
                                                 ),
-                                                start = Offset(x - bandW * 0.55f, size.height * 0.08f),
-                                                end = Offset(x + bandW * 0.55f, size.height * 0.92f),
+                                                start = Offset(x - bandW * 0.55f, size.height * 0.05f),
+                                                end = Offset(x + bandW * 0.55f, size.height * 0.95f),
                                             ),
                                             blendMode = BlendMode.SrcAtop,
                                         )
@@ -298,13 +351,13 @@ object Splash {
 
                 Spacer(Modifier.height(14.dp))
 
-                // "VALORA" wordmark with smooth emergence + matching Shine sweep
+                // "VALORA" wordmark with subtle trailing glint
                 Box(
                     modifier = Modifier
                         .graphicsLayer {
                             compositingStrategy = CompositingStrategy.Offscreen
                             val t = time()
-                            val p = if (still) 1f else RevealEase.transform(step(t, 640f, 380f))
+                            val p = if (still) 1f else RevealEase.transform(step(t, 680f, 400f))
                             alpha = p
                             translationY = risePx * (1f - p)
                         }
@@ -312,17 +365,17 @@ object Splash {
                             drawContent()
                             if (!still) {
                                 val t = time()
-                                val textShine = step(t, 880f, 480f)
-                                if (textShine > 0f && textShine < 1f) {
-                                    val p = ShineEase.transform(textShine)
-                                    val env = sin(textShine * PI.toFloat()).coerceIn(0f, 1f)
-                                    val x = -size.width * 0.4f + size.width * 1.8f * p
-                                    val bw = size.width * 0.42f
+                                val glint = step(t, 860f, 480f)
+                                if (glint > 0f && glint < 1f) {
+                                    val p = BeamEase.transform(glint)
+                                    val env = sin(glint * PI.toFloat()).coerceIn(0f, 1f)
+                                    val x = -size.width * 0.35f + size.width * 1.7f * p
+                                    val bw = size.width * 0.38f
                                     drawRect(
                                         brush = Brush.linearGradient(
                                             colorStops = arrayOf(
                                                 0.0f to Color.Transparent,
-                                                0.5f to Color.White.copy(alpha = 0.85f * env),
+                                                0.5f to Color.White.copy(alpha = 0.80f * env),
                                                 1.0f to Color.Transparent,
                                             ),
                                             start = Offset(x - bw * 0.5f, 0f),
@@ -343,14 +396,13 @@ object Splash {
 
                 Spacer(Modifier.height(6.dp))
 
-                // Minimalist uppercase "MUSIC" subtitle
                 Text(
                     text = "MUSIC",
                     color = Color.White.copy(alpha = 0.58f),
                     style = tagStyle,
                     modifier = Modifier.graphicsLayer {
                         val t = time()
-                        val p = if (still) 1f else RevealEase.transform(step(t, 780f, 380f))
+                        val p = if (still) 1f else RevealEase.transform(step(t, 800f, 380f))
                         alpha = p
                         translationY = (risePx * 0.7f) * (1f - p)
                     },
