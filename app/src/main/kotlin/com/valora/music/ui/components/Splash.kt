@@ -1,9 +1,6 @@
 package com.valora.music.ui.components
 
 import android.content.Context
-import android.graphics.RenderEffect
-import android.graphics.Shader
-import android.os.Build
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -32,13 +29,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.asComposeRenderEffect
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -46,8 +40,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -56,19 +48,17 @@ import com.valora.music.ui.theme.AppFont
 import com.valora.music.ui.theme.fontFamilyOf
 import kotlinx.coroutines.delay
 import kotlin.math.PI
-import kotlin.math.exp
 import kotlin.math.sin
 
 /**
- * VALORA Splash Screen — PREMIUM 3D MAGNETIC FUSION · LIQUID LIGHT REVEAL (0–2400 ms).
+ * VALORA Splash Screen — CINEMATIC LUXURY SHINE (0–2100 ms).
  *
- * - Scene 01 (0–300 ms): Awakening — pure #000000 black, dual thin studio light lines converging to center + faint V silhouette.
- * - Scene 02 (300–750 ms): Magnetic Attraction — clipped original glossy V halves glide in from top-left/top-right with 3D perspective & subtle motion blur.
- * - Scene 03 (750–1050 ms): Perfect Fusion — seamless lock into unclipped original V asset, single subtle elastic pulse, soft white radial glow & surface-masked liquid light sweep.
- * - Scene 04 (1050–1750 ms): Valora Identity — tracking + opacity reveal for "VALORA" and minimalist "MUSIC" subtitle.
- * - Scene 05 (1750–2400 ms): Seamless Exit — glow dissipates, logo & text scale down ~2.5% while crossfading directly into the ready app screen (zero blank black frame).
+ * - 0–420 ms: Pure #000000 emergence — original glossy 3D V logo fades in with gentle scale-up & soft studio aura.
+ * - 380–1260 ms: Signature diagonal Shine sweep — dual-band specular light glides across the V surface (masked strictly via SrcAtop).
+ * - 760–1560 ms: Identity reveal — "VALORA" & minimalist "MUSIC" rise smoothly, followed by a subtle shine across "VALORA".
+ * - 1600–2100 ms: Seamless crossfade exit directly into the prebuilt app screen (zero blank black frame).
  *
- * Honors system Reduce Motion (animator duration scale == 0).
+ * Uses the original locked glossy 3D V asset (R.drawable.ic_launcher_valora_fg) and honors system Reduce Motion.
  */
 object Splash {
     @Volatile private var played = false
@@ -77,15 +67,14 @@ object Splash {
     var gone by mutableStateOf(false)
         private set
 
-    // Scene 01–04 end at 1750 ms; Scene 05 Seamless Exit runs 1750–2400 ms (650 ms)
-    private const val MOTION_END = 1750f
-    private const val PREBUILD_AT = 1480f
-    private const val EXIT_MS = 650
-    private const val STILL_MS = 600L
+    private const val MOTION_END = 1600f
+    private const val PREBUILD_AT = 1320f
+    private const val EXIT_MS = 500
+    private const val STILL_MS = 550L
     private const val MAX_STEP_MS = 34f
 
-    private val MagneticEase = CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
-    private val Decelerate = CubicBezierEasing(0.20f, 0.0f, 0.0f, 1.0f)
+    private val RevealEase = CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
+    private val ShineEase = CubicBezierEasing(0.32f, 0.0f, 0.18f, 1.0f)
     private val ExitEase = CubicBezierEasing(0.40f, 0.0f, 0.20f, 1.0f)
 
     @Composable
@@ -99,7 +88,6 @@ object Splash {
         var exitProgress by remember { mutableFloatStateOf(if (played) 1f else 0f) }
 
         if (build) {
-            // Underlying screen is already composed & visible underneath during Scene 05 crossfade (zero blank black frame)
             Box(
                 Modifier
                     .fillMaxSize()
@@ -164,7 +152,6 @@ object Splash {
                 delay(STILL_MS)
                 onExitProgress(1f)
             } else {
-                // Scene 05 — Seamless Exit (1750–2400 ms): crossfade directly into the prebuilt app screen
                 exit.animateTo(
                     targetValue = 1f,
                     animationSpec = tween((EXIT_MS * animScale).toInt().coerceAtLeast(180), easing = ExitEase),
@@ -197,88 +184,53 @@ object Splash {
             )
         }
         val density = LocalDensity.current
-        val cameraDist = 12f * density.density
-        val leftStartX = with(density) { -56.dp.toPx() }
-        val leftStartY = with(density) { -34.dp.toPx() }
-        val rightStartX = with(density) { 62.dp.toPx() }
-        val rightStartY = with(density) { -28.dp.toPx() }
+        val risePx = with(density) { 10.dp.toPx() }
         val logoPainter = painterResource(R.drawable.ic_launcher_valora_fg)
 
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer {
-                    // Whole splash background crossfades smoothly out in Scene 05
-                    alpha = 1f - exit.value
-                }
+                .graphicsLayer { alpha = 1f - exit.value }
                 .background(Color.Black)
-                .drawBehind {
-                    // SCENE 01 — AWAKENING (0–300 ms): dual thin studio light lines converging from left & right
-                    if (!still) {
-                        val t = time()
-                        val lineProgress = Decelerate.transform(step(t, 0f, 320f))
-                        val lineFade = (step(t, 0f, 80f) * (1f - step(t, 240f, 180f))).coerceIn(0f, 1f)
-                        if (lineFade > 0.005f) {
-                            val cy = size.height * 0.455f
-                            val halfW = size.width * 0.5f
-                            val streakW = size.width * 0.26f
-                            val strokeH = 1.5.dp.toPx()
-                            val leftHead = halfW * lineProgress
-                            val rightHead = size.width - halfW * lineProgress
-
-                            // Left converging light streak
-                            drawRect(
-                                brush = Brush.horizontalGradient(
-                                    colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.42f * lineFade), Color.Transparent),
-                                    startX = (leftHead - streakW).coerceAtLeast(0f),
-                                    endX = leftHead.coerceAtLeast(1f),
-                                ),
-                                topLeft = Offset((leftHead - streakW).coerceAtLeast(0f), cy - strokeH / 2f),
-                                size = Size(streakW, strokeH),
-                            )
-                            // Right converging light streak
-                            drawRect(
-                                brush = Brush.horizontalGradient(
-                                    colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.42f * lineFade), Color.Transparent),
-                                    startX = rightHead,
-                                    endX = (rightHead + streakW).coerceAtMost(size.width),
-                                ),
-                                topLeft = Offset(rightHead, cy - strokeH / 2f),
-                                size = Size(streakW, strokeH),
-                            )
-                        }
-                    }
-                }
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {},
+                ),
             contentAlignment = Alignment.Center,
         ) {
-            // Centered Hero Stack: scales down ~2.5% smoothly during Scene 05 Seamless Exit
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.graphicsLayer {
-                    val e = exit.value
-                    val s = 1f - 0.026f * e
+                    // Subtle 2.6% scale-down during seamless exit
+                    val s = 1f - 0.026f * exit.value
                     scaleX = s
                     scaleY = s
-                    alpha = (1f - e * 1.15f).coerceIn(0f, 1f)
+                    alpha = (1f - exit.value * 1.12f).coerceIn(0f, 1f)
                 },
             ) {
+                // Logo V with soft studio ambient aura + diagonal Shine sweep masked onto the V surface
                 Box(
                     modifier = Modifier
-                        .size(152.dp)
+                        .size(164.dp)
                         .drawBehind {
                             val t = time()
-                            // SCENE 03 — Soft studio white radial glow behind fused logo (740 ms onward), fades first in Scene 05
-                            val glowIn = if (still) 1f else Decelerate.transform(step(t, 730f, 320f))
-                            val glowExit = (1f - exit.value * 1.8f).coerceIn(0f, 1f)
-                            val glowAlpha = (0.24f * glowIn * glowExit).coerceIn(0f, 1f)
+                            val baseGlow = if (still) 0.16f else RevealEase.transform(step(t, 80f, 440f)) * 0.14f
+                            // Subtle radiance boost while the shine crosses the center of the logo
+                            val shineP = if (still) 0f else ShineEase.transform(step(t, 380f, 860f))
+                            val shinePeak = sin(shineP * PI.toFloat()).coerceIn(0f, 1f)
+                            val exitFade = (1f - exit.value * 1.6f).coerceIn(0f, 1f)
+                            val glowAlpha = (baseGlow + shinePeak * 0.11f) * exitFade
                             if (glowAlpha > 0.004f) {
-                                val r = size.minDimension * (0.44f + 0.16f * glowIn)
+                                val r = size.minDimension * (0.95f + 0.12f * shinePeak)
                                 drawCircle(
                                     brush = Brush.radialGradient(
-                                        0.0f to Color.White.copy(alpha = glowAlpha),
-                                        0.48f to Color.White.copy(alpha = glowAlpha * 0.36f),
-                                        1.0f to Color.Transparent,
+                                        colorStops = arrayOf(
+                                            0.0f to Color.White.copy(alpha = glowAlpha),
+                                            0.42f to Color(0xFFE6ECF5).copy(alpha = glowAlpha * 0.44f),
+                                            0.76f to Color.White.copy(alpha = glowAlpha * 0.10f),
+                                            1.0f to Color.Transparent,
+                                        ),
                                         center = center,
                                         radius = r,
                                     ),
@@ -286,244 +238,133 @@ object Splash {
                                     center = center,
                                 )
                             }
-                            // Subtle realistic 3D ambient shadow beneath the V
-                            if (glowIn > 0.05f) {
-                                drawOval(
-                                    brush = Brush.radialGradient(
-                                        colors = listOf(Color.Black.copy(alpha = 0.55f * glowIn * glowExit), Color.Transparent),
-                                        center = Offset(center.x, size.height * 0.84f),
-                                        radius = size.width * 0.28f,
-                                    ),
-                                    topLeft = Offset(center.x - size.width * 0.24f, size.height * 0.78f),
-                                    size = Size(size.width * 0.48f, size.height * 0.12f),
-                                )
-                            }
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    // SCENE 01 — Faint V silhouette (0–300 ms, dissolves gently as real halves attract)
-                    if (!still) {
-                        Image(
-                            painter = logoPainter,
-                            contentDescription = null,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .size(124.dp)
-                                .graphicsLayer {
-                                    val t = time()
-                                    val inA = Decelerate.transform(step(t, 70f, 230f))
-                                    val outA = 1f - step(t, 360f, 260f)
-                                    scaleX = 1.16f
-                                    scaleY = 1.16f
-                                    alpha = (0.14f * inA * outA).coerceIn(0f, 1f)
-                                },
-                        )
-
-                        // SCENE 02 — MAGNETIC ATTRACTION (300–750 ms): Right half with 3D perspective & subtle motion blur
-                        Image(
-                            painter = logoPainter,
-                            contentDescription = null,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .size(124.dp)
-                                .graphicsLayer {
-                                    val t = time()
-                                    val p = step(t, 330f, 420f)
-                                    val e = MagneticEase.transform(p)
-                                    val rem = 1f - e
-                                    val hideAfterLock = 1f - step(t, 760f, 40f)
-                                    cameraDistance = cameraDist
-                                    translationX = rightStartX * rem
-                                    translationY = rightStartY * rem
-                                    rotationY = -28f * rem
-                                    rotationX = -10f * rem
-                                    rotationZ = 15f * rem
-                                    scaleX = (0.88f + 0.12f * e) * 1.18f
-                                    scaleY = (0.88f + 0.12f * e) * 1.18f
-                                    alpha = ((p / 0.30f).coerceIn(0f, 1f) * hideAfterLock).coerceIn(0f, 1f)
-                                    if (Build.VERSION.SDK_INT >= 31) {
-                                        val vel = sin(p * PI.toFloat()).coerceAtLeast(0f) * (1f - step(t, 700f, 50f))
-                                        val blur = 3.2f * vel
-                                        renderEffect = if (blur > 0.35f) {
-                                            RenderEffect.createBlurEffect(blur, blur * 0.45f, Shader.TileMode.DECAL).asComposeRenderEffect()
-                                        } else {
-                                            null
-                                        }
-                                    }
-                                }
-                                .drawWithContent {
-                                    clipRect(left = size.width * 0.495f, top = 0f, right = size.width, bottom = size.height) {
-                                        this@drawWithContent.drawContent()
-                                    }
-                                },
-                        )
-
-                        // SCENE 02 — MAGNETIC ATTRACTION (300–750 ms): Left half with coordinated 3D perspective & subtle motion blur
-                        Image(
-                            painter = logoPainter,
-                            contentDescription = null,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .size(124.dp)
-                                .graphicsLayer {
-                                    val t = time()
-                                    val p = step(t, 300f, 450f)
-                                    val e = MagneticEase.transform(p)
-                                    val rem = 1f - e
-                                    val hideAfterLock = 1f - step(t, 760f, 40f)
-                                    cameraDistance = cameraDist
-                                    translationX = leftStartX * rem
-                                    translationY = leftStartY * rem
-                                    rotationY = 26f * rem
-                                    rotationX = 12f * rem
-                                    rotationZ = -14f * rem
-                                    scaleX = (0.88f + 0.12f * e) * 1.18f
-                                    scaleY = (0.88f + 0.12f * e) * 1.18f
-                                    alpha = ((p / 0.30f).coerceIn(0f, 1f) * hideAfterLock).coerceIn(0f, 1f)
-                                    if (Build.VERSION.SDK_INT >= 31) {
-                                        val vel = sin(p * PI.toFloat()).coerceAtLeast(0f) * (1f - step(t, 700f, 50f))
-                                        val blur = 3.2f * vel
-                                        renderEffect = if (blur > 0.35f) {
-                                            RenderEffect.createBlurEffect(blur, blur * 0.45f, Shader.TileMode.DECAL).asComposeRenderEffect()
-                                        } else {
-                                            null
-                                        }
-                                    }
-                                }
-                                .drawWithContent {
-                                    clipRect(left = 0f, top = 0f, right = size.width * 0.505f, bottom = size.height) {
-                                        this@drawWithContent.drawContent()
-                                    }
-                                },
-                        )
-                    }
-
-                    // SCENE 03 — PERFECT FUSION (750–1050 ms): Original unclipped V asset + single elastic pulse + surface liquid light sweep
-                    Image(
-                        painter = logoPainter,
-                        contentDescription = "Valora",
-                        contentScale = ContentScale.Fit,
+                    Box(
                         modifier = Modifier
-                            .size(124.dp)
+                            .size(144.dp)
                             .graphicsLayer {
                                 compositingStrategy = CompositingStrategy.Offscreen
-                                if (still) {
-                                    scaleX = 1.18f
-                                    scaleY = 1.18f
-                                    alpha = 1f
-                                } else {
-                                    val t = time()
-                                    val lockIn = step(t, 735f, 40f)
-                                    // Single very subtle damped elastic pulse right after magnetic lock
-                                    val ep = step(t, 750f, 300f)
-                                    val pulse = if (ep in 0.001f..0.999f) {
-                                        1f + 0.042f * sin(ep * PI.toFloat() * 1.4f) * exp(-3.2f * ep)
-                                    } else {
-                                        1f
-                                    }
-                                    scaleX = 1.18f * pulse
-                                    scaleY = 1.18f * pulse
-                                    alpha = lockIn.coerceIn(0f, 1f)
-                                }
+                                val t = time()
+                                val enterP = if (still) 1f else RevealEase.transform(step(t, 0f, 420f))
+                                alpha = enterP
+                                val s = 0.90f + 0.10f * enterP
+                                scaleX = s
+                                scaleY = s
                             }
                             .drawWithContent {
                                 drawContent()
-                                // Liquid light sweep masked strictly onto the glossy V surface (780–1100 ms)
                                 if (!still) {
-                                    val sw = step(time(), 780f, 340f)
-                                    if (sw in 0.001f..0.999f) {
-                                        val sweepX = size.width * (-0.4f + 1.8f * Decelerate.transform(sw))
-                                        val band = size.width * 0.36f
+                                    val t = time()
+                                    val sweepT = step(t, 380f, 880f)
+                                    if (sweepT > 0f && sweepT < 1f) {
+                                        val p = ShineEase.transform(sweepT)
+                                        val envelope = sin(sweepT * PI.toFloat()).coerceIn(0f, 1f)
+                                        val travel = size.width * 2.5f
+                                        val x = -size.width * 0.85f + travel * p
+                                        val bandW = size.width * 0.62f
+
+                                        // Dual-band luxury diagonal specular Shine masked strictly onto the glossy V logo
                                         drawRect(
                                             brush = Brush.linearGradient(
-                                                colors = listOf(
-                                                    Color.Transparent,
-                                                    Color.White.copy(alpha = 0.52f * sin(sw * PI.toFloat())),
-                                                    Color.Transparent,
+                                                colorStops = arrayOf(
+                                                    0.00f to Color.Transparent,
+                                                    0.26f to Color.White.copy(alpha = 0.22f * envelope),
+                                                    0.46f to Color.White.copy(alpha = 0.88f * envelope),
+                                                    0.54f to Color.White.copy(alpha = 0.34f * envelope),
+                                                    0.66f to Color.White.copy(alpha = 0.52f * envelope),
+                                                    0.78f to Color.White.copy(alpha = 0.12f * envelope),
+                                                    1.00f to Color.Transparent,
                                                 ),
-                                                start = Offset(sweepX - band, 0f),
-                                                end = Offset(sweepX + band, size.height),
+                                                start = Offset(x - bandW * 0.55f, size.height * 0.08f),
+                                                end = Offset(x + bandW * 0.55f, size.height * 0.92f),
                                             ),
                                             blendMode = BlendMode.SrcAtop,
                                         )
                                     }
                                 }
                             },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Image(
+                            painter = logoPainter,
+                            contentDescription = "VALORA",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
+
+                // "VALORA" wordmark with smooth emergence + matching Shine sweep
+                Box(
+                    modifier = Modifier
+                        .graphicsLayer {
+                            compositingStrategy = CompositingStrategy.Offscreen
+                            val t = time()
+                            val p = if (still) 1f else RevealEase.transform(step(t, 760f, 440f))
+                            alpha = p
+                            translationY = risePx * (1f - p)
+                        }
+                        .drawWithContent {
+                            drawContent()
+                            if (!still) {
+                                val t = time()
+                                val textShine = step(t, 1020f, 540f)
+                                if (textShine > 0f && textShine < 1f) {
+                                    val p = ShineEase.transform(textShine)
+                                    val env = sin(textShine * PI.toFloat()).coerceIn(0f, 1f)
+                                    val x = -size.width * 0.4f + size.width * 1.8f * p
+                                    val bw = size.width * 0.42f
+                                    drawRect(
+                                        brush = Brush.linearGradient(
+                                            colorStops = arrayOf(
+                                                0.0f to Color.Transparent,
+                                                0.5f to Color.White.copy(alpha = 0.85f * env),
+                                                1.0f to Color.Transparent,
+                                            ),
+                                            start = Offset(x - bw * 0.5f, 0f),
+                                            end = Offset(x + bw * 0.5f, size.height),
+                                        ),
+                                        blendMode = BlendMode.SrcAtop,
+                                    )
+                                }
+                            }
+                        },
+                ) {
+                    Text(
+                        text = "VALORA",
+                        color = Color(0xFFEAECEF),
+                        style = wordStyle,
                     )
                 }
 
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(6.dp))
 
-                // SCENE 04 — VALORA IDENTITY (1050–1750 ms): Tracking reveal + opacity for "VALORA" & "MUSIC"
-                Letters(
-                    text = "VALORA",
-                    style = wordStyle,
-                    color = Color.White,
-                    time = time,
-                    start = 1050f,
-                    stagger = 45f,
-                    duration = 380f,
-                    rise = 8f,
-                    spread = 5f,
-                )
-                Spacer(Modifier.height(5.dp))
-                Letters(
-                    text = "MUSIC",
-                    style = tagStyle,
-                    color = Color.White.copy(alpha = 0.58f),
-                    time = time,
-                    start = 1360f,
-                    stagger = 0f,
-                    duration = 350f,
-                    rise = 5f,
-                    spread = 3f,
-                )
-            }
-        }
-    }
-
-    private fun step(t: Float, start: Float, duration: Float): Float = ((t - start) / duration).coerceIn(0f, 1f)
-
-    @Composable
-    private fun Letters(
-        text: String,
-        style: TextStyle,
-        color: Color,
-        time: () -> Float,
-        start: Float,
-        stagger: Float,
-        duration: Float,
-        rise: Float,
-        spread: Float,
-    ) {
-        val measurer = rememberTextMeasurer(cacheSize = 0)
-        val density = LocalDensity.current
-        val line = remember(text, style, density) { measurer.measure(text, style, softWrap = false, maxLines = 1) }
-        val xs = remember(line) { FloatArray(text.length) { line.getHorizontalPosition(it, usePrimaryDirection = true) } }
-        val risePx = with(density) { rise.dp.toPx() }
-        val spreadPx = with(density) { spread.dp.toPx() }
-        val centre = (text.length - 1) / 2f
-        val box = with(density) { DpSize(line.size.width.toDp(), line.size.height.toDp()) }
-        Box(Modifier.size(box)) {
-            for (i in text.indices) {
+                // Minimalist uppercase "MUSIC" subtitle
                 Text(
-                    text[i].toString(),
-                    style = style,
-                    color = color,
-                    softWrap = false,
-                    maxLines = 1,
+                    text = "MUSIC",
+                    color = Color.White.copy(alpha = 0.58f),
+                    style = tagStyle,
                     modifier = Modifier.graphicsLayer {
-                        val p = step(time(), start + i * stagger, duration)
-                        val e = Decelerate.transform(p)
-                        translationX = xs[i] + (i - centre) * spreadPx * (1f - e)
-                        translationY = (1f - e) * risePx
-                        alpha = (p / 0.65f).coerceIn(0f, 1f)
+                        val t = time()
+                        val p = if (still) 1f else RevealEase.transform(step(t, 920f, 420f))
+                        alpha = p
+                        translationY = (risePx * 0.7f) * (1f - p)
                     },
                 )
             }
         }
     }
 
-    private fun animatorScale(context: Context): Float =
-        runCatching { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) }.getOrDefault(1f)
+    private fun step(t: Float, start: Float, duration: Float): Float =
+        ((t - start) / duration).coerceIn(0f, 1f)
+
+    private fun animatorScale(context: Context): Float = try {
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f).coerceAtLeast(0f)
+    } catch (_: Throwable) {
+        1f
+    }
 }

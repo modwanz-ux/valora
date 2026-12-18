@@ -25,6 +25,10 @@ class MainActivity : ComponentActivity() {
         )
         val t0 = android.os.SystemClock.uptimeMillis()
         super.onCreate(savedInstanceState)
+        // Dismiss Android 12+ system splash window immediately with zero OS exit fade so only VALORA's Shine splash is visible.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            splashScreen.setOnExitAnimationListener { splashView -> splashView.remove() }
+        }
         player = PlayerConnection(this)
         // links, shared text and shortcuts (section 2.3); not again when the screen is recreated
         if (savedInstanceState == null) com.valora.music.ui.screens.start.IncomingLinks.offer(intent)
