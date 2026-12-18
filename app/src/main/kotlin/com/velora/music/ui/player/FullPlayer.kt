@@ -1294,13 +1294,13 @@ private fun Transport(player: PlayerConnection, ink: PlayerInk, glass: Boolean) 
                     else -> AuIcons.Play
                 }
             val playPress = remember { MutableInteractionSource() }
-            val shape = if (glass) CircleShape else RoundedCornerShape(16.dp)
+            val shape = CircleShape
             Box(
                 Modifier
-                    .size(if (glass) 72.dp else 76.dp)
-                    .pressScale(playPress, normal = if (glass) 0.88f else 0.92f)
+                    .size(72.dp)
+                    .pressScale(playPress, normal = 0.90f)
                     .clip(shape)
-                    .then(if (glass) Modifier else Modifier.background(ink.button))
+                    .background(Color.White)
                     .clickable(playPress, indication = ripple()) { player.playPauseOrReplay() },
                 contentAlignment = Alignment.Center,
             ) {
@@ -1309,7 +1309,7 @@ private fun Transport(player: PlayerConnection, ink: PlayerInk, glass: Boolean) 
                     transitionSpec = { (fadeIn(tween(150)) + scaleIn(tween(150), initialScale = 0.8f)) togetherWith (fadeOut(tween(150)) + scaleOut(tween(150), targetScale = 0.8f)) },
                     label = "play",
                 ) { i ->
-                    Icon(i, stringResource(R.string.look_play_pause), tint = if (glass) ink.ink else ink.onButton, modifier = Modifier.size(if (glass) 56.dp else 38.dp))
+                    Icon(i, stringResource(R.string.look_play_pause), tint = Color(0xFF101010), modifier = Modifier.size(34.dp))
                 }
             }
             TransportButton(AuIcons.Next, stringResource(R.string.look_next), ink.ink.copy(alpha = if (canNext) 1f else 0.38f), if (glass) 42.dp else 34.dp, if (glass) 64.dp else 48.dp, if (glass) 0.86f else 0.92f) {

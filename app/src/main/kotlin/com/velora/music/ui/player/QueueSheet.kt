@@ -305,13 +305,28 @@ internal fun QueueDock(
                 },
             )
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(horizontal = 16.dp, vertical = 6.dp)
-            .heightIn(max = 53.dp)
-            .height(53.dp),
+            .padding(horizontal = 18.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(Color(0xFF141414).copy(alpha = 0.72f))
+            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
+            .padding(horizontal = 6.dp, vertical = 4.dp)
+            .height(58.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (sleep != null) {
+            val running = sleepLeft != null
+            DockItem(index++, DockIcons.Moon, DockIcons.MoonFill, stringResource(sleep.label), ink, active = running, label = sleepLeft ?: "Waktu tidur") {
+                if (running) {
+                    haptic.performHapticFeedback(HapticFeedbackType.ToggleOff)
+                    player.cancelSleepTimer()
+                } else {
+                    haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
+                    sleep.onClick(ActionContext(context, graph, player, open))
+                }
+            }
+        }
         if (hasLyrics) {
-            DockItem(index++, DockIcons.Lyrics, DockIcons.LyricsFill, stringResource(R.string.look_lyrics), ink, active = lyricsOpen, label = null) {
+            DockItem(index++, DockIcons.Lyrics, DockIcons.LyricsFill, stringResource(R.string.look_lyrics), ink, active = lyricsOpen, label = "Lirik") {
                 haptic.performHapticFeedback(if (lyricsOpen) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
                 onLyrics()
             }
@@ -323,7 +338,7 @@ internal fun QueueDock(
             stringResource(R.string.queue),
             ink,
             active = false,
-            label = null,
+            label = "Antrean",
             // the sheet's content is built while the finger is still down, so the tap starts a finished sheet
             onPress = {
                 state.warm = true
@@ -339,24 +354,6 @@ internal fun QueueDock(
                     state.open()
                 } finally {
                     state.warm = false
-                }
-            }
-        }
-        if (item != null && !item.isLocal) {
-            DockItem(index++, DockIcons.Share, null, stringResource(R.string.look_share), ink, active = false, label = null) {
-                haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
-                shareSong(context, item)
-            }
-        }
-        if (sleep != null) {
-            val running = sleepLeft != null
-            DockItem(index++, DockIcons.Moon, DockIcons.MoonFill, stringResource(sleep.label), ink, active = running, label = sleepLeft) {
-                if (running) {
-                    haptic.performHapticFeedback(HapticFeedbackType.ToggleOff)
-                    player.cancelSleepTimer()
-                } else {
-                    haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
-                    sleep.onClick(ActionContext(context, graph, player, open))
                 }
             }
         }
@@ -432,10 +429,10 @@ private fun androidx.compose.foundation.layout.RowScope.DockItem(
             .clickable(interactions, indication = null, enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Row(
+        Column(
             Modifier
-                .pressScale(interactions, normal = 0.9f)
-                .heightIn(min = 44.dp)
+                .pressScale(interactions, normal = 0.92f)
+                .fillMaxSize()
                 .drawBehind {
                     val a = plateAlpha.value
                     if (a <= 0.001f) return@drawBehind
@@ -444,35 +441,34 @@ private fun androidx.compose.foundation.layout.RowScope.DockItem(
                     val h = size.height * s
                     val left = (size.width - w) / 2f
                     val top = (size.height - h) / 2f
-                    val r = CornerRadius(14.dp.toPx())
+                    val r = CornerRadius(16.dp.toPx())
                     drawRoundRect(
-                        Brush.verticalGradient(listOf(ink.ink.copy(alpha = 0.20f), ink.ink.copy(alpha = 0.09f)), startY = top, endY = top + h),
+                        Brush.verticalGradient(listOf(ink.ink.copy(alpha = 0.22f), ink.ink.copy(alpha = 0.10f)), startY = top, endY = top + h),
                         topLeft = Offset(left, top),
                         size = Size(w, h),
                         cornerRadius = r,
                         alpha = a,
                     )
                     drawRoundRect(
-                        ink.ink.copy(alpha = 0.14f),
+                        ink.ink.copy(alpha = 0.16f),
                         topLeft = Offset(left, top),
                         size = Size(w, h),
                         cornerRadius = r,
                         alpha = a,
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(0.5.dp.toPx()),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(0.6.dp.toPx()),
                     )
                 }
-                .heightIn(min = 44.dp)
-                .padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
+                .padding(horizontal = 6.dp, vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
         ) {
-            Box(Modifier.size(28.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value }) {
-                if (filled != null) Icon(filled, null, tint = tint.copy(alpha = tint.alpha * fill.value), modifier = Modifier.size(28.dp))
-                Icon(icon, description, tint = tint, modifier = Modifier.size(28.dp))
+            Box(Modifier.size(21.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value }) {
+                if (filled != null) Icon(filled, null, tint = tint.copy(alpha = tint.alpha * fill.value), modifier = Modifier.size(21.dp))
+                Icon(icon, description, tint = tint, modifier = Modifier.size(21.dp))
             }
             if (label != null) {
-                Spacer(Modifier.width(5.dp))
-                Text(label, style = Au.type.chip.copy(fontFeatureSettings = "tnum"), color = tint)
+                Spacer(Modifier.height(3.dp))
+                Text(label, style = Au.type.caption.copy(fontFeatureSettings = "tnum"), color = tint, maxLines = 1)
             }
         }
     }

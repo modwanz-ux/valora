@@ -5,6 +5,15 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
+import com.velora.music.BuildConfig
+import com.velora.music.ui.components.Ts
+import com.velora.music.ui.components.VeloraBrandHeader
+import com.velora.music.ui.components.VeloraWaveformGlyph
+import com.velora.music.ui.screens.common.YtScreens
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -178,9 +187,24 @@ fun SettingsHub(scope: ScreenScope, route: Route.Settings) {
     val focus = LocalFocusManager.current
     val index = remember(pages) { SettingsIndex.build(context, pages) }
     val c = Au.colors
-    // the hub's list scrolls under the bar like every settings page
-    SettingsFrame(stringResource(R.string.settings), onBack = scope.back, onBackLong = { nav?.backToRoot() }) { top ->
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = top, bottom = scope.bottomPadding.calculateBottomPadding() + 24.dp)) {
+    Box(Modifier.fillMaxSize().background(c.background)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = scope.bottomPadding.calculateBottomPadding() + 24.dp)) {
+            item(key = "velora-header") {
+                VeloraBrandHeader(scope, onBack = scope.back)
+            }
+            item(key = "hub-title") {
+                Text(
+                    text = stringResource(R.string.settings),
+                    style = Ts.largeTitle,
+                    color = c.text,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                )
+            }
+            if (query.isBlank()) {
+                item(key = "bento-grid") {
+                    SettingsBentoGrid(scope)
+                }
+            }
             item(key = "search") {
                 // a 48 dp capsule in surface-2, flat (no glass, no outline)
                 Row(
@@ -278,6 +302,111 @@ fun SettingsHub(scope: ScreenScope, route: Route.Settings) {
                     }
                 }
             }
+        }
+    }
+}
+
+
+@Composable
+private fun SettingsBentoGrid(scope: ScreenScope) {
+    val c = Au.colors
+    val cardShape = RoundedCornerShape(20.dp)
+    val cardBg = Color(0xFF171717)
+    val borderCol = Color.White.copy(alpha = 0.08f)
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // Full-width Hero App Card
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(cardShape)
+                .background(cardBg)
+                .border(1.dp, borderCol, cardShape)
+                .clickable { scope.open(Route.Settings("about")) }
+                .padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF222222))
+                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                VeloraWaveformGlyph(color = c.text, modifier = Modifier.size(24.dp))
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Velora", style = Ts.rowTitle.copy(fontWeight = FontWeight.Bold), color = c.text)
+                Text("Versi ${BuildConfig.VERSION_NAME}", style = Ts.caption, color = c.muted)
+            }
+            Icon(AuIcons.ChevronRight, contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))
+        }
+
+        // Row 1: Tampilan | Pemutaran
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            SettingsBentoTile(
+                icon = AuIcons.Palette,
+                title = "Tampilan",
+                subtitle = "Animasi, cover, getaran",
+                modifier = Modifier.weight(1f),
+                onClick = { scope.open(Route.Settings("look")) },
+            )
+            SettingsBentoTile(
+                icon = AuIcons.Play,
+                title = "Pemutaran",
+                subtitle = "Audio, kualitas, tidur",
+                modifier = Modifier.weight(1f),
+                onClick = { scope.open(Route.Settings("sound_playback")) },
+            )
+        }
+
+        // Row 2: Ekualiser | Dynamic Island
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            SettingsBentoTile(
+                icon = AuIcons.Equalizer,
+                title = "Ekualiser",
+                subtitle = "Preset & frekuensi",
+                modifier = Modifier.weight(1f),
+                onClick = { scope.open(Route.Feature(YtScreens.EQUALIZER)) },
+            )
+            SettingsBentoTile(
+                icon = AuIcons.Island,
+                title = "Dynamic Island",
+                subtitle = "Pil musik melayang",
+                modifier = Modifier.weight(1f),
+                onClick = { scope.open(Route.Settings("island")) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsBentoTile(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val c = Au.colors
+    val shape = RoundedCornerShape(20.dp)
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(Color(0xFF171717))
+            .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
+            .clickable(onClick = onClick)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(icon, contentDescription = title, tint = c.text, modifier = Modifier.size(22.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = Ts.rowTitleSmall.copy(fontWeight = FontWeight.Bold), color = c.text, maxLines = 1)
+            Text(subtitle, style = Ts.caption, color = c.muted, maxLines = 1)
         }
     }
 }

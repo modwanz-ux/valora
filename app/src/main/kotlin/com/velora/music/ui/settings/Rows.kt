@@ -2,6 +2,7 @@ package com.velora.music.ui.settings
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -151,16 +152,38 @@ private fun SectionImpl(title: String?, top: Dp, content: @Composable () -> Unit
 /** The small grey title above a card. */
 @Composable
 fun GroupTitle(title: String) {
-    Text(title, style = groupTitleStyle(), color = Au.colors.muted, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp))
+    Row(
+        modifier = Modifier.padding(start = 6.dp, end = 16.dp, top = 8.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .width(2.5.dp)
+                .height(14.dp)
+                .clip(CircleShape)
+                .background(Au.colors.text.copy(alpha = 0.85f)),
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(title, style = groupTitleStyle().copy(fontWeight = FontWeight.Bold), color = Au.colors.text)
+    }
 }
 
-/** The flat card of the settings: surface-1, 16 dp corners, 1 dp separators inset 16 dp from both edges. */
+/** The flat card of the settings: charcoal surface, 20 dp corners, subtle border and 1 dp separators. */
 @Composable
 fun SettingsCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    DividedColumn(modifier.fillMaxWidth().clip(SettingsCardShape).background(Au.colors.surface), thickness = 1.dp, spaced = true, content = content)
+    DividedColumn(
+        modifier
+            .fillMaxWidth()
+            .clip(SettingsCardShape)
+            .background(Au.colors.surface)
+            .border(1.dp, Color.White.copy(alpha = 0.08f), SettingsCardShape),
+        thickness = 1.dp,
+        spaced = true,
+        content = content,
+    )
 }
 
-val SettingsCardShape = AuShape.rounded(16.dp)
+val SettingsCardShape = AuShape.rounded(20.dp)
 
 /**
  * One settings row. [value] = grey text on the right; [trailing] = a control on the right; with neither, a tappable
