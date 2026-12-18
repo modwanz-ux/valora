@@ -82,66 +82,6 @@ internal object VeloraLogin {
     /** Opens the sign-in in a Custom Tab; [from] = where it was started. */
     fun start(activity: Activity, look: TabLook? = null, from: Origin = Origin.OTHER) {
         return
-        val graph = activity.graph
-        if (_unavailable.value) {
-            Toasts.show(activity.getString(R.string.account_velora_unavailable), failure = true)
-            return
-        }
-        val s = _state.value
-        if (s is State.Working || s is State.Waiting && System.currentTimeMillis() - s.since < 2_000) return
-        if (!Connectivity.online.value) {
-            Toasts.show(activity.getString(R.string.social_err_offline), failure = true)
-            return
-        }
-        val p = PendingLogin(AuthCodes.newState(), AuthCodes.newVerifier(), System.currentTimeMillis())
-        pending = p
-        origin = from
-        _state.value = State.Waiting(p.at)
-        graph.scope.launch {
-            // on disk before the browser opens: the answer may come back to a new process
-            runCatching { AccountStore.savePending(graph.app, p) }
-            // the browser connected ahead (LoginTab); a tap before it was ready waits a moment for it
-            val session = LoginTab.sessionFor(graph.app)
-            withContext(Dispatchers.Main) {
-                if (activity.isFinishing || activity.isDestroyed) {
-                    fail(graph, null)
-                    return@withContext
-                }
-                val server = Sealed.serverBase()
-                if (server == null) {
-                    fail(graph, R.string.seal_short)
-                    return@withContext
-                }
-                val url = AuthCodes.startUrl(server, p.state, AuthCodes.challenge(p.verifier))
-                try {
-                    // a full-screen tab that rises from the bottom like a sheet and goes back down when it closes (beta
-                    // 42). The half-screen Partial Custom Tab of beta 35-41 was dropped: dragging it on the owner's
-                    // phone left its old frame on screen, so it looked like two pages ("kenapa sih kok double gini").
-                    // The session (LoginTab) makes it open warm; the bar takes the app's page colour; no share
-                    // button, bookmarks or downloads.
-                    val builder =
-                        CustomTabsIntent.Builder(session)
-                            .setShowTitle(true)
-                            .setUrlBarHidingEnabled(false)
-                            .setStartAnimations(activity, R.anim.au_tab_up, R.anim.au_tab_hold)
-                            .setExitAnimations(activity, R.anim.au_tab_hold, R.anim.au_tab_down)
-                            .setShareState(CustomTabsIntent.SHARE_STATE_OFF)
-                            .setBookmarksButtonEnabled(false)
-                            .setDownloadButtonEnabled(false)
-                            .setInstantAppsEnabled(false)
-                    if (look != null) {
-                        builder.setColorScheme(if (look.dark) CustomTabsIntent.COLOR_SCHEME_DARK else CustomTabsIntent.COLOR_SCHEME_LIGHT)
-                        builder.setDefaultColorSchemeParams(CustomTabColorSchemeParams.Builder().setToolbarColor(look.bar).setNavigationBarColor(look.bar).build())
-                    }
-                    builder.build().launchUrl(activity, Uri.parse(url))
-                } catch (e: ActivityNotFoundException) {
-                    fail(graph, R.string.account_velora_no_browser)
-                } catch (e: Exception) {
-                    Log.w(TAG, "browser did not open: ${e.javaClass.simpleName}")
-                    fail(graph, R.string.account_velora_sign_in_failed)
-                }
-            }
-        }
     }
 
     private fun notConfigured(graph: AppGraph) {
