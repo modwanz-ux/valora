@@ -1,0 +1,370 @@
+package com.valora.music.ui.components
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.window.Dialog
+import coil3.compose.AsyncImage
+import com.valora.music.feature.account.local.LocalAuthManager
+import java.io.File
+import com.valora.music.core.feature.ScreenScope
+import com.valora.music.ui.icons.AuIcons
+import com.valora.music.ui.nav.LocalNavigator
+import com.valora.music.ui.nav.Navigator
+import com.valora.music.ui.nav.Route
+import com.valora.music.ui.screens.common.YtScreens
+import com.valora.music.ui.theme.Au
+
+/**
+ * Shared top header matching both reference videos:
+ * Left: optional circular back button, waveform logo box + VALORA / Music.
+ * Right: segmented [Equalizer | Play] pill, circular Search button, circular Profile Avatar (opens quick menu).
+ */
+@Composable
+fun ValoraBrandHeader(
+    scope: ScreenScope,
+    modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null,
+) {
+    val c = Au.colors
+    val nav = LocalNavigator.current
+    val pillBg = Color(0xFF171717)
+    val borderCol = Color.White.copy(alpha = 0.14f)
+    var showProfileMenu by remember { mutableStateOf(false) }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (onBack != null) {
+            val backInteractions = remember { MutableInteractionSource() }
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(pillBg)
+                    .border(1.dp, borderCol, CircleShape)
+                    .clickable(backInteractions, null, onClick = onBack),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(AuIcons.Back, contentDescription = "Kembali", tint = c.text, modifier = Modifier.size(18.dp))
+            }
+            Spacer(Modifier.width(10.dp))
+        }
+
+        // Brand Logo Box + Title
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(pillBg)
+                .border(1.dp, borderCol, RoundedCornerShape(12.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            ValoraWaveformGlyph(color = c.text, modifier = Modifier.size(22.dp))
+        }
+        Spacer(Modifier.width(10.dp))
+        Column {
+            Text(
+                text = "VALORA",
+                style = Ts.rowTitle.copy(fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.8.sp),
+                color = c.text,
+                maxLines = 1,
+            )
+            Text(
+                text = "Music",
+                style = Ts.caption.copy(fontSize = 11.sp),
+                color = c.muted,
+                maxLines = 1,
+            )
+        }
+
+        Spacer(Modifier.weight(1f))
+
+        // Segmented [Equalizer | Play] pill
+        Row(
+            modifier = Modifier
+                .height(40.dp)
+                .clip(CircleShape)
+                .background(pillBg)
+                .border(1.dp, borderCol, CircleShape)
+                .padding(3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val eqInteractions = remember { MutableInteractionSource() }
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(c.text)
+                    .clickable(eqInteractions, null) { scope.open(Route.Feature(YtScreens.EQUALIZER)) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(AuIcons.Equalizer, contentDescription = "Equalizer", tint = c.background, modifier = Modifier.size(18.dp))
+            }
+            val videoInteractions = remember { MutableInteractionSource() }
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .clickable(videoInteractions, null) { com.valora.music.ui.video.ValoraMode.switchToVideo() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    AuIcons.Play,
+                    contentDescription = "Mode Video",
+                    tint = c.muted,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+
+        Spacer(Modifier.width(8.dp))
+
+        // Circular Search button
+        val searchInteractions = remember { MutableInteractionSource() }
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(pillBg)
+                .border(1.dp, borderCol, CircleShape)
+                .clickable(searchInteractions, null) { nav?.select(Navigator.TAB_SEARCH) },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(AuIcons.Search, contentDescription = "Search", tint = c.muted, modifier = Modifier.size(19.dp))
+        }
+
+        Spacer(Modifier.width(8.dp))
+
+        // Circular Profile Avatar -> shows logged-in user's photo or initial & opens Quick-Menu Dialog
+        val localUser = LocalAuthManager.currentUser
+        val profileInteractions = remember { MutableInteractionSource() }
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF222222))
+                .border(1.dp, borderCol, CircleShape)
+                .clickable(profileInteractions, null) { showProfileMenu = true },
+            contentAlignment = Alignment.Center,
+        ) {
+            val avatarPath = localUser?.avatarPath
+            if (avatarPath != null && File(avatarPath).exists()) {
+                AsyncImage(
+                    model = File(avatarPath),
+                    contentDescription = "Profil",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(40.dp).clip(CircleShape),
+                )
+            } else {
+                Text(
+                    text = localUser?.initial ?: "V",
+                    style = Ts.rowTitleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = c.text,
+                )
+            }
+        }
+    }
+
+    if (showProfileMenu) {
+        val ctx = LocalContext.current
+        ValoraProfileQuickDialog(
+            onDismiss = { showProfileMenu = false },
+            onProfile = {
+                showProfileMenu = false
+                scope.open(Route.You)
+            },
+            onSettings = {
+                showProfileMenu = false
+                scope.open(Route.Settings())
+            },
+            onLogout = {
+                showProfileMenu = false
+                LocalAuthManager.logout(ctx)
+            },
+        )
+    }
+}
+
+@Composable
+private fun ValoraProfileQuickDialog(
+    onDismiss: () -> Unit,
+    onProfile: () -> Unit,
+    onSettings: () -> Unit,
+    onLogout: () -> Unit,
+) {
+    val c = Au.colors
+    val user = LocalAuthManager.currentUser
+    val cardBg = Color(0xFF1E1E1E)
+    val borderCol = Color.White.copy(alpha = 0.12f)
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(26.dp))
+                .background(Color(0xFF141414))
+                .border(1.dp, borderCol, RoundedCornerShape(26.dp))
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(cardBg)
+                        .border(1.dp, borderCol, RoundedCornerShape(10.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ValoraWaveformGlyph(color = c.text, modifier = Modifier.size(18.dp))
+                }
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = "VALORA",
+                    style = Ts.rowTitle.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = 0.8.sp),
+                    color = c.text,
+                    modifier = Modifier.weight(1f),
+                )
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(AuIcons.Close, contentDescription = "Tutup", tint = c.muted, modifier = Modifier.size(20.dp))
+                }
+            }
+
+            // Card 1: Logged-in user profile
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(cardBg)
+                    .border(1.dp, borderCol, RoundedCornerShape(18.dp))
+                    .clickable(onClick = onProfile)
+                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF2B2B2B))
+                        .border(1.dp, borderCol, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val avatarPath = user?.avatarPath
+                    if (avatarPath != null && File(avatarPath).exists()) {
+                        AsyncImage(
+                            model = File(avatarPath),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(44.dp).clip(CircleShape),
+                        )
+                    } else {
+                        Text(user?.initial ?: "V", style = Ts.rowTitle.copy(fontWeight = FontWeight.Bold), color = c.text)
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(if (user != null) "@${user.username}" else "Profil & Statistik", style = Ts.rowTitle, color = c.text)
+                    Text("Favorit · Riwayat putar · Recap", style = Ts.caption, color = c.muted)
+                }
+                Icon(AuIcons.ChevronRight, contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))
+            }
+
+            // Card 2: Settings
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(cardBg)
+                    .border(1.dp, borderCol, RoundedCornerShape(18.dp))
+                    .clickable(onClick = onSettings)
+                    .padding(horizontal = 16.dp, vertical = 15.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(AuIcons.Settings, contentDescription = null, tint = c.text, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(14.dp))
+                Text("Pengaturan", style = Ts.rowTitle, color = c.text, modifier = Modifier.weight(1f))
+                Icon(AuIcons.ChevronRight, contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))
+            }
+
+            // Card 3: Logout
+            if (user != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color(0xFF241618))
+                        .border(1.dp, Color(0xFFFF6B6B).copy(alpha = 0.25f), RoundedCornerShape(18.dp))
+                        .clickable(onClick = onLogout)
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Keluar", style = Ts.rowTitleSmall.copy(fontWeight = FontWeight.SemiBold), color = Color(0xFFFF7A7A), modifier = Modifier.weight(1f))
+                    Text("@${user.username}", style = Ts.caption, color = Color(0xFFFF7A7A).copy(alpha = 0.7f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ValoraWaveformGlyph(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val heights = floatArrayOf(0.55f, 0.92f, 0.48f, 0.78f, 0.42f)
+        val count = heights.size
+        val barW = size.width / (count * 2f - 1f)
+        val radius = CornerRadius(barW / 2f, barW / 2f)
+        for (i in 0 until count) {
+            val h = size.height * heights[i]
+            val x = i * barW * 2f
+            val y = (size.height - h) / 2f
+            drawRoundRect(color = color, topLeft = Offset(x, y), size = Size(barW, h), cornerRadius = radius)
+        }
+    }
+}

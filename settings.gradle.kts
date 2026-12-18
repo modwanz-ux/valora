@@ -14,7 +14,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Velora"
+rootProject.name = "Valora"
 
 include(":engine")
 include(":app")

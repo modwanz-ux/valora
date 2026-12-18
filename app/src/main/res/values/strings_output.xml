@@ -21,7 +21,7 @@
     <string name="sound_normalization_off_speaker">Matikan di speaker ponsel</string>
 
     <!-- b67: shown once, so nobody pays a seller for the app -->
-    <string name="free_notice_title">Velora gratis</string>
-    <string name="free_notice_text">Jangan bayar siapa pun untuk aplikasi ini. Unduh hanya dari velora.id.</string>
+    <string name="free_notice_title">Valora gratis</string>
+    <string name="free_notice_text">Jangan bayar siapa pun untuk aplikasi ini. Unduh hanya dari valora.id.</string>
     <string name="free_notice_ok">Mengerti</string>
 </resources>

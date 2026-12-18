@@ -18,11 +18,11 @@
     <string name="backup_checking">Checking the backup…</string>
     <string name="backup_restoring">Restoring…</string>
     <string name="backup_restoring_note">The app will restart</string>
-    <string name="backup_restore_invalid">This file isn\'t an Velora backup</string>
+    <string name="backup_restore_invalid">This file isn\'t an Valora backup</string>
     <string name="backup_restore_unreadable">Can\'t read the backup. Your current data is safe.</string>
-    <string name="backup_restore_newer">Update Velora to restore this backup. Your current data is safe.</string>
+    <string name="backup_restore_newer">Update Valora to restore this backup. Your current data is safe.</string>
     <string name="backup_restore_older">This backup is from an old version and can\'t be used. Your current data is safe.</string>
-    <string name="backup_restore_different">This backup doesn\'t match your version of Velora. Your current data is safe.</string>
+    <string name="backup_restore_different">This backup doesn\'t match your version of Valora. Your current data is safe.</string>
     <string name="backup_restore_failed">Couldn\'t restore the backup. Your current data is kept.</string>
 
     <!-- imports -->

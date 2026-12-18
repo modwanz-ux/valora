@@ -1,13 +1,13 @@
 # Third-party notices
 
-Velora is free software by DAPZ.DEV, released under the GNU General Public License version 3 (see `LICENSE`). It uses
+Valora is free software by DAPZ.DEV, released under the GNU General Public License version 3 (see `LICENSE`). It uses
 the open-source components below; each keeps its own licence.
 
 ## GPL-3.0 projects credited
 
-| Project | Licence | What Velora owes it |
+| Project | Licence | What Valora owes it |
 |---|---|---|
-| Metrolist (https://github.com/MetrolistGroup/Metrolist) | GPL-3.0 | some translations and constant values that came into Velora through the old Auralys app |
+| Metrolist (https://github.com/MetrolistGroup/Metrolist) | GPL-3.0 | some translations and constant values that came into Valora through the old Auralys app |
 | SongRec (https://github.com/marin-m/SongRec) | GPL-3.0 | the audio fingerprint method used by music recognition |
 
 **Where the notices live.** `app/licenses/components.json` lists every third-party component of the APK, and
@@ -88,5 +88,5 @@ The logo (carried over from Auralys) and its launcher variants, the developer ba
 ## Trademarks
 
 YouTube and YouTube Music are trademarks of Google LLC. Spotify is a trademark of Spotify AB. Apple Music and Shazam are
-trademarks of Apple Inc. Telegram and TikTok are trademarks of their respective owners. Velora is not affiliated with,
+trademarks of Apple Inc. Telegram and TikTok are trademarks of their respective owners. Valora is not affiliated with,
 sponsored or endorsed by any of them.

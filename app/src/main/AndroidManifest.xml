@@ -27,7 +27,7 @@
         <package android:name="com.whatsapp" />
         <package android:name="com.whatsapp.w4b" />
         <package android:name="com.instagram.android" />
-        <!-- Akun Velora: the browser's Custom Tabs service, so the sign-in sheet is started and connected ahead -->
+        <!-- Akun Valora: the browser's Custom Tabs service, so the sign-in sheet is started and connected ahead -->
         <intent>
             <action android:name="android.support.customtabs.action.CustomTabsService" />
         </intent>
@@ -42,7 +42,7 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
-    <!-- poster and share pictures: saving into Pictures/Velora on Android 8 and 9 (10+ needs no permission) -->
+    <!-- poster and share pictures: saving into Pictures/Valora on Android 8 and 9 (10+ needs no permission) -->
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
@@ -55,7 +55,7 @@
         android:required="false" />
 
     <application
-        android:name=".VeloraApp"
+        android:name=".ValoraApp"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
@@ -65,7 +65,7 @@
         android:networkSecurityConfig="@xml/network_security_config"
         android:enableOnBackInvokedCallback="true"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Velora">
+        android:theme="@style/Theme.Valora">
 
         <!-- the launcher entries are the activity-aliases below (one per app icon) -->
         <activity
@@ -107,35 +107,35 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
-            <!-- Titik Temu invites (FEATURES 40): the https link is an App Link (srv.velora.id serves assetlinks.json) -->
+            <!-- Titik Temu invites (FEATURES 40): the https link is an App Link (srv.valora.id serves assetlinks.json) -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" />
-                <data android:host="srv.velora.id" />
+                <data android:host="srv.valora.id" />
                 <data android:pathPrefix="/t/" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="velora" android:host="temu" />
+                <data android:scheme="valora" android:host="temu" />
             </intent-filter>
-            <!-- Dengar Bersama room invites (FEATURES 41): an App Link like the Titik Temu one, and velora://room -->
+            <!-- Dengar Bersama room invites (FEATURES 41): an App Link like the Titik Temu one, and valora://room -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" />
-                <data android:host="srv.velora.id" />
+                <data android:host="srv.valora.id" />
                 <data android:pathPrefix="/r/" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="velora" android:host="room" />
+                <data android:scheme="valora" android:host="room" />
             </intent-filter>
             <!-- shared playlists (FEATURES 44): an App Link like the room and Titik Temu ones; the page needs no account -->
             <intent-filter android:autoVerify="true">
@@ -143,7 +143,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" />
-                <data android:host="srv.velora.id" />
+                <data android:host="srv.valora.id" />
                 <data android:pathPrefix="/p/" />
             </intent-filter>
         </activity>
@@ -429,7 +429,7 @@
             android:excludeFromRecents="false"
             android:exported="false"
             android:process=":crash"
-            android:theme="@style/Theme.Velora" />
+            android:theme="@style/Theme.Valora" />
 
         <provider
             android:name=".feature.about.LookFileProvider"
@@ -445,9 +445,9 @@
             android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleTop"
-            android:theme="@style/Theme.Velora" />
+            android:theme="@style/Theme.Valora" />
 
-        <!-- PC sync code (velora://sync?..., or the earlier zaneva://sync?... and auralys://sync?...) scanned with another camera app
+        <!-- PC sync code (valora://sync?..., or the earlier zaneva://sync?... and auralys://sync?...) scanned with another camera app
              opens the sync screen; nothing starts before the user confirms -->
         <activity
             android:name=".feature.sync.SyncLinkActivity"
@@ -455,12 +455,12 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:taskAffinity=""
-            android:theme="@style/Theme.Velora">
+            android:theme="@style/Theme.Valora">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="velora" android:host="sync" />
+                <data android:scheme="valora" android:host="sync" />
                 <!-- the name in between (Zaneva), still accepted -->
                 <data android:scheme="zaneva" android:host="sync" />
                 <!-- wire name shared with the PC app: its QR codes still say auralys://sync until it is renamed -->
@@ -478,8 +478,8 @@
             android:launchMode="singleInstance"
             android:noHistory="false"
             android:showWhenLocked="true"
-            android:taskAffinity="com.velora.music.lockscreen"
-            android:theme="@style/Theme.Velora.LockScreen" />
+            android:taskAffinity="com.valora.music.lockscreen"
+            android:theme="@style/Theme.Valora.LockScreen" />
 
         <!-- lyrics share pictures (its own provider class, so it never clashes with other features') -->
         <provider
@@ -549,7 +549,7 @@
             android:excludeFromRecents="true"
             android:noHistory="true"
             android:taskAffinity=""
-            android:theme="@style/Theme.Velora.Invisible" />
+            android:theme="@style/Theme.Valora.Invisible" />
         <!-- library: downloads keep running with a notification -->
         <service
             android:name=".feature.downloads.DownloadService"
@@ -571,13 +571,13 @@
             android:name=".feature.lyrics.share.ShareVideoActivity"
             android:exported="false"
             android:label="@string/lyrics_share_video"
-            android:theme="@style/Theme.Velora" />
+            android:theme="@style/Theme.Valora" />
         <!-- create: poster maker (feature/poster) -->
         <activity
             android:name=".feature.poster.PosterActivity"
             android:exported="false"
             android:label="@string/poster_title"
-            android:theme="@style/Theme.Velora"
+            android:theme="@style/Theme.Valora"
             android:windowSoftInputMode="adjustResize" />
         <!-- end poster maker -->
 
@@ -656,7 +656,7 @@
             android:exported="true"
             android:label="@string/widget_settings_title"
             android:taskAffinity=""
-            android:theme="@style/Theme.Velora">
+            android:theme="@style/Theme.Valora">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
             </intent-filter>
@@ -669,9 +669,9 @@
             android:exported="true"
             android:label="@string/recognition_title"
             android:launchMode="singleTop"
-            android:theme="@style/Theme.Velora">
+            android:theme="@style/Theme.Valora">
             <intent-filter>
-                <action android:name="com.velora.music.action.RECOGNITION" />
+                <action android:name="com.valora.music.action.RECOGNITION" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
@@ -681,7 +681,7 @@
             android:foregroundServiceType="microphone">
             <!-- started by the Quick Settings tile's helper (feature/playback/tile, engineer sound) -->
             <intent-filter>
-                <action android:name="com.velora.music.action.RECOGNIZE_BACKGROUND" />
+                <action android:name="com.valora.music.action.RECOGNIZE_BACKGROUND" />
             </intent-filter>
         </service>
         <!-- end music recognition -->

@@ -1,5 +1,5 @@
 {
-  "about": "The ONE place for the Velora mark's colours (variant A, plain: one flat colour, no gradient, glow or light on the mark). After editing run: python -I tools/logo/make_icons.py (writes the drawables and ui/components/VeloraMarkLook.kt).",
+  "about": "The ONE place for the Valora mark's colours (variant A, plain: one flat colour, no gradient, glow or light on the mark). After editing run: python -I tools/logo/make_icons.py (writes the drawables and ui/components/ValoraMarkLook.kt).",
   "mark": {"onDark": "#FFFFFF", "onLight": "#1A1A1A"},
   "tile": {
     "top": "#1C1C1E",

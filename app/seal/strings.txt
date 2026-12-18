@@ -10,7 +10,7 @@
 # {v} in a value is the app's version name, put in at run time.
 
 # the server (every call, the live socket, the invite links and the update and crash routes are built from these)
-server.base=https://srv.velora.id
+server.base=https://srv.valora.id
 server.live=/v1/live
 server.crash=/v1/crash
 server.update.latest=/v1/update/latest?pkg=
@@ -24,20 +24,20 @@ link.room=/r/
 link.playlist=/p/
 
 # the user agents the app sends
-ua.app=Velora/{v} Android
-ua.plain=Velora Android
+ua.app=Valora/{v} Android
+ua.plain=Valora Android
 ua.chrome140=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36
 ua.chrome142=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36
 ua.chrome124m=Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36
 
-# Velora streaming API (b59): search and stream routes (uses server.base)
+# Valora streaming API (b59): search and stream routes (uses server.base)
 api.search=/search
 api.stream=/stream/
 
 # the recap's genres (b58): Wikidata's API and query service (CC0 data, no key) and the agent Wikimedia asks for
 wiki.api=https://www.wikidata.org/w/api.php
 wiki.query=https://query.wikidata.org/sparql
-ua.wiki=Velora/{v} (https://velora.id; recap genres)
+ua.wiki=Valora/{v} (https://valora.id; recap genres)
 
 # google.client (the public Google Web client id of the sign-in) is not listed here: the build adds it from the Gradle
-# property veloraGoogleWebClientId, and leaves it out when that property is empty (no sign-in then).
+# property valoraGoogleWebClientId, and leaves it out when that property is empty (no sign-in then).
