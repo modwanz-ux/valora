@@ -174,7 +174,7 @@ object Splash {
         }
         val time = remember(clock) { { clock.floatValue } }
         // the start window's colour and day/night, not the app's theme: the hand-over from it must not change colour
-        val background = colorResource(R.color.window)
+        val background = Color.Black
         val ink = colorResource(R.color.accent)
         val dark = isSystemInDarkTheme()
         // white on dark, dark ink on light
@@ -203,12 +203,11 @@ object Splash {
                 contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    // the mark's own box (112 x 104 dp)
-                    Box(Modifier.size(112.dp, 104.dp).mark(time, if (warm) hidden else look))
+                    VeloraWaveformGlyph(color = if (warm) background else Color.White, modifier = Modifier.size(64.dp))
                     Spacer(Modifier.height(18.dp))
-                    Letters("Velora", wordStyle, markInk, time, start = 440f, stagger = 37.5f, duration = 380f, rise = 16f, spread = 0f)
+                    Letters("VELORA", wordStyle.copy(fontSize = 24.sp, letterSpacing = 2.sp), if (warm) background else Color.White, time, start = 300f, stagger = 32f, duration = 340f, rise = 12f, spread = 0f)
                     Spacer(Modifier.height(4.dp))
-                    Letters("MUSIC", tagStyle, markInk.copy(alpha = 0.62f), time, start = 700f, stagger = 0f, duration = 360f, rise = 6f, spread = 7f)
+                    Letters("Music", tagStyle.copy(fontSize = 12.sp, letterSpacing = 0.8.sp), (if (warm) background else Color.White).copy(alpha = 0.55f), time, start = 560f, stagger = 0f, duration = 320f, rise = 6f, spread = 0f)
                 }
             }
         }

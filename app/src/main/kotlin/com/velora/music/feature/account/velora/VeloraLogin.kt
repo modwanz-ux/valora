@@ -59,7 +59,7 @@ internal object VeloraLogin {
      * The build has a Google Web client id (sealed, docs/spec/SEAL.md) and the vault opens: the sign-in exists. An empty
      * id, or a copy of the app that is not recognised, hides every "Masuk dengan Google".
      */
-    val enabled: Boolean get() = !Sealed.googleClientId().isNullOrBlank()
+    val enabled: Boolean get() = false
 
     private val _state = MutableStateFlow<State>(State.Idle)
     val state: StateFlow<State> = _state
@@ -81,6 +81,7 @@ internal object VeloraLogin {
 
     /** Opens the sign-in in a Custom Tab; [from] = where it was started. */
     fun start(activity: Activity, look: TabLook? = null, from: Origin = Origin.OTHER) {
+        return
         val graph = activity.graph
         if (_unavailable.value) {
             Toasts.show(activity.getString(R.string.account_velora_unavailable), failure = true)

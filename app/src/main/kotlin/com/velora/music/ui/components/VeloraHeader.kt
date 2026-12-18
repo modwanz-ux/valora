@@ -35,7 +35,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.window.Dialog
+import coil3.compose.AsyncImage
+import com.velora.music.feature.account.local.LocalAuthManager
+import java.io.File
 import com.velora.music.core.feature.ScreenScope
 import com.velora.music.ui.icons.AuIcons
 import com.velora.music.ui.nav.LocalNavigator
@@ -169,7 +174,8 @@ fun VeloraBrandHeader(
 
         Spacer(Modifier.width(8.dp))
 
-        // Circular Profile Avatar -> opens Profile Quick-Menu Dialog (Video 2 00:29)
+        // Circular Profile Avatar -> shows logged-in user's photo or initial & opens Quick-Menu Dialog
+        val localUser = LocalAuthManager.currentUser
         val profileInteractions = remember { MutableInteractionSource() }
         Box(
             modifier = Modifier
@@ -180,15 +186,26 @@ fun VeloraBrandHeader(
                 .clickable(profileInteractions, null) { showProfileMenu = true },
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = "V",
-                style = Ts.rowTitleSmall.copy(fontWeight = FontWeight.Bold),
-                color = c.text,
-            )
+            val avatarPath = localUser?.avatarPath
+            if (avatarPath != null && File(avatarPath).exists()) {
+                AsyncImage(
+                    model = File(avatarPath),
+                    contentDescription = "Profil",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(40.dp).clip(CircleShape),
+                )
+            } else {
+                Text(
+                    text = localUser?.initial ?: "V",
+                    style = Ts.rowTitleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = c.text,
+                )
+            }
         }
     }
 
     if (showProfileMenu) {
+        val ctx = LocalContext.current
         VeloraProfileQuickDialog(
             onDismiss = { showProfileMenu = false },
             onProfile = {
@@ -199,6 +216,10 @@ fun VeloraBrandHeader(
                 showProfileMenu = false
                 scope.open(Route.Settings())
             },
+            onLogout = {
+                showProfileMenu = false
+                LocalAuthManager.logout(ctx)
+            },
         )
     }
 }
@@ -208,8 +229,10 @@ private fun VeloraProfileQuickDialog(
     onDismiss: () -> Unit,
     onProfile: () -> Unit,
     onSettings: () -> Unit,
+    onLogout: () -> Unit,
 ) {
     val c = Au.colors
+    val user = LocalAuthManager.currentUser
     val cardBg = Color(0xFF1E1E1E)
     val borderCol = Color.White.copy(alpha = 0.12f)
     Dialog(onDismissRequest = onDismiss) {
@@ -254,7 +277,7 @@ private fun VeloraProfileQuickDialog(
                 }
             }
 
-            // Card 1: Profile & Stats
+            // Card 1: Logged-in user profile
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -273,11 +296,21 @@ private fun VeloraProfileQuickDialog(
                         .border(1.dp, borderCol, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("V", style = Ts.rowTitle.copy(fontWeight = FontWeight.Bold), color = c.text)
+                    val avatarPath = user?.avatarPath
+                    if (avatarPath != null && File(avatarPath).exists()) {
+                        AsyncImage(
+                            model = File(avatarPath),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(44.dp).clip(CircleShape),
+                        )
+                    } else {
+                        Text(user?.initial ?: "V", style = Ts.rowTitle.copy(fontWeight = FontWeight.Bold), color = c.text)
+                    }
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Profil & Statistik", style = Ts.rowTitle, color = c.text)
+                    Text(if (user != null) "@${user.username}" else "Profil & Statistik", style = Ts.rowTitle, color = c.text)
                     Text("Favorit · Riwayat putar · Recap", style = Ts.caption, color = c.muted)
                 }
                 Icon(AuIcons.ChevronRight, contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))
@@ -298,6 +331,23 @@ private fun VeloraProfileQuickDialog(
                 Spacer(Modifier.width(14.dp))
                 Text("Pengaturan", style = Ts.rowTitle, color = c.text, modifier = Modifier.weight(1f))
                 Icon(AuIcons.ChevronRight, contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))
+            }
+
+            // Card 3: Logout
+            if (user != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color(0xFF241618))
+                        .border(1.dp, Color(0xFFFF6B6B).copy(alpha = 0.25f), RoundedCornerShape(18.dp))
+                        .clickable(onClick = onLogout)
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Keluar", style = Ts.rowTitleSmall.copy(fontWeight = FontWeight.SemiBold), color = Color(0xFFFF7A7A), modifier = Modifier.weight(1f))
+                    Text("@${user.username}", style = Ts.caption, color = Color(0xFFFF7A7A).copy(alpha = 0.7f))
+                }
             }
         }
     }

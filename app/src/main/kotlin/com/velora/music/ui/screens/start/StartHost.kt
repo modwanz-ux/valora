@@ -84,38 +84,21 @@ fun StartHost(scope: ScreenScope) {
         handle(intent, scope)
     }
 
-    val welcomeDone by scope.graph.prefs.state(AccountPrefs.WelcomeDone)
-    val session by YtSession.state.collectAsState()
+    // Initialize local username/password session (no Google Login, no "Velora gratis" popup)
+    LaunchedEffect(Unit) {
+        com.velora.music.feature.account.local.LocalAuthManager.init(context)
+    }
+    val authReady = com.velora.music.feature.account.local.LocalAuthManager.initialized
+    val localUser = com.velora.music.feature.account.local.LocalAuthManager.currentUser
     var showWelcome by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(welcomeDone, session) {
-        // read the stored value, not the first default the state shows; once shown, the welcome stays until it is
-        // finished (a restore that brings the setting back must not cut its onboarding off)
-        if (session == null && !scope.graph.prefs.now(AccountPrefs.WelcomeDone)) showWelcome = true
+    LaunchedEffect(authReady, localUser) {
+        if (authReady) showWelcome = (localUser == null)
     }
-    if (showWelcome && shown) Welcome(scope) { scope.graph.prefs.put(AccountPrefs.WelcomeDone, true); showWelcome = false }
-
-    // "Velora gratis" (b67, a tester's idea against people selling the APK): once per install, right after the splash,
-    // so it is the first thing a new user reads; people who update see it once too
-    var showFreeNotice by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(shown) {
-        if (shown && !scope.graph.prefs.now(FreeNotice.Seen)) {
-            delay(350)
-            showFreeNotice = true
+    if (showWelcome && shown) {
+        Welcome(scope) {
+            scope.graph.prefs.put(AccountPrefs.WelcomeDone, true)
+            showWelcome = false
         }
-    }
-    if (showFreeNotice) {
-        val close = {
-            scope.graph.prefs.put(FreeNotice.Seen, true)
-            showFreeNotice = false
-        }
-        com.velora.music.ui.settings.AuAlert(
-            title = androidx.compose.ui.res.stringResource(R.string.free_notice_title),
-            message = androidx.compose.ui.res.stringResource(R.string.free_notice_text),
-            actions = listOf(com.velora.music.ui.settings.DialogAction(androidx.compose.ui.res.stringResource(R.string.free_notice_ok), main = true) { close() }),
-            onDismiss = close,
-            icon = com.velora.music.ui.icons.AuIcons.Info,
-            dismissible = false,
-        )
     }
 
     // Akun Velora: the restore offer after a Google sign-in, its progress and its result (FEATURES 42)

@@ -84,6 +84,7 @@ import com.velora.music.ui.icons.AuIcons
 import com.velora.music.ui.nav.Route
 import com.velora.music.feature.profile.UserAvatar
 import com.velora.music.ui.settings.ActionRow
+import com.velora.music.ui.settings.SettingsRow
 import com.velora.music.ui.settings.ChevronTrailing
 import com.velora.music.ui.settings.SettingsSection
 import com.velora.music.ui.theme.Au
@@ -102,7 +103,7 @@ import java.util.Date
 /*
  * The screens of Akun Velora (AKUN-VELORA.md section 3, SATU-AKUN.md 3.3, FEATURES 42): the block in Pengaturan > Akun
  * dan sinkron (the profile with the name, the username and the e-mail, "Ubah nama", "Ubah username", the backups), the
- * restore offer and its progress, and the "Masuk dengan Google" button the welcome and the gate reuse
+ * restore offer and its progress, and the "Masuk ke Velora" button the welcome and the gate reuse
  * ([VeloraSignInButton]). iOS look through the shared parts (settings rows, iOS alerts, the iOS sheet).
  */
 
@@ -122,7 +123,7 @@ internal fun signedInAccount(): AccountState? {
 }
 
 /**
- * The "Akun Velora" group (DENGAR-BERSAMA-2.md 1.8): signed out "Masuk dengan Google" with one line on what it gives;
+ * The "Akun Velora" group (DENGAR-BERSAMA-2.md 1.8): signed out "Masuk ke Velora" with one line on what it gives;
  * signed in only the profile row (the photo, the name and "@username" or "Belum ada username"; a tap opens "Profil",
  * [VeloraProfilePage]), "Cadangkan sekarang" (with the last backup) and "Pulihkan dari akun". Nothing while the build
  * has no Google client id and nobody is signed in.
@@ -136,6 +137,24 @@ internal fun VeloraAccountBlock(scope: ScreenScope) {
     val login by VeloraLogin.state.collectAsState()
     val running by CloudBackup.running.collectAsState()
     val unavailable by VeloraLogin.unavailable.collectAsState()
+    val localUser = com.velora.music.feature.account.local.LocalAuthManager.currentUser
+    if (localUser != null) {
+        SettingsSection("Akun Velora") {
+            SettingsRow(
+                title = "@${localUser.username}",
+                subtitle = "Akun lokal aktif · Riwayat & favorit tersimpan",
+                icon = AuIcons.Artist,
+                onClick = { scope.open(Route.You) },
+            )
+            SettingsRow(
+                title = "Keluar dari akun",
+                subtitle = "Kembali ke halaman masuk / daftar",
+                icon = AuIcons.Close,
+                onClick = { com.velora.music.feature.account.local.LocalAuthManager.logout(context) },
+            )
+        }
+        return
+    }
     if (account == null && !VeloraLogin.enabled) return
     // the name, the username and the photo as the server has them now (another phone may have changed them)
     LaunchedEffect(account?.userId) { if (account != null) runCatching { SocialAccount.refreshMe(graph) } }
@@ -205,7 +224,7 @@ private fun Modifier.accountWash(): Modifier {
 
 /**
  * Signed out (FEATURES 42.2), in the account tiles' language: the Velora tile, "Cadangan otomatis" with what it gives,
- * and a full-width ink button "Masuk dengan Google". While the browser is open the button turns quiet with the brand
+ * and a full-width ink button "Masuk ke Velora". While the browser is open the button turns quiet with the brand
  * loader and "Menunggu Google…" (after the answer "Masuk…"); nothing fades out. The colours change smoothly.
  */
 @Composable
@@ -232,7 +251,7 @@ private fun VeloraSignInCell(login: VeloraLogin.State, unavailable: Boolean) {
                 busy -> R.string.account_velora_waiting
                 else -> R.string.account_velora_sign_in
             }
-        GoogleButtonFace(Modifier, 46.dp, RoundedCornerShape(12.dp), stringResource(label), busy = busy, enabled = !unavailable) {
+        VeloraAuthButtonFace(Modifier, 46.dp, RoundedCornerShape(12.dp), stringResource(label), busy = busy, enabled = !unavailable) {
             context.activity()?.let { VeloraLogin.start(it, look) }
         }
     }
@@ -305,11 +324,11 @@ private fun whenText(at: Long): String {
 }
 
 /**
- * "Masuk dengan Google" of the welcome and the gate "Masuk dulu" (SATU-AKUN.md 3.1, 3.2): the wide ink pill
+ * "Masuk ke Velora" of the welcome and the gate "Masuk dulu" (SATU-AKUN.md 3.1, 3.2): the wide ink pill
  * ([height]); while the browser is open it shows the brand loader with "Menunggu Google…", after the answer "Masuk…"
  * (also while [holdBusy]: the welcome waits for the restore). [onSignedIn] runs once the sign-in this button started
  * ([from]) is done. A build without a Google client id, or a server without Google set up, shows it disabled with
- * "Masuk dengan Google belum tersedia".
+ * "Masuk ke Velora belum tersedia".
  */
 @Composable
 internal fun VeloraSignInButton(
@@ -345,24 +364,24 @@ internal fun VeloraSignInButton(
             waiting -> R.string.account_velora_waiting
             else -> R.string.account_velora_sign_in
         }
-    GoogleButtonFace(modifier, height, AuShape.Pill, stringResource(label), busy = waiting || working, enabled = usable) {
-        val a = context.activity() ?: return@GoogleButtonFace
+    VeloraAuthButtonFace(modifier, height, AuShape.Pill, stringResource(label), busy = waiting || working, enabled = usable) {
+        val a = context.activity() ?: return@VeloraAuthButtonFace
         mine = true
         VeloraLogin.start(a, look, from)
     }
 }
 
-private val GoogleFill = Color.White
-private val GoogleText = Color(0xFF1F1F1F)
-private val GoogleStroke = Color(0xFF747775)
+private val VeloraBtnFill = Color.White
+private val VeloraBtnText = Color(0xFF1F1F1F)
+private val VeloraBtnStroke = Color(0xFF747775)
 
 /**
  * Google's own sign-in button look (Sign in with Google branding guidelines): a white fill, the standard colour "G"
- * (never recoloured or redrawn), dark text, a thin grey outline on light pages. Every "Masuk dengan Google" uses it.
+ * (never recoloured or redrawn), dark text, a thin grey outline on light pages. Every "Masuk ke Velora" uses it.
  * While busy the "G" gives way to the brand loader in the button's text colour.
  */
 @Composable
-private fun GoogleButtonFace(
+private fun VeloraAuthButtonFace(
     modifier: Modifier,
     height: Dp,
     shape: androidx.compose.ui.graphics.Shape,
@@ -380,17 +399,16 @@ private fun GoogleButtonFace(
             .pressScale(interactions)
             .graphicsLayer { alpha = if (enabled) 1f else 0.5f }
             .clip(shape)
-            .background(GoogleFill)
-            .then(if (dark) Modifier else Modifier.border(1.dp, GoogleStroke, shape))
+            .background(VeloraBtnFill)
+            .then(if (dark) Modifier else Modifier.border(1.dp, VeloraBtnStroke, shape))
             .clickable(interactions, null, enabled = enabled && !busy, role = Role.Button, onClick = onClick)
             .padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (busy) InkLoader(GoogleText, 20.dp)
-        else androidx.compose.foundation.Image(painterResource(R.drawable.ic_google_g), null, Modifier.size(20.dp))
+        if (busy) InkLoader(VeloraBtnText, 20.dp)
         Spacer(Modifier.width(12.dp))
-        Text(label, style = Au.type.button, color = GoogleText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, style = Au.type.button, color = VeloraBtnText, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

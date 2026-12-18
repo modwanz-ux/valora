@@ -2,18 +2,18 @@
 <!-- Akun Velora: Google sign-in and the automatic backup (FEATURES 42, docs/spec/AKUN-VELORA.md) -->
 <resources>
     <string name="account_velora_title">Akun Velora</string>
-    <string name="account_velora_sign_in">Masuk dengan Google</string>
+    <string name="account_velora_sign_in">Masuk ke Velora</string>
     <string name="account_velora_pitch">Playlist dan riwayat kamu tetap ada walau aplikasi dihapus.</string>
     <string name="account_velora_card_title">Cadangan otomatis</string>
-    <string name="account_velora_waiting">Menunggu Google…</string>
-    <string name="account_velora_google">Akun Google</string>
+    <string name="account_velora_waiting">Memproses…</string>
+    <string name="account_velora_google">Akun Velora</string>
     <string name="account_velora_signing_in">Masuk…</string>
     <string name="account_velora_signed_in">Kamu sudah masuk</string>
     <string name="account_velora_signed_in_as">Masuk sebagai %1$s</string>
     <string name="account_velora_no_browser">Perlu browser untuk masuk</string>
     <string name="account_velora_sign_in_failed">Gagal masuk. Coba lagi.</string>
     <string name="account_velora_sign_in_expired">Waktu masuk habis. Coba lagi.</string>
-    <string name="account_velora_unavailable">Masuk dengan Google belum tersedia</string>
+    <string name="account_velora_unavailable">Gunakan akun Velora (username & password)</string>
     <string name="account_velora_gone">Akun tidak ditemukan. Masuk lagi.</string>
 
     <string name="account_velora_backup_now">Cadangkan sekarang</string>

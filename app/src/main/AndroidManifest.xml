@@ -468,22 +468,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Akun Velora: the end of the Google sign-in in the browser (velora://auth/done?code=..&state=..). It shows
-             nothing: it hands the code over (checked against the state the app sent) and brings the app back, which
-             closes the Custom Tab. -->
-        <activity
-            android:name=".feature.account.velora.AuthDoneActivity"
-            android:excludeFromRecents="true"
-            android:exported="true"
-            android:noHistory="true"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar">
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="velora" android:host="auth" android:path="/done" />
-            </intent-filter>
-        </activity>
+        <!-- Google OAuth AuthDoneActivity removed -->
 
         <!-- lyrics over the lock screen: own task, hidden from recents -->
         <activity
