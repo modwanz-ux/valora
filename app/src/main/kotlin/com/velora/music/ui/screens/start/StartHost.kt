@@ -9,6 +9,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.core.content.pm.ShortcutInfoCompat
@@ -84,17 +85,18 @@ fun StartHost(scope: ScreenScope) {
         handle(intent, scope)
     }
 
-    // Initialize local username/password session (no Google Login, no "Velora gratis" popup)
-    LaunchedEffect(Unit) {
+    // Initialize local username/password session synchronously before first frame (prevents Home screen flash)
+    remember {
         com.velora.music.feature.account.local.LocalAuthManager.init(context)
+        true
     }
-    val authReady = com.velora.music.feature.account.local.LocalAuthManager.initialized
     val localUser = com.velora.music.feature.account.local.LocalAuthManager.currentUser
-    var showWelcome by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(authReady, localUser) {
-        if (authReady) showWelcome = (localUser == null)
+    var showWelcome by rememberSaveable { mutableStateOf(localUser == null) }
+    // Only re-open Welcome on logout; never auto-close it on register so ProfilePhotoStep can complete
+    LaunchedEffect(localUser) {
+        if (localUser == null) showWelcome = true
     }
-    if (showWelcome && shown) {
+    if (showWelcome) {
         Welcome(scope) {
             scope.graph.prefs.put(AccountPrefs.WelcomeDone, true)
             showWelcome = false

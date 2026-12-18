@@ -429,15 +429,22 @@ private fun ProfilePhotoStep(onFinish: () -> Unit) {
     val context = LocalContext.current
     val co = rememberCoroutineScope()
     val user = LocalAuthManager.currentUser
+    var pendingUri by remember { mutableStateOf<Uri?>(null) }
     var saving by remember { mutableStateOf(false) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        if (uri != null) {
-            saving = true
-            co.launch {
-                withContext(Dispatchers.IO) { LocalAuthManager.saveAvatarFromUri(context, uri) }
-                saving = false
-            }
+        if (uri != null) pendingUri = uri
+    }
+
+    fun saveAndContinue() {
+        val uri = pendingUri ?: run { onFinish(); return }
+        if (saving) return
+        saving = true
+        co.launch {
+            withContext(Dispatchers.IO) { LocalAuthManager.saveAvatarFromUri(context, uri) }
+            delay(200)
+            saving = false
+            onFinish()
         }
     }
 
@@ -475,20 +482,31 @@ private fun ProfilePhotoStep(onFinish: () -> Unit) {
             contentAlignment = Alignment.Center,
         ) {
             val avatarPath = user?.avatarPath
-            if (avatarPath != null && File(avatarPath).exists()) {
-                AsyncImage(
-                    model = File(avatarPath),
-                    contentDescription = "Foto profil",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Text(
-                    text = user?.initial ?: "V",
-                    fontSize = 48.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                )
+            when {
+                pendingUri != null -> {
+                    AsyncImage(
+                        model = pendingUri,
+                        contentDescription = "Foto profil",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                avatarPath != null && File(avatarPath).exists() -> {
+                    AsyncImage(
+                        model = File(avatarPath),
+                        contentDescription = "Foto profil",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                else -> {
+                    Text(
+                        text = user?.initial ?: "V",
+                        fontSize = 48.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                    )
+                }
             }
         }
 
@@ -501,23 +519,56 @@ private fun ProfilePhotoStep(onFinish: () -> Unit) {
 
         Spacer(Modifier.height(36.dp))
 
-        WhitePillButton(
-            text = if (saving) "Menyimpan..." else if (user?.avatarPath != null) "Ganti foto" else "+  Pilih foto",
-            busy = saving,
-            onClick = { picker.launch("image/*") },
-        )
-
-        Spacer(Modifier.height(18.dp))
-
-        Text(
-            text = if (user?.avatarPath != null) "Lanjut ke Beranda" else "Lewati dulu",
-            style = Ts.rowTitleSmall.copy(fontWeight = FontWeight.SemiBold),
-            color = if (user?.avatarPath != null) Color.White else Color(0xFFA0A0A0),
-            modifier = Modifier
-                .clip(CircleShape)
-                .clickable(enabled = !saving, onClick = onFinish)
-                .padding(horizontal = 24.dp, vertical = 12.dp),
-        )
+        if (pendingUri != null) {
+            WhitePillButton(
+                text = if (saving) "Menyimpan..." else "Simpan & lanjut",
+                busy = saving,
+                onClick = { saveAndContinue() },
+            )
+            Spacer(Modifier.height(12.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF1A1A1A))
+                    .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                    .clickable(enabled = !saving) { picker.launch("image/*") },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "Ganti foto",
+                    style = Ts.rowTitleSmall.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+                    color = Color.White,
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            Text(
+                text = "Lewati",
+                style = Ts.secondary.copy(fontWeight = FontWeight.Medium),
+                color = Color(0xFF9E9E9E),
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(enabled = !saving, onClick = onFinish)
+                    .padding(horizontal = 24.dp, vertical = 10.dp),
+            )
+        } else {
+            WhitePillButton(
+                text = "+  Pilih foto",
+                busy = false,
+                onClick = { picker.launch("image/*") },
+            )
+            Spacer(Modifier.height(18.dp))
+            Text(
+                text = "Lewati dulu",
+                style = Ts.rowTitleSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = Color(0xFFA0A0A0),
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(onClick = onFinish)
+                    .padding(horizontal = 24.dp, vertical = 12.dp),
+            )
+        }
     }
 }
 
