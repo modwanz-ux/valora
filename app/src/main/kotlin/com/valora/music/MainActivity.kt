@@ -32,8 +32,6 @@ class MainActivity : ComponentActivity() {
         player = PlayerConnection(this)
         // links, shared text and shortcuts (section 2.3); not again when the screen is recreated
         if (savedInstanceState == null) com.valora.music.ui.screens.start.IncomingLinks.offer(intent)
-        // fetch Home's first page while the splash plays, so the page is ready the moment the splash ends
-        com.valora.music.ui.screens.home.HomeData.start(graph)
         // create the account gate's Compose state here, in the global snapshot: first touched inside a composition it
         // threw "Reading a state that was created after the snapshot was taken" (after "Nanti" on the update alert)
         com.valora.music.feature.account.valora.AccountGate.warm()
@@ -50,8 +48,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        // Start fetching Home's first page right after the first frame is queued so the Shine splash renders immediately.
+        window.decorView.post {
+            com.valora.music.ui.screens.home.HomeData.start(graph)
+            android.util.Log.i("ValoraPerf", "first frame posted: ${android.os.SystemClock.uptimeMillis() - t0} ms after onCreate")
+        }
         android.util.Log.i("ValoraPerf", "activity onCreate: ${android.os.SystemClock.uptimeMillis() - t0} ms")
-        window.decorView.post { android.util.Log.i("ValoraPerf", "first frame posted: ${android.os.SystemClock.uptimeMillis() - t0} ms after onCreate") }
     }
 
     override fun onNewIntent(intent: android.content.Intent) {

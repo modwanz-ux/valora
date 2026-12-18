@@ -24,11 +24,11 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build Debug APK
-        run: ./gradlew assembleDebug --stacktrace
+      - name: Build Preview APK (R8 Release-Speed)
+        run: ./gradlew assemblePreview --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: valora-debug-apk
+          name: valora-preview-apk
           path: app/build/outputs/apk/**/*.apk

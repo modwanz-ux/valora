@@ -67,9 +67,9 @@ object Splash {
     var gone by mutableStateOf(false)
         private set
 
-    private const val MOTION_END = 1600f
-    private const val PREBUILD_AT = 1320f
-    private const val EXIT_MS = 500
+    private const val MOTION_END = 1400f
+    private const val PREBUILD_AT = 1100f
+    private const val EXIT_MS = 400
     private const val STILL_MS = 550L
     private const val MAX_STEP_MS = 34f
 
@@ -217,7 +217,7 @@ object Splash {
                             val t = time()
                             val baseGlow = if (still) 0.16f else RevealEase.transform(step(t, 80f, 440f)) * 0.14f
                             // Subtle radiance boost while the shine crosses the center of the logo
-                            val shineP = if (still) 0f else ShineEase.transform(step(t, 380f, 860f))
+                            val shineP = if (still) 0f else ShineEase.transform(step(t, 320f, 760f))
                             val shinePeak = sin(shineP * PI.toFloat()).coerceIn(0f, 1f)
                             val exitFade = (1f - exit.value * 1.6f).coerceIn(0f, 1f)
                             val glowAlpha = (baseGlow + shinePeak * 0.11f) * exitFade
@@ -257,7 +257,7 @@ object Splash {
                                 drawContent()
                                 if (!still) {
                                     val t = time()
-                                    val sweepT = step(t, 380f, 880f)
+                                    val sweepT = step(t, 320f, 780f)
                                     if (sweepT > 0f && sweepT < 1f) {
                                         val p = ShineEase.transform(sweepT)
                                         val envelope = sin(sweepT * PI.toFloat()).coerceIn(0f, 1f)
@@ -304,7 +304,7 @@ object Splash {
                         .graphicsLayer {
                             compositingStrategy = CompositingStrategy.Offscreen
                             val t = time()
-                            val p = if (still) 1f else RevealEase.transform(step(t, 760f, 440f))
+                            val p = if (still) 1f else RevealEase.transform(step(t, 640f, 380f))
                             alpha = p
                             translationY = risePx * (1f - p)
                         }
@@ -312,7 +312,7 @@ object Splash {
                             drawContent()
                             if (!still) {
                                 val t = time()
-                                val textShine = step(t, 1020f, 540f)
+                                val textShine = step(t, 880f, 480f)
                                 if (textShine > 0f && textShine < 1f) {
                                     val p = ShineEase.transform(textShine)
                                     val env = sin(textShine * PI.toFloat()).coerceIn(0f, 1f)
@@ -350,7 +350,7 @@ object Splash {
                     style = tagStyle,
                     modifier = Modifier.graphicsLayer {
                         val t = time()
-                        val p = if (still) 1f else RevealEase.transform(step(t, 920f, 420f))
+                        val p = if (still) 1f else RevealEase.transform(step(t, 780f, 380f))
                         alpha = p
                         translationY = (risePx * 0.7f) * (1f - p)
                     },
