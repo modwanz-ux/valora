@@ -8,6 +8,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -192,23 +193,33 @@ fun DrawScope.drawValoraMark(
 ) {
     if (alpha <= 0f) return
     val m = ValoraMark
-    val a = arc.coerceIn(0f, 1f)
-    val sweep = m.SWEEP * a
+    val p = arc.coerceIn(0f, 1f)
+    if (p <= 0f) return
+    // Subtle breathing pulse when used as BrandLoader (bars != null)
+    val leftPulse = bars?.getOrNull(0)?.coerceIn(0.45f, 1.0f) ?: 1f
+    val rightPulse = bars?.getOrNull(2)?.coerceIn(0.45f, 1.0f) ?: 1f
     withTransform({
         translate(centre.x - m.MID_X * scale, centre.y - m.MID_Y * scale)
         scale(scale, scale, pivot = Offset.Zero)
     }) {
-        if (a > 0f) {
-            val arcPath = Path()
-            m.addArc(arcPath, 270f - sweep / 2f, sweep)
-            drawPath(arcPath, look.color, alpha = alpha)
-        }
-        val barPath = Path()
-        for (i in 0..2) {
-            val h = m.BarHeight[i] * (bars?.getOrNull(i) ?: 1f).coerceAtLeast(0f)
-            if (h > 0.5f) m.addBar(barPath, i, h)
-        }
-        drawPath(barPath, look.bars, alpha = alpha)
+        // Right rounded-capsule arm of the Valora "V"
+        drawLine(
+            color = look.bars,
+            start = Offset(386f, 88f),
+            end = Offset(386f + (256f - 386f) * p, 88f + (388f - 88f) * p),
+            strokeWidth = 80f,
+            cap = StrokeCap.Round,
+            alpha = (alpha * 0.86f * rightPulse).coerceIn(0f, 1f),
+        )
+        // Left rounded-capsule arm overlapping on top (matches the custom Valora V logo)
+        drawLine(
+            color = look.color,
+            start = Offset(126f, 88f),
+            end = Offset(126f + (256f - 126f) * p, 88f + (388f - 88f) * p),
+            strokeWidth = 80f,
+            cap = StrokeCap.Round,
+            alpha = (alpha * leftPulse).coerceIn(0f, 1f),
+        )
     }
 }
 
