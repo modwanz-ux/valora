@@ -144,24 +144,14 @@ object Splash {
         val context = LocalContext.current
         val animScale = remember { animatorScale(context) }
         val still = animScale == 0f
-        // the finished picture: drawn in the background colour during the warm-up, shown as such in the still version
-        val clock = remember { mutableFloatStateOf(MOTION_END) }
+        // Start immediately on frame 1 (no 500ms blank warm-up screen)
+        val clock = remember { mutableFloatStateOf(if (still) MOTION_END else 0f) }
         val exit = remember { Animatable(0f) }
-        var warm by remember { mutableStateOf(!still) }
+        var warm by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) {
             played = true
             if (!still) {
-                val first = withFrameNanos { it }
-                var last = first
-                var inTime = 0
-                while (inTime < WARM_FRAMES && last - first < WARM_MAX_NS) {
-                    val now = withFrameNanos { it }
-                    inTime = if (now - last <= WARM_FRAME_NS) inTime + 1 else 0
-                    last = now
-                }
-                clock.floatValue = 0f
-                warm = false
-                last = withFrameNanos { it }
+                var last = withFrameNanos { it }
                 while (clock.floatValue < MOTION_END) {
                     val now = withFrameNanos { it }
                     val step = ((now - last) / 1_000_000f).coerceAtMost(MAX_STEP_MS) / animScale
