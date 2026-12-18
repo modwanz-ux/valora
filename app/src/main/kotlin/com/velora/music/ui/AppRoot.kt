@@ -423,13 +423,23 @@ fun AppRoot(graph: AppGraph, player: PlayerConnection, onExit: () -> Unit) {
                 }
             }
 
+            // Full-screen Video Mode layer (toggled from header segmented pill)
+            if (com.velora.music.ui.video.VeloraMode.isVideo) {
+                com.velora.music.ui.video.VeloraVideoModeScreen(
+                    graph = graph,
+                    sheet = sheet,
+                    actions = radioActions,
+                    open = { route -> nav.open(route) },
+                )
+            }
+
             // the player sheet (mini player and full player) over the pages
             CompositionLocalProvider(LocalBackdrop provides if (sampling) backdrop else null) {
                 PlayerSheetHost(player, graph, sheet, geometry, open = { route -> nav.open(route) })
             }
 
-            // the bottom bar slot over the sheet: slides away on pages without it and with the player
-            if (!rail && (barVisible || slot.value > 0.5.dp)) {
+            // the bottom bar slot over the sheet: slides away on pages without it, with the player, or in Video Mode
+            if (!com.velora.music.ui.video.VeloraMode.isVideo && !rail && (barVisible || slot.value > 0.5.dp)) {
                 CompositionLocalProvider(LocalBackdrop provides if (sampling) backdrop else null) {
                     BottomBarSlot(nav, glassStyle, slim, slotFull, slot, sheet, fold, foldProgress, gestures, navInset)
                 }
@@ -450,6 +460,7 @@ fun AppRoot(graph: AppGraph, player: PlayerConnection, onExit: () -> Unit) {
 
         // splash, first-launch welcome and incoming links (section 2), above everything
         com.velora.music.ui.screens.start.StartHost(scopeOf(nav.current))
+        com.velora.music.ui.video.VeloraModeTransitionOverlay()
         Splash.Overlay()
     }
 }

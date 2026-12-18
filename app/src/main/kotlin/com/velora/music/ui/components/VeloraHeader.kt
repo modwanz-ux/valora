@@ -134,17 +134,17 @@ fun VeloraBrandHeader(
             ) {
                 Icon(AuIcons.Equalizer, contentDescription = "Equalizer", tint = c.background, modifier = Modifier.size(18.dp))
             }
-            val playInteractions = remember { MutableInteractionSource() }
+            val videoInteractions = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
                     .size(34.dp)
                     .clip(CircleShape)
-                    .clickable(playInteractions, null) { scope.player.toggle() },
+                    .clickable(videoInteractions, null) { com.velora.music.ui.video.VeloraMode.switchToVideo() },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    if (scope.player.isPlaying) AuIcons.Pause else AuIcons.Play,
-                    contentDescription = "Play",
+                    AuIcons.Play,
+                    contentDescription = "Mode Video",
                     tint = c.muted,
                     modifier = Modifier.size(18.dp),
                 )
