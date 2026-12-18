@@ -59,7 +59,7 @@ object LookPrefs {
     val GlassBlur = Pref.bool("look_glass_blur", true)
     val GlassLens = Pref.bool("look_glass_lens", true)
     val CollapseNavBar = Pref.bool("look_collapse_nav_bar", true)
-    val IosMotion = Pref.bool("look_ios_motion", false)
+    val IosMotion = Pref.bool("look_ios_motion", true)
     // the same switch as the Stats streak card's (the banners read this one key)
     val StreakOnHome = com.velora.music.feature.you.YouPrefs.StreakOnHome
     val HighRefreshRate = Pref.bool("look_high_refresh_rate", true)
@@ -71,7 +71,7 @@ object LookPrefs {
 
     /** Launcher icon id (see [LauncherIcons]). */
     val LauncherIcon = Pref.string("look_launcher_icon", "default")
-    val Theme = Pref.enum("look_theme_mode", ThemeMode.SYSTEM)
+    val Theme = Pref.enum("look_theme_mode", ThemeMode.DARK)
     val ShadeEffect = Pref.enum("look_shade", Shade.SOFT)
     val Font = Pref.string("look_font", "default")
 
@@ -82,7 +82,7 @@ object LookPrefs {
     val MiniBackground = Pref.enum("look_mini_background", MiniPlayerBackground.THEME)
 
     // player
-    val PlayerBg = Pref.enum("look_player_background", PlayerBackground.THEME)
+    val PlayerBg = Pref.enum("look_player_background", PlayerBackground.BLUR)
     val HideThumbnail = Pref.bool("look_hide_player_thumbnail", false)
     val FullScreenCover = Pref.bool("look_full_screen_cover", true)
     val CropArt = Pref.bool("look_crop_album_art", true)

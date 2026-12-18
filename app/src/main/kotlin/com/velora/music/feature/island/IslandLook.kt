@@ -171,10 +171,10 @@ data class IslandColors(
     val light: Boolean,
 ) {
     companion object {
-        private const val NO_COVER_ACCENT = 0xFF9DB4FF.toInt()
+        private const val NO_COVER_ACCENT = 0xFFE6C78A.toInt()
 
-        /** Liquid glass without a cover: a plain grey-blue scene. */
-        const val LIQUID_SCENE = 0xFF59607A.toInt()
+        /** Liquid glass without a cover: deep obsidian-slate scene. */
+        const val LIQUID_SCENE = 0xFF1C202E.toInt()
 
         fun blend(a: Int, b: Int, t: Float): Int {
             val f = t.coerceIn(0f, 1f)
@@ -209,7 +209,7 @@ data class IslandColors(
             val (top, middle, bottom, text0, light) =
                 when (config.style) {
                     IslandStyle.CLASSIC -> Five(Color.BLACK, Color.BLACK, Color.BLACK, Color.WHITE, false)
-                    IslandStyle.GLASS -> Five(withAlpha(0xFF383A43.toInt(), 0.9f), withAlpha(0xFF1B1C22.toInt(), 0.85f), withAlpha(0xFF0F1014.toInt(), 0.89f), Color.WHITE, false)
+                    IslandStyle.GLASS -> Five(withAlpha(0xFF222530.toInt(), 0.92f), withAlpha(0xFF12141B.toInt(), 0.90f), withAlpha(0xFF08090D.toInt(), 0.94f), Color.WHITE, false)
                     IslandStyle.COVER -> {
                         val t = if (palette == null) 0xFF2E3040.toInt() else darkenUntil(palette.muted, 0.38f, 0.22f)
                         val b = if (palette == null) 0xFF15161D.toInt() else darkenUntil(palette.dark, 0.62f, 0.08f)

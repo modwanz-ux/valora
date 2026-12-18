@@ -208,7 +208,7 @@ fun glassSamples(material: GlassMaterial, context: Context): Boolean = material 
 
 /** Tier-1 veil (4.4): white 58 % on light pages, #101216 at 62 % on dark ones; the lens level uses x0.72 (bar) / x0.78 (mini). */
 internal fun veilOf(kind: GlassKind, dark: Boolean, material: GlassMaterial): Color {
-    val base = if (dark) Color(0xFF101216).copy(alpha = 0.62f) else Color.White.copy(alpha = 0.58f)
+    val base = if (dark) Color(0xFF0B0D12).copy(alpha = 0.72f) else Color.White.copy(alpha = 0.62f)
     val factor =
         if (material == GlassMaterial.LENS) {
             when (kind) {
@@ -227,7 +227,7 @@ internal fun defaultGlassShadow(alpha: Float = 1f): Shadow = Shadow(radius = 24.
 
 /** The mini player's rim: 0.9 dp, the default angled style in white 95 % (light) / 60 % (dark). */
 internal fun miniHighlight(dark: Boolean): Highlight =
-    Highlight(width = 0.9.dp, blurRadius = 0.45.dp, alpha = 1f, style = HighlightStyle.Default(color = Color.White.copy(alpha = if (dark) 0.60f else 0.95f)))
+    Highlight(width = 0.85.dp, blurRadius = 0.45.dp, alpha = 1f, style = HighlightStyle.Default(color = Color.White.copy(alpha = if (dark) 0.42f else 0.95f)))
 
 /** Runs the lens; a shader that cannot be built switches the whole process to the blur level. */
 internal fun BackdropEffectScope.safeLens(height: Float, amount: Float, depth: Boolean): Boolean =
