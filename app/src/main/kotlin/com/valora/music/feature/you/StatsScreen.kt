@@ -1,4 +1,7 @@
 package com.valora.music.feature.you
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.border
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.togetherWith
@@ -156,6 +159,7 @@ internal fun StatsScreen(scope: ScreenScope) {
                 item(key = "title") { LargeTitleRow(stringResource(R.string.you_stats), collapse) }
                 item(key = "recap") { RecapEntry { scope.open(Route.Feature(YtScreens.RECAP)) } }
                 streak?.takeIf { it.hasAnyDay }?.let { s -> item(key = "streak") { StreakCard(scope, s) } }
+                item(key = "recap_rewards") { RecapRingRewardsCard(streak) }
                 item(key = "periods") {
                     PeriodControls(mode, chips.map { it.label }, chips.indexOf(chip), onMode = { m -> mode = m; chipIndex = 0 }, onChip = { chipIndex = it })
                 }
@@ -396,6 +400,130 @@ private fun SongPicker(scope: ScreenScope, onDismiss: () -> Unit, onPick: (SongE
                 Column(Modifier.fillMaxWidth().clickable { onPick(s) }.padding(vertical = 8.dp)) {
                     Text(s.title, style = Au.type.item, color = Au.colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("${s.artistNames} • ${Days.clock(s.totalPlayMs)}", style = Au.type.small, color = Au.colors.muted, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun RecapRingRewardsCard(streak: StreakState?) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val c = Au.colors
+    val activeUser = com.valora.music.feature.account.local.LocalAuthManager.currentUser
+    androidx.compose.runtime.LaunchedEffect(activeUser?.username) {
+        ProfileCustomizationStore.reloadForUser(ctx, activeUser?.username)
+    }
+    val custom = ProfileCustomizationStore.state
+    val bestDays = maxOf(streak?.count ?: 0, streak?.longest ?: 0)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 10.dp)
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+            .background(Color(0xFF161619))
+            .border(1.dp, Color.White.copy(alpha = 0.08f), androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+            .padding(vertical = 14.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "Hadiah recap",
+                    style = Ts.rowTitle.copy(fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+                    color = c.text,
+                )
+                Text(
+                    text = "${custom.claimedCount} dari 5 cincin profil diklaim",
+                    style = Ts.caption,
+                    color = c.muted,
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            items(ProfileRingTier.REWARD_TIERS, key = { it.id }) { tier ->
+                val claimed = custom.isTierClaimed(tier)
+                val eligible = bestDays >= tier.requiredStreakDays
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .width(104.dp)
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                        .background(Color(0xFF1E1E24))
+                        .border(
+                            1.dp,
+                            if (claimed) tier.accentColor.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.08f),
+                            androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                        )
+                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                ) {
+                    Box(Modifier.padding(top = 6.dp), contentAlignment = Alignment.Center) {
+                        ProfileRing(ringId = tier.id, size = 54.dp, animate = true) {
+                            Text(
+                                text = activeUser?.initial ?: "V",
+                                style = Ts.rowTitleSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+                                color = c.text,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = tier.ringName,
+                        style = Ts.caption.copy(fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+                        color = c.text,
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = "${tier.rarityLabel} · ${tier.requiredStreakDays}h",
+                        style = Ts.caption.copy(fontSize = 10.sp),
+                        color = tier.accentColor,
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(
+                                when {
+                                    claimed -> Color.White.copy(alpha = 0.10f)
+                                    eligible -> Color.White
+                                    else -> Color.White.copy(alpha = 0.06f)
+                                },
+                            )
+                            .clickable(enabled = !claimed && eligible) {
+                                ProfileCustomizationStore.claimReward(ctx, tier)
+                                android.widget.Toast.makeText(
+                                    ctx,
+                                    "Berhasil klaim cincin ${tier.ringName}!",
+                                    android.widget.Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                            .padding(vertical = 5.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = when {
+                                claimed -> "Diklaim"
+                                eligible -> "Klaim"
+                                else -> "Terkunci"
+                            },
+                            style = Ts.caption.copy(fontSize = 10.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+                            color = when {
+                                claimed -> Color(0xFF34D399)
+                                eligible -> Color.Black
+                                else -> c.muted
+                            },
+                        )
+                    }
                 }
             }
         }

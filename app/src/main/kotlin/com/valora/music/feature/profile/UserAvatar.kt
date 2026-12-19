@@ -25,8 +25,12 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.valora.music.feature.account.local.LocalAuthManager
 import com.valora.music.feature.social.Avatars
 import com.valora.music.feature.temu.TemuLook
+import com.valora.music.feature.you.ProfileCustomizationStore
+import com.valora.music.feature.you.ProfileRing
+import com.valora.music.feature.you.ProfileRingTier
 
 /** The letter and the colour of a person without a photo (pure, tested). */
 internal object AvatarLetters {
@@ -62,34 +66,69 @@ internal object AvatarLetters {
 internal val LocalAvatarSample: ProvidableCompositionLocal<((String) -> Any?)?> = staticCompositionLocalOf { null }
 
 /**
- * A person's round photo (DENGAR-BERSAMA-2.md 3.1): the photo from [url] when there is one (Coil, a request sized to
- * the circle, a short crossfade; only links of the app's server are loaded, see [Avatars]), else the first letter of
- * [name] on a flat colour. The letter stays under the photo, so a photo that cannot load shows the letter. [seed]
- * picks the colour (the user's id where it is known; else the name); [color] sets it instead (a Titik Temu member's
- * colour). Shared by the account, the chats, the rooms and Titik Temu.
+ * A person's round photo (DENGAR-BERSAMA-2.md 3.1): shared by the account, comments/chats, user lists, public profiles,
+ * leaderboards, and Titik Temu. Automatically renders the unified VALORA [ProfileRing] whenever [ringId] is provided
+ * or when rendering the currently signed-in VALORA user's own equipped ring.
  */
 @Composable
-internal fun UserAvatar(name: String, url: String?, size: Dp, modifier: Modifier = Modifier, seed: String? = null, color: Color? = null) {
+internal fun UserAvatar(
+    name: String,
+    url: String?,
+    size: Dp,
+    modifier: Modifier = Modifier,
+    seed: String? = null,
+    color: Color? = null,
+    ringId: String? = null,
+) {
     val clean = remember(url) { Avatars.clean(url) }
     val own = remember(seed, name) { TemuLook.colorAt(AvatarLetters.colorIndex(seed ?: name, TemuLook.palette.size)) }
     val fill = color ?: own
     val letter = remember(name) { AvatarLetters.initial(name) }
     val density = LocalDensity.current
-    Box(modifier.size(size).clip(CircleShape).background(fill), contentAlignment = Alignment.Center) {
-        // the letter keeps to its circle whatever the system font size is
-        val scale = density.fontScale
-        Text(
-            letter,
-            style = TextStyle(fontSize = (size.value * 0.42f / scale).sp, lineHeight = (size.value * 0.5f / scale).sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
-            color = TemuLook.ink(fill),
-            maxLines = 1,
-        )
-        if (clean != null) {
-            val context = LocalContext.current
-            val px = AvatarLetters.requestPx(with(density) { size.roundToPx() })
-            val sample = LocalAvatarSample.current
-            val request = remember(clean, px, sample) { ImageRequest.Builder(context).data(sample?.invoke(clean) ?: clean).size(px).crossfade(180).build() }
-            AsyncImage(request, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+
+    val activeUser = LocalAuthManager.currentUser
+    val isSelf = activeUser != null && name.trim().removePrefix("@").equals(activeUser.username.trim(), ignoreCase = true)
+    val effectiveRingId = ringId ?: if (isSelf) ProfileCustomizationStore.state.ringId else null
+    val hasRarityRing = effectiveRingId != null && ProfileRingTier.fromId(effectiveRingId) != ProfileRingTier.BAWAAN
+
+    val avatarBody: @Composable (Dp) -> Unit = { innerSize ->
+        Box(Modifier.size(innerSize).clip(CircleShape).background(fill), contentAlignment = Alignment.Center) {
+            val scale = density.fontScale
+            Text(
+                letter,
+                style = TextStyle(
+                    fontSize = (innerSize.value * 0.42f / scale).sp,
+                    lineHeight = (innerSize.value * 0.5f / scale).sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                ),
+                color = TemuLook.ink(fill),
+                maxLines = 1,
+            )
+            if (clean != null) {
+                val context = LocalContext.current
+                val px = AvatarLetters.requestPx(with(density) { innerSize.roundToPx() })
+                val sample = LocalAvatarSample.current
+                val request = remember(clean, px, sample) {
+                    ImageRequest.Builder(context).data(sample?.invoke(clean) ?: clean).size(px).crossfade(180).build()
+                }
+                AsyncImage(request, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            }
+        }
+    }
+
+    if (hasRarityRing) {
+        ProfileRing(
+            ringId = effectiveRingId,
+            size = size,
+            modifier = modifier,
+            innerBackground = fill,
+        ) {
+            avatarBody(size)
+        }
+    } else {
+        Box(modifier.size(size), contentAlignment = Alignment.Center) {
+            avatarBody(size)
         }
     }
 }

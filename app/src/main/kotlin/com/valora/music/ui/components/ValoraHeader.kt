@@ -44,7 +44,7 @@ import androidx.compose.ui.window.Dialog
 import coil3.compose.AsyncImage
 import com.valora.music.feature.account.local.LocalAuthManager
 import com.valora.music.feature.you.ProfileCustomizationStore
-import com.valora.music.feature.you.ProfileRingAvatarFrame
+import com.valora.music.feature.you.ProfileRing
 import java.io.File
 import com.valora.music.core.feature.ScreenScope
 import com.valora.music.ui.icons.AuIcons
@@ -187,10 +187,9 @@ fun ValoraBrandHeader(
         // Circular Profile Avatar -> shows logged-in user's photo with selected ring & opens Quick-Menu Dialog
         val localUser = LocalAuthManager.currentUser
         val profileInteractions = remember { MutableInteractionSource() }
-        ProfileRingAvatarFrame(
+        ProfileRing(
             ringId = ringId,
             size = 40.dp,
-            strokeWidth = 2.dp,
             modifier = Modifier.clickable(profileInteractions, null) { showProfileMenu = true },
         ) {
             val avatarPath = localUser?.avatarPath
@@ -301,7 +300,7 @@ private fun ValoraProfileQuickDialog(
                     .padding(horizontal = 14.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ProfileRingAvatarFrame(ringId = ringId, size = 46.dp, strokeWidth = 2.dp) {
+                ProfileRing(ringId = ringId, size = 46.dp) {
                     val avatarPath = user?.avatarPath
                     if (avatarPath != null && File(avatarPath).exists()) {
                         AsyncImage(

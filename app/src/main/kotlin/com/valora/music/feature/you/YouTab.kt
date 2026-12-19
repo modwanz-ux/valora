@@ -218,10 +218,9 @@ internal fun YouTab(scope: ScreenScope) {
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Box(contentAlignment = Alignment.BottomEnd) {
-                            ProfileRingAvatarFrame(
+                            ProfileRing(
                                 ringId = custom.ringId,
-                                size = 108.dp,
-                                strokeWidth = 3.5.dp,
+                                size = 112.dp,
                                 modifier = Modifier.clickable { avatarPicker.launch("image/*") },
                             ) {
                                 val avatarPath = user?.avatarPath

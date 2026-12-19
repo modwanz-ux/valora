@@ -4,21 +4,12 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -29,17 +20,11 @@ import java.io.File
 const val PUBLIC_PROFILE_SCREEN = "valora_public_profile"
 
 @Immutable
-data class ProfileRingOption(
-    val id: String,
-    val label: String,
-    val colors: List<Color>,
-)
-
-@Immutable
 data class ProfileBadgeOption(
     val id: String,
     val label: String,
     val symbol: String?,
+    val requiredTierId: String? = null,
 )
 
 @Immutable
@@ -54,21 +39,13 @@ data class ProfilePatternOption(
     val label: String,
 )
 
-val PROFILE_RING_OPTIONS = listOf(
-    ProfileRingOption("bawaan", "Bawaan", listOf(Color(0x55FFFFFF), Color(0x28FFFFFF))),
-    ProfileRingOption("biasa", "Biasa", listOf(Color(0xFFF59E0B), Color(0xFFFDE68A), Color(0xFFEA580C))),
-    ProfileRingOption("langka", "Langka", listOf(Color(0xFF38BDF8), Color(0xFF3B82F6), Color(0xFF6366F1))),
-    ProfileRingOption("epik", "Epik", listOf(Color(0xFFA855F7), Color(0xFFEC4899), Color(0xFFF43F5E))),
-    ProfileRingOption("mistik", "Mistik", listOf(Color(0xFF10B981), Color(0xFF06B6D4), Color(0xFF34D399))),
-    ProfileRingOption("legenda", "Legenda", listOf(Color(0xFFFACC15), Color(0xFFF97316), Color(0xFFEF4444), Color(0xFFFDE047))),
-)
-
 val PROFILE_BADGE_OPTIONS = listOf(
-    ProfileBadgeOption("none", "Tanpa lencana", null),
-    ProfileBadgeOption("spark", "Percikan", "✦"),
-    ProfileBadgeOption("wave", "Gelombang", "≈"),
-    ProfileBadgeOption("crown", "Mahkota", "♛"),
-    ProfileBadgeOption("star", "Bintang", "★"),
+    ProfileBadgeOption("none", "Tanpa lencana", null, null),
+    ProfileBadgeOption("silver", "Silver Shine", "✦", ProfileRingTier.BIASA.id),
+    ProfileBadgeOption("azure", "Azure Glow", "◈", ProfileRingTier.LANGKA.id),
+    ProfileBadgeOption("violet", "Violet Crystal", "❖", ProfileRingTier.EPIK.id),
+    ProfileBadgeOption("mystic", "Mystic Aura", "✧", ProfileRingTier.MISTIK.id),
+    ProfileBadgeOption("royal", "Royal Crown", "♛", ProfileRingTier.LEGENDA.id),
 )
 
 val PROFILE_LAYOUT_OPTIONS = listOf(
@@ -103,8 +80,9 @@ val PROFILE_ACCENT_SWATCHES = listOf(
 @Immutable
 data class ProfileCustomizationState(
     val bannerPath: String? = null,
-    val ringId: String = "bawaan",
+    val ringId: String = ProfileRingTier.BAWAAN.id,
     val badgeId: String = "none",
+    val claimedRewards: Set<String> = emptySet(),
     val layoutId: String = "klasik",
     val patternId: String = "otomatis",
     val accentColorIndex: Int = 0,
@@ -121,14 +99,20 @@ data class ProfileCustomizationState(
     val showArtists: Boolean = true,
     val publicVisible: Boolean = true,
 ) {
-    val ringOption: ProfileRingOption
-        get() = PROFILE_RING_OPTIONS.firstOrNull { it.id == ringId } ?: PROFILE_RING_OPTIONS.first()
+    val ringTier: ProfileRingTier
+        get() = ProfileRingTier.fromId(ringId)
 
     val badgeOption: ProfileBadgeOption
         get() = PROFILE_BADGE_OPTIONS.firstOrNull { it.id == badgeId } ?: PROFILE_BADGE_OPTIONS.first()
 
     val accentColor: Color
         get() = PROFILE_ACCENT_SWATCHES.getOrElse(accentColorIndex) { PROFILE_ACCENT_SWATCHES.first() }
+
+    fun isTierClaimed(tier: ProfileRingTier): Boolean =
+        tier == ProfileRingTier.BAWAAN || claimedRewards.contains(tier.id) || ringId == tier.id
+
+    val claimedCount: Int
+        get() = ProfileRingTier.REWARD_TIERS.count { claimedRewards.contains(it.id) }
 }
 
 /**
@@ -160,10 +144,17 @@ object ProfileCustomizationStore {
         if (loadedUserKey == key) return
         val prefs = context.applicationContext.getSharedPreferences("$PREF_PREFIX$key", Context.MODE_PRIVATE)
         val rawBanner = prefs.getString("banner_path", null)?.takeIf { it.isNotBlank() && File(it).exists() }
+        val savedRingId = ProfileRingTier.fromId(prefs.getString("ring_id", ProfileRingTier.BAWAAN.id)).id
+        val savedClaimed = prefs.getStringSet("claimed_rewards", emptySet()).orEmpty().toMutableSet()
+        // Backward compatibility: preserve any previously equipped rarity ring so user data is never lost
+        if (savedRingId != ProfileRingTier.BAWAAN.id) {
+            savedClaimed.add(savedRingId)
+        }
         state = ProfileCustomizationState(
             bannerPath = rawBanner,
-            ringId = prefs.getString("ring_id", "bawaan") ?: "bawaan",
+            ringId = savedRingId,
             badgeId = prefs.getString("badge_id", "none") ?: "none",
+            claimedRewards = savedClaimed.toSet(),
             layoutId = prefs.getString("layout_id", "klasik") ?: "klasik",
             patternId = prefs.getString("pattern_id", "otomatis") ?: "otomatis",
             accentColorIndex = prefs.getInt("accent_idx", 0).coerceIn(0, PROFILE_ACCENT_SWATCHES.lastIndex),
@@ -188,6 +179,13 @@ object ProfileCustomizationStore {
         state = ProfileCustomizationState()
     }
 
+    fun claimReward(context: Context, tier: ProfileRingTier) {
+        if (tier == ProfileRingTier.BAWAAN) return
+        update(context) { cur ->
+            cur.copy(claimedRewards = cur.claimedRewards + tier.id)
+        }
+    }
+
     fun update(context: Context, transform: (ProfileCustomizationState) -> ProfileCustomizationState) {
         init(context)
         val key = currentUserKey()
@@ -198,6 +196,7 @@ object ProfileCustomizationStore {
             .putString("banner_path", next.bannerPath)
             .putString("ring_id", next.ringId)
             .putString("badge_id", next.badgeId)
+            .putStringSet("claimed_rewards", next.claimedRewards)
             .putString("layout_id", next.layoutId)
             .putString("pattern_id", next.patternId)
             .putInt("accent_idx", next.accentColorIndex)
@@ -270,6 +269,9 @@ object ProfileCustomizationStore {
     }.getOrNull()
 }
 
+/**
+ * Compatibility wrapper delegating directly to the new unified [ProfileRing] component.
+ */
 @Composable
 fun ProfileRingAvatarFrame(
     ringId: String,
@@ -278,18 +280,10 @@ fun ProfileRingAvatarFrame(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val ring = PROFILE_RING_OPTIONS.firstOrNull { it.id == ringId } ?: PROFILE_RING_OPTIONS.first()
-    val brush = Brush.sweepGradient(ring.colors + ring.colors.first())
-    Box(
-        modifier = modifier
-            .size(size)
-            .clip(CircleShape)
-            .border(strokeWidth, brush, CircleShape)
-            .padding(strokeWidth + 2.dp)
-            .clip(CircleShape)
-            .background(Color(0xFF1F1F23)),
-        contentAlignment = Alignment.Center,
-    ) {
-        content()
-    }
+    ProfileRing(
+        ringId = ringId,
+        size = size,
+        modifier = modifier,
+        content = content,
+    )
 }

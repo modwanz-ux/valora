@@ -56,6 +56,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
+import com.valora.music.R
+import kotlinx.coroutines.delay
 import coil3.compose.AsyncImage
 import com.valora.music.core.db.SongEntity
 import com.valora.music.core.feature.ScreenScope
@@ -91,6 +101,14 @@ internal fun PublicProfileCustomizeScreen(scope: ScreenScope) {
     }
 
     var showThemeSongPicker by remember { mutableStateOf(false) }
+    var noticeBanner by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(noticeBanner) {
+        if (noticeBanner != null) {
+            delay(2400L)
+            noticeBanner = null
+        }
+    }
+    val bestStreakDays = maxOf(streak?.count ?: 0, streak?.longest ?: 0)
 
     val cardBg = Color(0xFF161619)
     val borderCol = Color.White.copy(alpha = 0.08f)
@@ -160,7 +178,7 @@ internal fun PublicProfileCustomizeScreen(scope: ScreenScope) {
 
             // | Hadiah recap
             item(key = "recap_rewards") {
-                val claimedCount = (streak?.level ?: 0).coerceIn(0, 5)
+                val claimedCount = custom.claimedCount
                 Column(Modifier.padding(horizontal = 20.dp)) {
                     ProfileSectionHeading("Hadiah recap")
                     Spacer(Modifier.height(10.dp))
@@ -206,53 +224,105 @@ internal fun PublicProfileCustomizeScreen(scope: ScreenScope) {
                             .border(1.dp, borderCol, RoundedCornerShape(20.dp))
                             .padding(vertical = 16.dp),
                     ) {
-                        Text(
-                            text = "Cincin foto",
-                            style = Ts.rowTitleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = c.text,
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Cincin foto",
+                                style = Ts.rowTitleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = c.text,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = "${custom.ringTier.ringName} · ${custom.ringTier.animationName}",
+                                style = Ts.caption.copy(fontSize = 11.sp),
+                                color = custom.ringTier.accentColor,
+                            )
+                        }
                         Spacer(Modifier.height(12.dp))
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            items(PROFILE_RING_OPTIONS, key = { it.id }) { ring ->
-                                val selected = custom.ringId == ring.id
+                            items(ProfileRingTier.ALL, key = { it.id }) { tier ->
+                                val selected = custom.ringId == tier.id
+                                val claimed = custom.isTierClaimed(tier)
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     modifier = Modifier
+                                        .width(78.dp)
                                         .clip(RoundedCornerShape(14.dp))
                                         .background(if (selected) Color.White.copy(alpha = 0.08f) else Color.Transparent)
-                                        .border(
-                                            1.dp,
-                                            if (selected) Color.White.copy(alpha = 0.35f) else Color.Transparent,
-                                            RoundedCornerShape(14.dp),
-                                        )
-                                        .clickable { ProfileCustomizationStore.update(ctx) { it.copy(ringId = ring.id) } }
-                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        .clickable {
+                                            if (claimed) {
+                                                ProfileCustomizationStore.update(ctx) { it.copy(ringId = tier.id) }
+                                            } else if (bestStreakDays >= tier.requiredStreakDays) {
+                                                noticeBanner = "Streak ${tier.requiredStreakDays} hari tercapai! Klaim di halaman Recap"
+                                            } else {
+                                                noticeBanner = "Capai streak ${tier.requiredStreakDays} hari lalu klaim dulu"
+                                            }
+                                        }
+                                        .padding(horizontal = 4.dp, vertical = 8.dp),
                                 ) {
-                                    ProfileRingAvatarFrame(ringId = ring.id, size = 50.dp, strokeWidth = 3.dp) {
-                                        Text(
-                                            text = user?.initial ?: "V",
-                                            style = Ts.rowTitleSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = c.text,
-                                        )
+                                    Box(
+                                        modifier = Modifier.padding(top = 6.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        ProfileRing(
+                                            ringId = tier.id,
+                                            size = 56.dp,
+                                            animate = true,
+                                        ) {
+                                            val avatarPath = user?.avatarPath
+                                            if (avatarPath != null && File(avatarPath).exists()) {
+                                                AsyncImage(
+                                                    model = File(avatarPath),
+                                                    contentDescription = tier.ringName,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .clip(CircleShape)
+                                                        .graphicsLayer { alpha = if (claimed) 1f else 0.55f },
+                                                )
+                                            } else {
+                                                Text(
+                                                    text = user?.initial ?: "V",
+                                                    style = Ts.rowTitleSmall.copy(fontWeight = FontWeight.Bold),
+                                                    color = c.text.copy(alpha = if (claimed) 1f else 0.55f),
+                                                )
+                                            }
+                                        }
                                     }
                                     Spacer(Modifier.height(6.dp))
                                     Text(
-                                        text = ring.label,
+                                        text = tier.rarityLabel,
                                         style = Ts.caption.copy(
                                             fontSize = 11.sp,
-                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                         ),
-                                        color = if (selected) c.text else c.muted,
+                                        color = if (selected) c.text else if (claimed) c.muted else c.muted.copy(alpha = 0.6f),
+                                        maxLines = 1,
+                                    )
+                                    Text(
+                                        text = tier.ringName,
+                                        style = Ts.caption.copy(fontSize = 9.sp),
+                                        color = if (selected) tier.accentColor else c.muted.copy(alpha = 0.55f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .size(4.dp)
+                                            .clip(CircleShape)
+                                            .background(if (selected) Color.White else Color.Transparent),
                                     )
                                 }
                             }
                         }
 
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(14.dp))
                         HorizontalDivider(color = borderCol, modifier = Modifier.padding(horizontal = 16.dp))
                         Spacer(Modifier.height(14.dp))
 
@@ -263,6 +333,9 @@ internal fun PublicProfileCustomizeScreen(scope: ScreenScope) {
                             modifier = Modifier.padding(horizontal = 16.dp),
                         )
                         Spacer(Modifier.height(10.dp))
+                        val unlockedBadges = PROFILE_BADGE_OPTIONS.filter { b ->
+                            b.requiredTierId == null || custom.claimedRewards.contains(b.requiredTierId)
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -270,7 +343,7 @@ internal fun PublicProfileCustomizeScreen(scope: ScreenScope) {
                                 .padding(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            PROFILE_BADGE_OPTIONS.forEach { badge ->
+                            unlockedBadges.forEach { badge ->
                                 val selected = custom.badgeId == badge.id
                                 val label = if (badge.symbol != null) "${badge.symbol} ${badge.label}" else badge.label
                                 Box(
@@ -291,6 +364,15 @@ internal fun PublicProfileCustomizeScreen(scope: ScreenScope) {
                                     )
                                 }
                             }
+                        }
+                        if (custom.claimedCount == 0) {
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = "Belum ada hadiah yang diklaim. Capai streak 5 hari untuk yang pertama.",
+                                style = Ts.caption.copy(fontSize = 12.sp, lineHeight = 16.sp),
+                                color = c.muted,
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                            )
                         }
                     }
                 }
@@ -570,6 +652,49 @@ internal fun PublicProfileCustomizeScreen(scope: ScreenScope) {
                         )
                     }
                 }
+            }
+        }
+        AnimatedVisibility(
+            visible = noticeBanner != null,
+            enter = fadeIn() + slideInVertically { -it / 2 },
+            exit = fadeOut() + slideOutVertically { -it / 2 },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 10.dp, start = 20.dp, end = 20.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color(0xFF26262C))
+                    .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF141418)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.ic_launcher_valora_fg),
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size(16.dp).graphicsLayer {
+                            scaleX = 1.55f
+                            scaleY = 1.55f
+                        },
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = noticeBanner.orEmpty(),
+                    style = Ts.rowTitleSmall.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
+                    color = Color.White,
+                    maxLines = 2,
+                )
             }
         }
     }
@@ -875,7 +1000,7 @@ private fun PublicProfileLivePreviewCard(
 @Composable
 private fun PreviewAvatar(ringId: String, avatarPath: String?, initial: String, size: androidx.compose.ui.unit.Dp) {
     val c = Au.colors
-    ProfileRingAvatarFrame(ringId = ringId, size = size, strokeWidth = 2.5.dp) {
+    ProfileRing(ringId = ringId, size = size) {
         if (avatarPath != null && File(avatarPath).exists()) {
             AsyncImage(
                 model = File(avatarPath),
