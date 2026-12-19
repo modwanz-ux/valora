@@ -110,22 +110,22 @@ internal fun resolvePremiumColors(
             IslandPremiumTheme.BRUSHED_TITANIUM ->
                 ThemePalette(0xFF2B2F36.toInt(), 0xFF20242A.toInt(), 0xFF171A1F.toInt(), Color.WHITE, 0xFFD1D5DB.toInt(), 0x66CBD5E1, 0xFF9CA3AF.toInt(), false)
             IslandPremiumTheme.CHAMPAGNE_GOLD_TRIM ->
-                ThemePalette(0xFF0A0A0C.toInt(), 0xFF070709.toInt(), 0xFF050507.toInt(), Color.WHITE, 0xFFF3D59B.toInt(), 0x88E6C37A, 0xFFE6C37A.toInt(), false)
+                ThemePalette(0xFF0A0A0C.toInt(), 0xFF070709.toInt(), 0xFF050507.toInt(), Color.WHITE, 0xFFF3D59B.toInt(), 0x88E6C37A.toInt(), 0xFFE6C37A.toInt(), false)
             IslandPremiumTheme.ROSE_GOLD_CARBON ->
-                ThemePalette(0xFF151417.toInt(), 0xFF100F12.toInt(), 0xFF0B0A0D.toInt(), Color.WHITE, 0xFFE8A598.toInt(), 0x88D99B8C, 0xFFE8A598.toInt(), false)
+                ThemePalette(0xFF151417.toInt(), 0xFF100F12.toInt(), 0xFF0B0A0D.toInt(), Color.WHITE, 0xFFE8A598.toInt(), 0x88D99B8C.toInt(), 0xFFE8A598.toInt(), false)
             IslandPremiumTheme.LIQUID_MERCURY ->
-                ThemePalette(0xFF171A20.toInt(), 0xFF101217.toInt(), 0xFF0A0C10.toInt(), Color.WHITE, 0xFFE2E8F0.toInt(), 0x88E2E8F0, 0xFFCBD5E1.toInt(), false)
+                ThemePalette(0xFF171A20.toInt(), 0xFF101217.toInt(), 0xFF0A0C10.toInt(), Color.WHITE, 0xFFE2E8F0.toInt(), 0x88E2E8F0.toInt(), 0xFFCBD5E1.toInt(), false)
             IslandPremiumTheme.EMERALD_BEZEL ->
-                ThemePalette(0xFF07100D.toInt(), 0xFF050B09.toInt(), 0xFF030706.toInt(), Color.WHITE, 0xFF34D399.toInt(), 0x9910B981, 0xFF10B981.toInt(), false)
+                ThemePalette(0xFF07100D.toInt(), 0xFF050B09.toInt(), 0xFF030706.toInt(), Color.WHITE, 0xFF34D399.toInt(), 0x9910B981.toInt(), 0xFF10B981.toInt(), false)
 
             IslandPremiumTheme.CYBER_PULSE_RIM ->
-                ThemePalette(0xFF0A0D18.toInt(), 0xFF080A14.toInt(), 0xFF060710.toInt(), Color.WHITE, 0xFF22E6FF.toInt(), 0xAA22E6FF, 0xFF22E6FF.toInt(), false)
+                ThemePalette(0xFF0A0D18.toInt(), 0xFF080A14.toInt(), 0xFF060710.toInt(), Color.WHITE, 0xFF22E6FF.toInt(), 0xAA22E6FF.toInt(), 0xFF22E6FF.toInt(), false)
             IslandPremiumTheme.HOLOGRAPHIC_PRISM ->
-                ThemePalette(0xFF0D0E16.toInt(), 0xFF090A10.toInt(), 0xFF07080D.toInt(), Color.WHITE, 0xFF7DD3FC.toInt(), 0x99A78BFA, 0xFFA78BFA.toInt(), false)
+                ThemePalette(0xFF0D0E16.toInt(), 0xFF090A10.toInt(), 0xFF07080D.toInt(), Color.WHITE, 0xFF7DD3FC.toInt(), 0x99A78BFA.toInt(), 0xFFA78BFA.toInt(), false)
             IslandPremiumTheme.HUD_TACTICAL ->
                 ThemePalette(0xFF0A1116.toInt(), 0xFF080D11.toInt(), 0xFF05090C.toInt(), 0xFFE6FFFA.toInt(), 0xFF38BDF8.toInt(), 0x6638BDF8, 0xFF0EA5E9.toInt(), false)
             IslandPremiumTheme.SYNTHWAVE_HORIZON ->
-                ThemePalette(0xFF1E0B2E.toInt(), 0xFF150E2D.toInt(), 0xFF0B1433.toInt(), Color.WHITE, 0xFFFF4FD8.toInt(), 0x88FF4FD8, 0xFFFF2E93.toInt(), false)
+                ThemePalette(0xFF1E0B2E.toInt(), 0xFF150E2D.toInt(), 0xFF0B1433.toInt(), Color.WHITE, 0xFFFF4FD8.toInt(), 0x88FF4FD8.toInt(), 0xFFFF2E93.toInt(), false)
             IslandPremiumTheme.QUANTUM_CIRCUIT ->
                 ThemePalette(0xFF081018.toInt(), 0xFF060C13.toInt(), 0xFF04080D.toInt(), Color.WHITE, 0xFF00F0FF.toInt(), 0x6600F0FF, 0xFF00D1FF.toInt(), false)
 
@@ -147,9 +147,9 @@ internal fun resolvePremiumColors(
             IslandPremiumTheme.NEBULA_DUST ->
                 ThemePalette(0xFF120B24.toInt(), 0xFF0C091C.toInt(), 0xFF070614.toInt(), Color.WHITE, 0xFFC084FC.toInt(), 0x66A855F7, 0xFF9333EA.toInt(), false)
             IslandPremiumTheme.MOLTEN_MAGMA ->
-                ThemePalette(0xFF140A07.toInt(), 0xFF0D0605.toInt(), 0xFF080403.toInt(), Color.WHITE, 0xFFFF6B2B.toInt(), 0x99FF5722, 0xFFFF5722.toInt(), false)
+                ThemePalette(0xFF140A07.toInt(), 0xFF0D0605.toInt(), 0xFF080403.toInt(), Color.WHITE, 0xFFFF6B2B.toInt(), 0x99FF5722.toInt(), 0xFFFF5722.toInt(), false)
             IslandPremiumTheme.ARCTIC_FROST ->
-                ThemePalette(0xFF0E1D2C.toInt(), 0xFF0A1622.toInt(), 0xFF07101A.toInt(), Color.WHITE, 0xFF7DD3FC.toInt(), 0x88BAE6FD, 0xFF38BDF8.toInt(), false)
+                ThemePalette(0xFF0E1D2C.toInt(), 0xFF0A1622.toInt(), 0xFF07101A.toInt(), Color.WHITE, 0xFF7DD3FC.toInt(), 0x88BAE6FD.toInt(), 0xFF38BDF8.toInt(), false)
             IslandPremiumTheme.DIMENSIONAL_VOID ->
                 ThemePalette(0xFF090512.toInt(), 0xFF06030C.toInt(), 0xFF040208.toInt(), Color.WHITE, 0xFFA855F7.toInt(), 0x777E22CE, 0xFF7E22CE.toInt(), false)
             IslandPremiumTheme.NONE ->
@@ -408,7 +408,7 @@ internal class IslandPremiumPainter(private val density: Float) {
                 // Bottom neon horizon glow bar
                 fill.shader = LinearGradient(
                     rect.left, rect.bottom - dp(12f), rect.left, rect.bottom,
-                    intArrayOf(Color.TRANSPARENT, 0x55FF2E93, 0x8822D3EE),
+                    intArrayOf(Color.TRANSPARENT, 0x55FF2E93, 0x8822D3EE.toInt()),
                     floatArrayOf(0f, 0.6f, 1f),
                     Shader.TileMode.CLAMP,
                 )
