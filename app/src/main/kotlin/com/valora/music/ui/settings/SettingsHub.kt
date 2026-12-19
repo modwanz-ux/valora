@@ -2,88 +2,81 @@ package com.valora.music.ui.settings
 
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.graphics.Color
-import com.valora.music.BuildConfig
-import com.valora.music.ui.components.Ts
-import com.valora.music.ui.components.ValoraBrandHeader
-import com.valora.music.ui.components.ValoraWaveformGlyph
-import com.valora.music.ui.screens.common.YtScreens
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.ui.layout.layout
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.valora.music.BuildConfig
 import com.valora.music.R
 import com.valora.music.core.feature.Features
 import com.valora.music.core.feature.ScreenScope
 import com.valora.music.core.feature.SettingsPage
 import com.valora.music.core.feature.SettingsScope
+import com.valora.music.feature.account.local.LocalAuthManager
+import com.valora.music.feature.playback.PlaybackPrefs
+import com.valora.music.feature.sound.SoundPrefs
+import com.valora.music.feature.you.PUBLIC_PROFILE_SCREEN
 import com.valora.music.ui.components.InlineTopBar
 import com.valora.music.ui.components.Toasts
+import com.valora.music.ui.components.Ts
+import com.valora.music.ui.components.ValoraBrandHeader
+import com.valora.music.ui.components.ValoraWaveformGlyph
 import com.valora.music.ui.icons.AuIcons
 import com.valora.music.ui.icons.IconFamily
-import com.valora.music.ui.nav.LocalNavigator
 import com.valora.music.ui.nav.Route
+import com.valora.music.ui.screens.common.YtScreens
 import com.valora.music.ui.theme.Au
-import com.valora.music.ui.theme.AuShape
 
-/**
- * The settings hub: the search, "Akun & sinkron" (the YouTube Music and Spotify tiles, the Akun Valora group, the
- * Valora PC sync row and, while signed in, the YouTube Music group), then two cards with the other seven parts. Every part opens one page; a
- * hub row shows the part's name (also the page title), its icon and a grey line saying what is inside.
- */
 object HubRules {
     const val ACCOUNT = "account"
     const val PC_SYNC = "pc_sync"
 
-    /** The cards under the account block, by page id. */
+    // Dedicated sub-page IDs matching reference video
+    const val APP_ICON = "app_icon"
+    const val RECAP_REMINDER = "recap_reminder"
+    const val WIDGET_SETTINGS = "widget_settings"
+    const val ACCOUNT_SECURITY = "account_security"
+    const val VALORA_SYNC = "valora_sync"
+    const val BACKUP = "backup"
+    const val PRIVACY = "privacy"
+    const val STORAGE = "storage"
+    const val NOTIFICATIONS = "notifications"
+
     val lists =
         listOf(
             listOf("general", "sound_playback", "look", "performance", "lyrics", "island"),
@@ -116,7 +109,6 @@ object HubRules {
             PC_SYNC to R.string.settings_cap_pc_sync,
         )
 
-    /** Pages opened from a row of another page, and the part their settings are filed under in the search. */
     private val parents =
         mapOf(
             "look_theme" to "look",
@@ -133,10 +125,8 @@ object HubRules {
 
     fun captionRes(id: String): Int? = captions[id]
 
-    /** The part a page belongs to (itself for a hub page). */
     fun categoryOf(pageId: String): String = parents[pageId] ?: pageId
 
-    /** Page order for the search: hub order, pages opened from a part right after it. */
     fun searchOrder(pageId: String): Int {
         val flat = listOf(ACCOUNT) + lists.flatten()
         val parent = categoryOf(pageId)
@@ -144,161 +134,255 @@ object HubRules {
         return i * 10 + if (parent == pageId) 0 else 1
     }
 
-    /** The name shown on the hub row and in the page's top bar. */
     fun titleOf(p: SettingsPage): Int = names[p.id] ?: p.title
 
-    /** The icon of a part, the same key in every icon family (Bulat, Garis, iOS). */
     fun icon(id: String): ImageVector =
         when (id) {
-            "general" -> AuIcons.Settings
-            "sound_playback" -> AuIcons.Play
-            "look" -> AuIcons.Palette
+            "general" -> AuIcons.Tune
+            "sound_playback" -> AuIcons.Speaker
+            "look" -> AuIcons.Sparkles
             "performance" -> AuIcons.Speed
             "lyrics" -> AuIcons.Lyrics
             "island" -> AuIcons.Island
             "data" -> AuIcons.Storage
             "about" -> AuIcons.Info
             PC_SYNC -> AuIcons.Qr
-            else -> AuIcons.Settings
+            else -> AuIcons.Tune
+        }
+
+    fun pageDisplayTitle(id: String, fallback: String): String =
+        when (id) {
+            "look" -> "Tampilan & animasi"
+            "sound_playback" -> "Pemutaran"
+            "lyrics" -> "Lirik"
+            "about" -> "Tentang"
+            else -> fallback
+        }
+
+    fun pageSubtitle(id: String): String? =
+        when (id) {
+            "look" -> "Sesuaikan gerak dan nuansa aplikasi."
+            "sound_playback" -> "Suara, kualitas, dan waktu tidur."
+            "lyrics" -> "Tampilan dan gerak lirik di layar Sedang Diputar."
+            "about" -> "Versi, lisensi, dan informasi aplikasi."
+            else -> null
         }
 }
 
-/** Settings: the hub (search, account block, the parts) or one page. */
+/** Settings hub and all settings sub-pages, redesigned to match the reference UI/UX. */
 @Composable
 fun SettingsHub(scope: ScreenScope, route: Route.Settings) {
     val style = IconFamily.style
     val pages = remember(style) { Features.settingsPages().distinctBy { it.id } }
-    val nav = LocalNavigator.current
-    val page = route.pageId?.let { id -> pages.firstOrNull { it.id == id } }
-    if (route.pageId != null) {
-        SettingsPageScaffold(
-            title = page?.let { stringResource(HubRules.titleOf(it)) } ?: "",
-            onBack = scope.back,
-            onBackLong = if (page?.id == "lyrics_translation" || page?.id == "look_theme") null else ({ nav?.backToSettings() }),
-        ) {
-            if (page != null) page.content(SettingsScope(scope, null))
-            else Text(stringResource(R.string.look_page_missing), style = Au.type.body, color = Au.colors.muted, modifier = Modifier.padding(20.dp))
+
+    val pageId = route.pageId
+    if (pageId != null) {
+        when (pageId) {
+            HubRules.APP_ICON -> AppIconSettingsPage(scope)
+            HubRules.RECAP_REMINDER -> RecapReminderSettingsPage(scope)
+            HubRules.WIDGET_SETTINGS -> WidgetConfigSettingsPage(scope)
+            HubRules.ACCOUNT_SECURITY -> AccountSecuritySettingsPage(scope)
+            HubRules.VALORA_SYNC -> ValoraSyncSettingsPage(scope)
+            HubRules.BACKUP -> BackupSettingsPage(scope)
+            HubRules.PRIVACY -> PrivacySettingsPage(scope)
+            HubRules.STORAGE -> StorageSettingsPage(scope)
+            HubRules.NOTIFICATIONS -> NotificationsSettingsPage(scope)
+            "island" -> {
+                val page = pages.firstOrNull { it.id == "island" }
+                if (page != null) {
+                    page.content(SettingsScope(scope, null))
+                } else {
+                    Text(stringResource(R.string.look_page_missing), style = Au.type.body, color = Au.colors.muted, modifier = Modifier.padding(20.dp))
+                }
+            }
+            else -> {
+                val page = pages.firstOrNull { it.id == pageId }
+                val fallbackTitle = page?.let { stringResource(HubRules.titleOf(it)) } ?: ""
+                val displayTitle = HubRules.pageDisplayTitle(pageId, fallbackTitle)
+                val subtitle = HubRules.pageSubtitle(pageId)
+                BrandedSettingsPageScaffold(
+                    scope = scope,
+                    title = displayTitle,
+                    subtitle = subtitle,
+                    onBack = scope.back,
+                ) {
+                    if (page != null) page.content(SettingsScope(scope, null))
+                    else Text(stringResource(R.string.look_page_missing), style = Au.type.body, color = Au.colors.muted, modifier = Modifier.padding(20.dp))
+                }
+            }
         }
         return
     }
 
-    var query by rememberSaveable { mutableStateOf("") }
-    val context = LocalContext.current
-    val focus = LocalFocusManager.current
-    val index = remember(pages) { SettingsIndex.build(context, pages) }
     val c = Au.colors
     Box(Modifier.fillMaxSize().background(c.background)) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = scope.bottomPadding.calculateBottomPadding() + 24.dp)) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = scope.bottomPadding.calculateBottomPadding() + 28.dp),
+        ) {
             item(key = "valora-header") {
                 ValoraBrandHeader(scope, onBack = scope.back)
             }
             item(key = "hub-title") {
                 Text(
-                    text = stringResource(R.string.settings),
-                    style = Ts.largeTitle,
+                    text = "Pengaturan",
+                    style = Ts.largeTitle.copy(fontSize = 28.sp, fontWeight = FontWeight.ExtraBold),
                     color = c.text,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                 )
             }
-            if (query.isBlank()) {
-                item(key = "bento-grid") {
-                    SettingsBentoGrid(scope)
-                }
+            item(key = "bento-grid") {
+                SettingsBentoGrid(scope)
             }
-            item(key = "search") {
-                // a 48 dp capsule in surface-2, flat (no glass, no outline)
-                Row(
-                    Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(48.dp).clip(AuShape.Pill).background(c.surfaceHigh).padding(start = 16.dp, end = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(AuIcons.Search, null, tint = c.muted, modifier = Modifier.size(22.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Box(Modifier.weight(1f)) {
-                        if (query.isEmpty()) Text(stringResource(R.string.parity_search_hint), style = Au.type.body.copy(fontWeight = FontWeight.Normal), color = c.muted, maxLines = 1)
-                        BasicTextField(
-                            query,
-                            { query = it },
-                            singleLine = true,
-                            textStyle = Au.type.body.copy(color = c.text, fontWeight = FontWeight.Normal),
-                            cursorBrush = SolidColor(c.accent),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-                            modifier = Modifier.fillMaxWidth(),
+
+            // Section 1: Tampilan & Pemutaran
+            item(key = "sec-display-playback") {
+                Column(Modifier.padding(horizontal = 16.dp)) {
+                    Spacer(Modifier.height(14.dp))
+                    GroupTitle("Tampilan & Pemutaran")
+                    SettingsCard {
+                        SettingsRow(
+                            title = "Tampilan",
+                            subtitle = "Animasi, cover berputar, getaran",
+                            icon = AuIcons.Sparkles,
+                            subtitleMaxLines = 1,
+                            onClick = { scope.open(Route.Settings("look")) },
                         )
-                    }
-                    if (query.isNotEmpty()) {
-                        Box(Modifier.size(40.dp).clip(CircleShape).clickable { query = "" }, contentAlignment = Alignment.Center) {
-                            Icon(AuIcons.Close, stringResource(R.string.parity_search_clear), tint = c.muted, modifier = Modifier.size(20.dp))
-                        }
-                    }
-                }
-                Spacer(Modifier.height(16.dp))
-            }
-            if (query.isNotBlank()) {
-                val hits = index.search(query)
-                if (hits.isEmpty()) {
-                    item {
-                        Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(stringResource(R.string.parity_search_none), style = rowTitleStyle(), color = c.text, textAlign = TextAlign.Center)
-                            Spacer(Modifier.height(6.dp))
-                            Text(stringResource(R.string.parity_search_none_hint), style = rowSubStyle(), color = c.muted, textAlign = TextAlign.Center)
-                        }
-                    }
-                } else {
-                    item(key = "hits") {
-                        Box(Modifier.padding(horizontal = 16.dp)) {
-                            SettingsCard {
-                                hits.forEach { hit ->
-                                    // results: no icon, matched words in bold (two lines at most), one grey line, chevron
-                                    SettingsRow(
-                                        hit.title,
-                                        subtitle = hit.line,
-                                        titleText = highlightWords(hit.title, query),
-                                        titleMaxLines = 2,
-                                        subtitleMaxLines = 1,
-                                        onClick = {
-                                            focus.clearFocus()
-                                            scope.open(Route.Settings(hit.pageId))
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            } else {
-                item(key = "account") {
-                    // "Akun & sinkron": the two tiles, the PC sync row under them, the YouTube Music group while signed in
-                    Column {
-                        Box(Modifier.padding(horizontal = 16.dp)) { GroupTitle(stringResource(R.string.settings_part_account)) }
-                        com.valora.music.feature.account.AccountBlock(
-                            scope,
-                            underTiles = {
-                                // Akun Valora: Google sign-in and the automatic backup (FEATURES 42)
-                                com.valora.music.feature.account.valora.ValoraAccountBlock(scope)
-                                if (pages.any { it.id == HubRules.PC_SYNC }) {
-                                    Column(Modifier.padding(horizontal = 16.dp)) {
-                                        Spacer(Modifier.height(16.dp))
-                                        SettingsCard { HubRow(HubRules.PC_SYNC, R.string.sync_title) { scope.open(Route.Settings(HubRules.PC_SYNC)) } }
-                                    }
-                                }
-                            },
+                        SettingsRow(
+                            title = "Pemutaran & audio",
+                            subtitle = "Telepon, headset, kualitas, waktu tidur",
+                            icon = AuIcons.Speaker,
+                            subtitleMaxLines = 1,
+                            onClick = { scope.open(Route.Settings("sound_playback")) },
+                        )
+                        SettingsRow(
+                            title = "Lirik",
+                            subtitle = "Kartu kaca, sorot kata, ukuran, waktu",
+                            icon = AuIcons.Lyrics,
+                            subtitleMaxLines = 1,
+                            onClick = { scope.open(Route.Settings("lyrics")) },
+                        )
+                        SettingsRow(
+                            title = "Ikon aplikasi",
+                            subtitle = "Ganti warna dan bentuk ikon di layar utama",
+                            icon = AuIcons.Apps,
+                            subtitleMaxLines = 1,
+                            onClick = { scope.open(Route.Settings(HubRules.APP_ICON)) },
+                        )
+                        SettingsRow(
+                            title = "Streak & pengingat recap",
+                            subtitle = "Jam notifikasi harian, recap mingguan",
+                            icon = AuIcons.Flame,
+                            subtitleMaxLines = 1,
+                            onClick = { scope.open(Route.Settings(HubRules.RECAP_REMINDER)) },
+                        )
+                        SettingsRow(
+                            title = "Dynamic Island",
+                            subtitle = "Pil musik melayang di atas aplikasi lain",
+                            icon = AuIcons.Island,
+                            subtitleMaxLines = 1,
+                            onClick = { scope.open(Route.Settings("island")) },
+                        )
+                        SettingsRow(
+                            title = "Widget",
+                            subtitle = "Kontrol musik di layar utama, tampilannya bisa diatur",
+                            icon = AuIcons.Tune,
+                            subtitleMaxLines = 2,
+                            onClick = { scope.open(Route.Settings(HubRules.WIDGET_SETTINGS)) },
+                        )
+                        SettingsRow(
+                            title = "Ekualiser",
+                            subtitle = "Preset, pita frekuensi, bass boost",
+                            icon = AuIcons.Equalizer,
+                            subtitleMaxLines = 1,
+                            onClick = { scope.open(Route.Feature(YtScreens.EQUALIZER)) },
                         )
                     }
                 }
-                HubRules.lists.forEachIndexed { listIndex, ids ->
-                    val rows = ids.filter { id -> pages.any { it.id == id } }
-                    if (rows.isEmpty()) return@forEachIndexed
-                    item(key = "list$listIndex") {
-                        Column(Modifier.padding(horizontal = 16.dp)) {
-                            Spacer(Modifier.height(24.dp))
-                            SettingsCard {
-                                rows.forEach { id ->
-                                    val p = pages.first { it.id == id }
-                                    HubRow(id, HubRules.titleOf(p)) { scope.open(Route.Settings(id)) }
-                                }
-                            }
-                        }
+            }
+
+            // Section 2: Akun & Data
+            item(key = "sec-account-data") {
+                Column(Modifier.padding(horizontal = 16.dp)) {
+                    Spacer(Modifier.height(22.dp))
+                    GroupTitle("Akun & Data")
+                    SettingsCard {
+                        SettingsRow(
+                            title = "Akun & keamanan",
+                            subtitle = "Foto profil, password, keluar",
+                            icon = AuIcons.Lock,
+                            subtitleMaxLines = 1,
+                            onClick = { scope.open(Route.Settings(HubRules.ACCOUNT_SECURITY)) },
+                        )
+                        SettingsRow(
+                            title = "Profil publik",
+                            subtitle = "Layout, cincin, hadiah recap",
+                            icon = AuIcons.User,
+                            subtitleMaxLines = 1,
+                            onClick = { scope.open(Route.Feature(PUBLIC_PROFILE_SCREEN)) },
+                        )
+                        SettingsRow(
+                            title = "Sinkronisasi",
+                            subtitle = "Tersinkron dengan akun",
+                            icon = AuIcons.Sync,
+                            subtitleMaxLines = 1,
+                            onClick = { scope.open(Route.Settings(HubRules.VALORA_SYNC)) },
+                        )
+                        SettingsRow(
+                            title = "Pencadangan & pemulihan",
+                            subtitle = "Ekspor atau impor library ke file",
+                            icon = AuIcons.Download,
+                            subtitleMaxLines = 1,
+                            onClick = { scope.open(Route.Settings(HubRules.BACKUP)) },
+                        )
+                    }
+                }
+            }
+
+            // Section 3: Privasi & Penyimpanan
+            item(key = "sec-privacy-storage") {
+                Column(Modifier.padding(horizontal = 16.dp)) {
+                    Spacer(Modifier.height(22.dp))
+                    GroupTitle("Privasi & Penyimpanan")
+                    SettingsCard {
+                        SettingsRow(
+                            title = "Privasi",
+                            subtitle = "Riwayat putar dan pencarian",
+                            icon = AuIcons.Privacy,
+                            subtitleMaxLines = 1,
+                            onClick = { scope.open(Route.Settings(HubRules.PRIVACY)) },
+                        )
+                        SettingsRow(
+                            title = "Penyimpanan",
+                            subtitle = "Cache gambar dan ukuran data",
+                            icon = AuIcons.Storage,
+                            subtitleMaxLines = 1,
+                            onClick = { scope.open(Route.Settings(HubRules.STORAGE)) },
+                        )
+                    }
+                }
+            }
+
+            // Section 4: Sistem & Tentang
+            item(key = "sec-system-about") {
+                Column(Modifier.padding(horizontal = 16.dp)) {
+                    Spacer(Modifier.height(22.dp))
+                    GroupTitle("Sistem & Tentang")
+                    SettingsCard {
+                        SettingsRow(
+                            title = "Notifikasi & latar belakang",
+                            subtitle = "Izin notifikasi dan penghemat baterai",
+                            icon = AuIcons.Bell,
+                            subtitleMaxLines = 1,
+                            onClick = { scope.open(Route.Settings(HubRules.NOTIFICATIONS)) },
+                        )
+                        SettingsRow(
+                            title = "Tentang",
+                            subtitle = "Versi, lisensi, kode sumber",
+                            icon = AuIcons.Info,
+                            subtitleMaxLines = 1,
+                            onClick = { scope.open(Route.Settings("about")) },
+                        )
                     }
                 }
             }
@@ -306,18 +390,25 @@ fun SettingsHub(scope: ScreenScope, route: Route.Settings) {
     }
 }
 
-
 @Composable
 private fun SettingsBentoGrid(scope: ScreenScope) {
     val c = Au.colors
-    val cardShape = RoundedCornerShape(20.dp)
-    val cardBg = Color(0xFF171717)
+    val prefs = scope.graph.prefs
+    val eqEnabled by prefs.state(SoundPrefs.EqEnabled)
+    val keepPlaying by prefs.state(PlaybackPrefs.KeepPlayingNextToGames)
+    val user = LocalAuthManager.currentUser
+
+    val cardShape = RoundedCornerShape(22.dp)
+    val cardBg = Color(0xFF17181C)
     val borderCol = Color.White.copy(alpha = 0.08f)
+
     Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // Full-width Hero App Card
+        // Card 1: Full-width Hero App Card
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -330,9 +421,9 @@ private fun SettingsBentoGrid(scope: ScreenScope) {
         ) {
             Box(
                 modifier = Modifier
-                    .size(46.dp)
+                    .size(48.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFF222222))
+                    .background(Color(0xFF23252B))
                     .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -340,46 +431,76 @@ private fun SettingsBentoGrid(scope: ScreenScope) {
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text("Valora", style = Ts.rowTitle.copy(fontWeight = FontWeight.Bold), color = c.text)
+                Text("VALORA", style = Ts.rowTitle.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold), color = c.text)
                 Text("Versi ${BuildConfig.VERSION_NAME}", style = Ts.caption, color = c.muted)
             }
-            Icon(AuIcons.ChevronRight, contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))
         }
 
-        // Row 1: Tampilan | Pemutaran
+        // Card 2: Full-width Tampilan Card (circular icon badge + title + subtitle)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(cardShape)
+                .background(cardBg)
+                .border(1.dp, borderCol, cardShape)
+                .clickable { scope.open(Route.Settings("look")) }
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF23252B))
+                    .border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(AuIcons.Sparkles, contentDescription = "Tampilan", tint = c.text, modifier = Modifier.size(20.dp))
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("Tampilan", style = Ts.rowTitle.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold), color = c.text)
+                Text("Animasi, cover, getaran", style = Ts.caption, color = c.muted)
+            }
+        }
+
+        // Card 3 & 4: 2-Column Row (Pemutaran | Ekualiser)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             SettingsBentoTile(
-                icon = AuIcons.Palette,
-                title = "Tampilan",
-                subtitle = "Animasi, cover, getaran",
-                modifier = Modifier.weight(1f),
-                onClick = { scope.open(Route.Settings("look")) },
-            )
-            SettingsBentoTile(
-                icon = AuIcons.Play,
+                icon = AuIcons.Speaker,
                 title = "Pemutaran",
-                subtitle = "Audio, kualitas, tidur",
+                subtitle = if (keepPlaying) "Putar saat telepon" else "Kualitas otomatis",
                 modifier = Modifier.weight(1f),
                 onClick = { scope.open(Route.Settings("sound_playback")) },
             )
-        }
-
-        // Row 2: Ekualiser | Dynamic Island
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             SettingsBentoTile(
                 icon = AuIcons.Equalizer,
                 title = "Ekualiser",
-                subtitle = "Preset & frekuensi",
+                subtitle = if (eqEnabled) "Aktif" else "Mati",
                 modifier = Modifier.weight(1f),
                 onClick = { scope.open(Route.Feature(YtScreens.EQUALIZER)) },
             )
-            SettingsBentoTile(
-                icon = AuIcons.Island,
-                title = "Dynamic Island",
-                subtitle = "Pil musik melayang",
-                modifier = Modifier.weight(1f),
-                onClick = { scope.open(Route.Settings("island")) },
-            )
+        }
+
+        // Card 5: Full-width Akun & keamanan Card
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(cardShape)
+                .background(cardBg)
+                .border(1.dp, borderCol, cardShape)
+                .clickable { scope.open(Route.Settings(HubRules.ACCOUNT_SECURITY)) }
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            Icon(AuIcons.Lock, contentDescription = "Akun & keamanan", tint = c.text, modifier = Modifier.size(20.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("Akun & keamanan", style = Ts.rowTitle.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold), color = c.text)
+                Text(
+                    text = if (user != null) "@${user.username}" else "Belum masuk",
+                    style = Ts.caption,
+                    color = c.muted,
+                )
+            }
         }
     }
 }
@@ -393,34 +514,22 @@ private fun SettingsBentoTile(
     onClick: () -> Unit,
 ) {
     val c = Au.colors
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(22.dp)
     Column(
         modifier = modifier
             .clip(shape)
-            .background(Color(0xFF171717))
+            .background(Color(0xFF17181C))
             .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
             .clickable(onClick = onClick)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        Icon(icon, contentDescription = title, tint = c.text, modifier = Modifier.size(22.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = Ts.rowTitleSmall.copy(fontWeight = FontWeight.Bold), color = c.text, maxLines = 1)
+        Icon(icon, contentDescription = title, tint = c.text, modifier = Modifier.size(21.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, style = Ts.rowTitleSmall.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold), color = c.text, maxLines = 1)
             Text(subtitle, style = Ts.caption, color = c.muted, maxLines = 1)
         }
     }
-}
-
-/** One part of the hub: its icon, its name and the grey line saying what is inside. */
-@Composable
-private fun HubRow(id: String, title: Int, onClick: () -> Unit) {
-    SettingsRow(
-        stringResource(title),
-        subtitle = HubRules.captionRes(id)?.let { stringResource(it) },
-        icon = HubRules.icon(id),
-        subtitleMaxLines = 1,
-        onClick = onClick,
-    )
 }
 
 /** Opens the system page where Valora can be chosen for YouTube Music links (Android 12+). */
@@ -429,11 +538,35 @@ fun openLinkSettings(context: android.content.Context) {
     runCatching { context.startActivity(intent) }.onFailure { Toasts.show(context.getString(R.string.settings_links_failed), failure = true) }
 }
 
-/**
- * A settings page (spec settings 1.1): the content scrolls under the small top bar (back arrow, long-press = main settings
- * screen); in Kaca a page-coloured scrim fades in behind the bar from 8 dp of scroll, complete after 44 dp, fading out
- * towards its bottom edge; in Datar the bar is the page colour. The page's first group leaves the bar's room.
- */
+/** Branded settings page scaffold with ValoraBrandHeader + Large Bold Title + optional subtitle. */
+@Composable
+private fun BrandedSettingsPageScaffold(
+    scope: ScreenScope,
+    title: String,
+    subtitle: String?,
+    onBack: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val c = Au.colors
+    val first = remember { FirstSection() }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(c.background),
+    ) {
+        ValoraBrandHeader(scope, onBack = onBack)
+        if (title.isNotBlank()) {
+            RefPageHeader(title = title, subtitle = subtitle)
+        }
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            CompositionLocalProvider(LocalFirstSection provides first, LocalSettingsTop provides 0.dp) {
+                content()
+            }
+        }
+    }
+}
+
+/** Kept compatible for callers like AboutFeature and LicencesPage. */
 @Composable
 fun SettingsPageScaffold(title: String, onBack: () -> Unit, onBackLong: (() -> Unit)?, content: @Composable () -> Unit) {
     val first = remember { FirstSection() }
@@ -442,11 +575,6 @@ fun SettingsPageScaffold(title: String, onBack: () -> Unit, onBackLong: (() -> U
     }
 }
 
-/**
- * The frame of the hub and of every settings page: [content] fills the whole page (it gets the bar's room to leave at its
- * top; [padContent] true = the frame leaves it instead) and the bar with its scrim is drawn over it. The scroll is
- * followed through nested scrolling, so any scrolling content works.
- */
 @Composable
 internal fun SettingsFrame(
     title: String,
@@ -477,7 +605,6 @@ internal fun SettingsFrame(
             Modifier
                 .fillMaxSize()
                 .nestedScroll(follow)
-                // read while laying out (after the content has composed and claimed the room), not while composing
                 .layout { m, cons ->
                     val pad = if (padContent()) top.roundToPx() else 0
                     val p = m.measure(cons.copy(minHeight = (cons.minHeight - pad).coerceAtLeast(0), maxHeight = (cons.maxHeight - pad).coerceAtLeast(0)))
@@ -502,25 +629,5 @@ internal fun SettingsFrame(
                 },
         )
         InlineTopBar(title, onBack = onBack, onBackLong = onBackLong)
-    }
-}
-
-/** The title with every query word in bold. */
-private fun highlightWords(title: String, query: String): AnnotatedString {
-    val words = SettingsIndex.normalize(query).split(' ').filter { it.isNotBlank() }
-    val norm = SettingsIndex.normalize(title)
-    // normalising keeps the length when only accents and punctuation change, so offsets map back to the title
-    if (norm.length != title.length) return AnnotatedString(title)
-    return buildAnnotatedString {
-        append(title)
-        for (w in words) {
-            var from = 0
-            while (true) {
-                val i = norm.indexOf(w, from)
-                if (i < 0) break
-                addStyle(SpanStyle(fontWeight = FontWeight.Bold), i, i + w.length)
-                from = i + w.length
-            }
-        }
     }
 }

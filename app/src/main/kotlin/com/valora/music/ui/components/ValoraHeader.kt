@@ -356,7 +356,7 @@ private fun ValoraProfileQuickDialog(
                     .padding(horizontal = 16.dp, vertical = 15.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(AuIcons.Settings, contentDescription = null, tint = c.text, modifier = Modifier.size(22.dp))
+                Icon(AuIcons.Tune, contentDescription = null, tint = c.text, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(14.dp))
                 Text("Pengaturan", style = Ts.rowTitle, color = c.text, modifier = Modifier.weight(1f))
                 Icon(AuIcons.ChevronRight, contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))
