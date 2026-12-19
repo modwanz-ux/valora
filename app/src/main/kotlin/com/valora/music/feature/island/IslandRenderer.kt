@@ -518,7 +518,7 @@ class IslandRenderer(private val density: Float) {
         cardEq.set(c.right - geo.cardPadX - cardEqW, cardCover.centerY() - cardEqH / 2, c.right - geo.cardPadX, cardCover.centerY() + cardEqH / 2)
 
         val hasCoverInPill = cfg.content == PillContent.COVER_EQ || cfg.content == PillContent.COVER || cfg.content == PillContent.COVER_TITLE || cfg.content == PillContent.COVER_LYRIC
-        val hasEqInPill = cfg.content == PillContent.COVER_EQ || cfg.content == PillContent.EQ
+        val hasEqInPill = cfg.hasEqInPill
         val eqInCard = card || !cfg.showButtons
 
         // the cover glides between its pill and card places
@@ -677,13 +677,16 @@ class IslandRenderer(private val density: Float) {
         if (right - left < geo.sdp(10f)) return
         val size = geo.sdp(13f) * DENSITY_SP
         when (cfg.content) {
-            PillContent.COVER_TITLE -> marquee(canvas, f.title, left, right, p.centerY(), size, col.text, alpha, f, scroll = f.playing && f.morph == 0f)
+            PillContent.COVER_TITLE, PillContent.TITLE -> {
+                val center = !hasCover && !hasEq
+                marquee(canvas, f.title, left, right, p.centerY(), size, col.text, alpha, f, scroll = f.playing && f.morph == 0f, center = center)
+            }
             PillContent.COVER_LYRIC, PillContent.LYRIC -> {
                 val l = f.lyric
-                val center = cfg.content == PillContent.LYRIC
+                val center = !hasCover && !hasEq
                 val showTitle = l == null || f.now < f.titleUntil
-                val l0 = if (center) p.left + geo.sdp(14f) else left
-                val r0 = p.right - geo.sdp(14f)
+                val l0 = left
+                val r0 = right
                 if (showTitle) {
                     val t = if (f.now < f.titleUntil && f.artist.isNotEmpty()) f.titleArtist else f.title
                     marquee(canvas, t, l0, r0, p.centerY(), size, col.text, alpha, f, scroll = true, center = center)

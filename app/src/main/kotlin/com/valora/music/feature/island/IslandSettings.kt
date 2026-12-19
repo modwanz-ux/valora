@@ -1410,6 +1410,7 @@ private fun shortContentName(c: PillContent): String =
         PillContent.COVER_TITLE -> "Judul"
         PillContent.COVER_LYRIC -> "Lirik"
         PillContent.LYRIC -> "Lirik"
+        PillContent.TITLE -> "Judul"
     }
 
 /** Centres the island on the camera hole and matches its size (18.12). */
@@ -1449,6 +1450,7 @@ private fun contentName(c: PillContent): String =
             PillContent.COVER_TITLE -> R.string.island_content_title
             PillContent.COVER_LYRIC -> R.string.island_content_lyric
             PillContent.LYRIC -> R.string.island_content_lyric_only
+            PillContent.TITLE -> R.string.island_content_title
         },
     )
 
@@ -1872,29 +1874,50 @@ private fun KapsulSubPage(
     var previewOpen by remember { mutableStateOf(false) }
     val scrollState = rememberScrollState()
 
-    // Derive Sampul / Teks / Equalizer states from PillContent
-    val showCover = cfg.content != PillContent.EQ && cfg.content != PillContent.LYRIC
+    // Derive Sampul / Teks / Equalizer states independently
+    val showCover = cfg.content != PillContent.EQ && cfg.content != PillContent.LYRIC && cfg.content != PillContent.TITLE
     val textMode =
         when (cfg.content) {
-            PillContent.COVER_TITLE -> 1
+            PillContent.COVER_TITLE, PillContent.TITLE -> 1
             PillContent.COVER_LYRIC, PillContent.LYRIC -> 2
             else -> 0
         }
-    val showEq = cfg.content != PillContent.COVER && cfg.content != PillContent.LYRIC
+    val showEq = cfg.hasEqInPill
 
     fun updateContent(cover: Boolean, text: Int, eq: Boolean) {
+        val nextEq: Boolean
         val next =
             when (text) {
-                2 -> if (cover) PillContent.COVER_LYRIC else PillContent.LYRIC
-                1 -> PillContent.COVER_TITLE
+                2 -> {
+                    nextEq = eq
+                    if (cover) PillContent.COVER_LYRIC else PillContent.LYRIC
+                }
+                1 -> {
+                    nextEq = eq
+                    if (cover) PillContent.COVER_TITLE else PillContent.TITLE
+                }
                 else ->
                     when {
-                        cover && eq -> PillContent.COVER_EQ
-                        cover -> PillContent.COVER
-                        eq -> PillContent.EQ
-                        else -> PillContent.COVER_EQ
+                        cover && eq -> {
+                            nextEq = true
+                            PillContent.COVER_EQ
+                        }
+                        cover -> {
+                            nextEq = false
+                            PillContent.COVER
+                        }
+                        eq -> {
+                            nextEq = true
+                            PillContent.EQ
+                        }
+                        else -> {
+                            // Keep at least one element visible when text is off
+                            nextEq = false
+                            PillContent.COVER
+                        }
                     }
             }
+        save(IslandPrefs.ShowEqualizer, nextEq)
         save(IslandPrefs.Content, next)
     }
 
@@ -2049,7 +2072,10 @@ private fun KapsulSubPage(
                             SegmentedPillControl(
                                 options = listOf("Batang", "Gelombang", "Titik"),
                                 selectedIndex = eqIdx,
-                                onSelect = { idx -> save(IslandPrefs.Equalizer, eqOptions[idx]) },
+                                onSelect = { idx ->
+                                    save(IslandPrefs.Equalizer, eqOptions[idx])
+                                    if (!showEq) updateContent(showCover, textMode, true)
+                                },
                             )
                         }
                     }

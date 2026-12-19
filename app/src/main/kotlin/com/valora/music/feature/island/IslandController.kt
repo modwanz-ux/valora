@@ -668,13 +668,13 @@ object IslandController {
             appear.running(now) || hiding || morph.running(now) || page.running(now) || press.running(now) || frame.sheen >= 0f ||
                 frame.eqLevel != eqTarget || colorsTo != null && now - colorsStart < 450 || frame.scrub != null || now - frame.lyricSince < 160 ||
                 frame.liquidMix < 1f
-        val playingVisuals = frame.playing && (needsLyricLine() || config.content == PillContent.COVER_TITLE || hasEq() || (config.spin && config.shape == CoverShape.CIRCLE) || card != null)
+        val playingVisuals = frame.playing && (needsLyricLine() || config.content == PillContent.COVER_TITLE || config.content == PillContent.TITLE || hasEq() || (config.spin && config.shape == CoverShape.CIRCLE) || card != null)
         if (moving) {
             kick()
         } else if (playingVisuals) {
             // the lyric highlight, a scrolling title and the open card move at the display's rate; an equaliser or a
             // turning cover alone looks the same at 30 fps and costs half (or a quarter at 120 Hz)
-            val fine = needsLyricLine() || config.content == PillContent.COVER_TITLE || card != null
+            val fine = needsLyricLine() || config.content == PillContent.COVER_TITLE || config.content == PillContent.TITLE || card != null
             when {
                 // lite: equaliser at 20 fps, lyric highlight at 30 fps
                 lite -> frameIn(if (needsLyricLine()) 33 else 50)
@@ -684,7 +684,7 @@ object IslandController {
         }
     }
 
-    private fun hasEq(): Boolean = config.content == PillContent.COVER_EQ || config.content == PillContent.EQ
+    private fun hasEq(): Boolean = config.hasEqInPill
 
     internal fun drawInto(v: IslandView, canvas: Canvas) {
         val g = geo ?: return

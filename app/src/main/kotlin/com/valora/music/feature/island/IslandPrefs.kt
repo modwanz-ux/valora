@@ -5,7 +5,7 @@ import com.valora.music.core.settings.Prefs
 
 enum class IslandStyle { CLASSIC, GLASS, COVER, LIGHT, LIQUID, CUSTOM, AUTO }
 
-enum class PillContent { COVER_EQ, COVER, EQ, COVER_TITLE, COVER_LYRIC, LYRIC }
+enum class PillContent { COVER_EQ, COVER, EQ, COVER_TITLE, COVER_LYRIC, LYRIC, TITLE }
 
 enum class EqStyle { BARS, DOTS, WAVE }
 
@@ -57,6 +57,7 @@ object IslandPrefs {
     val Content = Pref.enum("island_pill_content", PillContent.COVER_EQ)
     val FitCamera = Pref.bool("island_fit_camera", false)
     val CameraGap = Pref.float("island_camera_gap", 36f)
+    val ShowEqualizer = Pref.bool("island_show_eq", true)
     val Equalizer = Pref.enum("island_eq_style", EqStyle.BARS)
     val EqTint = Pref.enum("island_eq_color", EqColor.COVER)
 
@@ -95,7 +96,7 @@ object IslandPrefs {
     val all: List<Pref<*>> =
         listOf(
             Style, PremiumTheme, Roundness, Opacity, CoverBlur, Shine, CustomTop, CustomBottom, TextColor, AccentColor, BorderWidth, BorderColor, Glow, GlowIntensity,
-            GlowTint, Shape, Spin, PillWidth, PillHeight, Mode, Content, FitCamera, CameraGap, Equalizer, EqTint, Layout, CardWidth, SameRoundness,
+            GlowTint, Shape, Spin, PillWidth, PillHeight, Mode, Content, FitCamera, CameraGap, ShowEqualizer, Equalizer, EqTint, Layout, CardWidth, SameRoundness,
             CardRoundness, CoverSize, TextSize, ShowArtist, ShowProgress, ShowLyrics, ShowButtons, Buttons, AutoClose, Tap, LongPress, Haptics, X, Shift,
             Distance, LandX, LandDistance, Size,
         )
@@ -129,6 +130,7 @@ data class IslandConfig(
     val content: PillContent = PillContent.COVER_EQ,
     val fitCamera: Boolean = false,
     val cameraGap: Float = 36f,
+    val showEqualizer: Boolean = true,
     val equalizer: EqStyle = EqStyle.BARS,
     val eqTint: EqColor = EqColor.COVER,
     val layout: CardLayout = CardLayout.CARD,
@@ -154,6 +156,7 @@ data class IslandConfig(
     val size: Float = 1f,
 ) {
     val showsLyricLine: Boolean get() = content == PillContent.COVER_LYRIC || content == PillContent.LYRIC
+    val hasEqInPill: Boolean get() = showEqualizer && content != PillContent.COVER
     val attached: Boolean get() = mode == PositionMode.ATTACHED
 
     companion object {
@@ -183,6 +186,7 @@ data class IslandConfig(
                 content = prefs.now(IslandPrefs.Content),
                 fitCamera = prefs.now(IslandPrefs.FitCamera),
                 cameraGap = prefs.now(IslandPrefs.CameraGap),
+                showEqualizer = prefs.now(IslandPrefs.ShowEqualizer),
                 equalizer = prefs.now(IslandPrefs.Equalizer),
                 eqTint = prefs.now(IslandPrefs.EqTint),
                 layout = prefs.now(IslandPrefs.Layout),
