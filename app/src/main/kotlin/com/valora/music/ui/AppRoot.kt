@@ -432,6 +432,7 @@ fun AppRoot(graph: AppGraph, player: PlayerConnection, onExit: () -> Unit) {
             if (com.valora.music.ui.video.ValoraMode.isVideo) {
                 com.valora.music.ui.video.ValoraVideoModeScreen(
                     graph = graph,
+                    player = player,
                     sheet = sheet,
                     actions = radioActions,
                     open = { route -> nav.open(route) },
