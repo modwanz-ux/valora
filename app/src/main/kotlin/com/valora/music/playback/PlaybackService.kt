@@ -186,6 +186,7 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onCreate() {
         super.onCreate()
+        activeInstance = this
         val g = graph
         NetworkWatch.start(this)
         EqStore.init(this, g)
@@ -1105,6 +1106,7 @@ class PlaybackService : MediaLibraryService() {
         tracker?.flush()
         for (p in plugins) runCatching { p.onPlayerReleased() }
         PlaybackHub.service = null
+        if (activeInstance === this) activeInstance = null
         runCatching { crossfader.stop() }
         runCatching { systemVolume.stop() }
         runCatching { outputs.stop() }
@@ -1140,11 +1142,14 @@ class PlaybackService : MediaLibraryService() {
             runCatching { ContextCompat.startForegroundService(context, i) }.onFailure { Log.w(TAG, "alarm start refused", it) }
         }
 
+        @Volatile
+        private var activeInstance: PlaybackService? = null
+
         /** Stops playback, clears persisted queue, and terminates service on logout/account switch/token expiry. */
         fun stopAndClearForLogout(context: Context) {
             val appCtx = context.applicationContext
-            runCatching { QueueStore(appCtx).clear() }
-            val live = PlaybackHub.service
+            runCatching { QueueStore(SavedPlayback.queueDir(appCtx)).clear() }
+            val live = activeInstance
             if (live != null) {
                 live.forceStopForSessionEnd()
             } else {
