@@ -6,6 +6,7 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -245,10 +246,24 @@ private fun Page(scope: SettingsScope) {
     var placing by remember { mutableStateOf(false) }
     var activeSheet by remember { mutableStateOf<AturSheet?>(null) }
     var showPremiumSheet by remember { mutableStateOf(false) }
+    var inKapsulPage by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = inKapsulPage) { inKapsulPage = false }
 
     val scrollState = rememberScrollState()
 
     fun <T> put(p: Pref<T>, v: T) = prefs.put(p, v)
+
+    if (inKapsulPage) {
+        KapsulSubPage(
+            cfg = cfg,
+            prefs = prefs,
+            bottomPadding = scope.screen.bottomPadding,
+            onDraft = { draft = it },
+            onBack = { inKapsulPage = false },
+        )
+        return
+    }
 
     Column(Modifier.fillMaxSize()) {
         // 1. PINNED LIVE PREVIEW STAGE (stays visible while scrolling controls below)
@@ -546,7 +561,7 @@ private fun Page(scope: SettingsScope) {
                         icon = AuIcons.Phone,
                         title = "Kapsul",
                         value = shortContentName(cfg.content),
-                        onClick = { activeSheet = AturSheet.KAPSUL },
+                        onClick = { inKapsulPage = true },
                     )
                     HorizontalDivider(color = DividerHairline, modifier = Modifier.padding(horizontal = 16.dp))
 
@@ -1837,6 +1852,448 @@ private fun PremiumPillThumbnail(
                 topLeft = Offset(bx, by),
                 size = Size(barW, bh),
                 cornerRadius = CornerRadius(barW / 2f, barW / 2f),
+            )
+        }
+    }
+}
+
+// ---- Dedicated "Kapsul" Sub-Page (matching reference video) -----------------------------------------------------
+
+@Composable
+private fun KapsulSubPage(
+    cfg: IslandConfig,
+    prefs: Prefs,
+    bottomPadding: androidx.compose.foundation.layout.PaddingValues,
+    onDraft: (IslandConfig?) -> Unit,
+    onBack: () -> Unit,
+) {
+    fun <T> save(pref: Pref<T>, value: T) = prefs.put(pref, value)
+
+    var previewOpen by remember { mutableStateOf(false) }
+    val scrollState = rememberScrollState()
+
+    // Derive Sampul / Teks / Equalizer states from PillContent
+    val showCover = cfg.content != PillContent.EQ && cfg.content != PillContent.LYRIC
+    val textMode =
+        when (cfg.content) {
+            PillContent.COVER_TITLE -> 1
+            PillContent.COVER_LYRIC, PillContent.LYRIC -> 2
+            else -> 0
+        }
+    val showEq = cfg.content != PillContent.COVER && cfg.content != PillContent.LYRIC
+
+    fun updateContent(cover: Boolean, text: Int, eq: Boolean) {
+        val next =
+            when (text) {
+                2 -> if (cover) PillContent.COVER_LYRIC else PillContent.LYRIC
+                1 -> PillContent.COVER_TITLE
+                else ->
+                    when {
+                        cover && eq -> PillContent.COVER_EQ
+                        cover -> PillContent.COVER
+                        eq -> PillContent.EQ
+                        else -> PillContent.COVER_EQ
+                    }
+            }
+        save(IslandPrefs.Content, next)
+    }
+
+    // Celah lirik mode: 0 = Mati, 1 = Otomatis, 2 = Atur (shows Lebar celah slider)
+    var gapManual by remember { mutableStateOf(cfg.fitCamera && cfg.cameraGap.roundToInt() != 36) }
+    val gapMode =
+        when {
+            !cfg.fitCamera -> 0
+            gapManual -> 2
+            else -> 1
+        }
+
+    Column(Modifier.fillMaxSize().background(Au.colors.background)) {
+        // Sub-page top bar: circular back button + centered "Kapsul"
+        Box(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        ) {
+            Box(
+                modifier =
+                    Modifier.size(38.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF1A1D24))
+                        .border(1.dp, Color(0x16FFFFFF), CircleShape)
+                        .clickable(onClick = onBack)
+                        .align(Alignment.CenterStart),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = AuIcons.Back,
+                    contentDescription = "Kembali",
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Text(
+                text = "Kapsul",
+                style = Au.type.title.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
+                color = Au.colors.text,
+                modifier = Modifier.align(Alignment.Center),
+            )
+        }
+
+        // Pinned Live Dynamic Island Preview (reacts immediately while dragging sliders or tapping segments)
+        PinnedIslandPreview(
+            cfg = cfg,
+            open = previewOpen,
+            onToggleOpen = { previewOpen = !previewOpen },
+            showHint = false,
+        )
+
+        // Scrollable controls matching reference video
+        Column(
+            modifier =
+                Modifier.weight(1f)
+                    .verticalScroll(scrollState)
+                    .padding(bottomPadding)
+                    .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Spacer(Modifier.height(2.dp))
+
+            // 1. Section: Isi
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionLabel("Isi")
+                MatteCard {
+                    // Sampul toggle
+                    Row(
+                        modifier =
+                            Modifier.fillMaxWidth()
+                                .clickable { updateContent(!showCover, textMode, showEq) }
+                                .padding(horizontal = 16.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconBadge(AuIcons.Album)
+                        Spacer(Modifier.width(14.dp))
+                        Text(
+                            text = "Sampul",
+                            style = Au.type.body.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
+                            color = Au.colors.text,
+                            modifier = Modifier.weight(1f),
+                        )
+                        AuSwitch(
+                            checked = showCover,
+                            onCheckedChange = { updateContent(it, textMode, showEq) },
+                        )
+                    }
+
+                    HorizontalDivider(color = DividerHairline, modifier = Modifier.padding(horizontal = 16.dp))
+
+                    // Teks: Tanpa | Judul | Lirik
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconBadge(AuIcons.Lyrics)
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = "Teks",
+                                style = Au.type.body.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
+                                color = Au.colors.text,
+                            )
+                            SegmentedPillControl(
+                                options = listOf("Tanpa", "Judul", "Lirik"),
+                                selectedIndex = textMode,
+                                onSelect = { idx -> updateContent(showCover, idx, showEq) },
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(color = DividerHairline, modifier = Modifier.padding(horizontal = 16.dp))
+
+                    // Equalizer toggle
+                    Row(
+                        modifier =
+                            Modifier.fillMaxWidth()
+                                .clickable { updateContent(showCover, textMode, !showEq) }
+                                .padding(horizontal = 16.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconBadge(AuIcons.Equalizer)
+                        Spacer(Modifier.width(14.dp))
+                        Text(
+                            text = "Equalizer",
+                            style = Au.type.body.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
+                            color = Au.colors.text,
+                            modifier = Modifier.weight(1f),
+                        )
+                        AuSwitch(
+                            checked = showEq,
+                            onCheckedChange = { updateContent(showCover, textMode, it) },
+                        )
+                    }
+
+                    HorizontalDivider(color = DividerHairline, modifier = Modifier.padding(horizontal = 16.dp))
+
+                    // Bentuk equalizer: Batang | Gelombang | Titik
+                    val eqOptions = listOf(EqStyle.BARS, EqStyle.WAVE, EqStyle.DOTS)
+                    val eqIdx = eqOptions.indexOf(cfg.equalizer).coerceAtLeast(0)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconBadge(AuIcons.GraphicEq)
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = "Bentuk equalizer",
+                                style = Au.type.body.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
+                                color = Au.colors.text,
+                            )
+                            SegmentedPillControl(
+                                options = listOf("Batang", "Gelombang", "Titik"),
+                                selectedIndex = eqIdx,
+                                onSelect = { idx -> save(IslandPrefs.Equalizer, eqOptions[idx]) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 2. Section: Ukuran (Lebar, Tinggi, Sudut)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionLabel("Ukuran")
+                MatteCard {
+                    KapsulSliderRow(
+                        icon = AuIcons.LinearScale,
+                        title = "Lebar",
+                        valueText = "${cfg.pillWidth.roundToInt()} dp",
+                        value = cfg.pillWidth,
+                        range = 80f..328f,
+                        onDrag = { onDraft(cfg.copy(pillWidth = it)) },
+                        onDone = {
+                            save(IslandPrefs.PillWidth, it.roundToInt().toFloat())
+                            onDraft(null)
+                        },
+                    )
+                    HorizontalDivider(color = DividerHairline, modifier = Modifier.padding(horizontal = 16.dp))
+
+                    KapsulSliderRow(
+                        icon = AuIcons.Fullscreen,
+                        title = "Tinggi",
+                        valueText = "${cfg.pillHeight.roundToInt()} dp",
+                        value = cfg.pillHeight,
+                        range = 24f..64f,
+                        onDrag = { onDraft(cfg.copy(pillHeight = it)) },
+                        onDone = {
+                            save(IslandPrefs.PillHeight, it.roundToInt().toFloat())
+                            onDraft(null)
+                        },
+                    )
+                    HorizontalDivider(color = DividerHairline, modifier = Modifier.padding(horizontal = 16.dp))
+
+                    KapsulSliderRow(
+                        icon = AuIcons.Crop,
+                        title = "Sudut",
+                        valueText = "${cfg.roundness.roundToInt()}%",
+                        value = cfg.roundness,
+                        range = 0f..100f,
+                        onDrag = { onDraft(cfg.copy(roundness = it)) },
+                        onDone = {
+                            save(IslandPrefs.Roundness, it.roundToInt().toFloat())
+                            onDraft(null)
+                        },
+                    )
+                }
+            }
+
+            // 3. Section: Kamera depan (Menyatu dengan tepi atas + Celah lirik + Lebar celah)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionLabel("Kamera depan")
+                MatteCard {
+                    // Menyatu dengan tepi atas
+                    Row(
+                        modifier =
+                            Modifier.fillMaxWidth()
+                                .clickable {
+                                    val next = if (cfg.attached) PositionMode.FLOATING else PositionMode.ATTACHED
+                                    save(IslandPrefs.Mode, next)
+                                }
+                                .padding(horizontal = 16.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconBadge(AuIcons.Dock)
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = "Menyatu dengan tepi atas",
+                                style = Au.type.body.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
+                                color = Au.colors.text,
+                            )
+                            Text(
+                                text = "Melingkari kamera depan",
+                                style = Au.type.small.copy(fontSize = 12.sp),
+                                color = Au.colors.muted,
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        AuSwitch(
+                            checked = cfg.attached,
+                            onCheckedChange = { on ->
+                                save(IslandPrefs.Mode, if (on) PositionMode.ATTACHED else PositionMode.FLOATING)
+                            },
+                        )
+                    }
+
+                    HorizontalDivider(color = DividerHairline, modifier = Modifier.padding(horizontal = 16.dp))
+
+                    // Celah lirik: Mati | Otomatis | Atur
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconBadge(AuIcons.Crop)
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = "Celah lirik",
+                                style = Au.type.body.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
+                                color = Au.colors.text,
+                            )
+                            SegmentedPillControl(
+                                options = listOf("Mati", "Otomatis", "Atur"),
+                                selectedIndex = gapMode,
+                                onSelect = { idx ->
+                                    when (idx) {
+                                        0 -> {
+                                            gapManual = false
+                                            save(IslandPrefs.FitCamera, false)
+                                        }
+                                        1 -> {
+                                            gapManual = false
+                                            save(IslandPrefs.FitCamera, true)
+                                            save(IslandPrefs.CameraGap, 36f)
+                                        }
+                                        else -> {
+                                            gapManual = true
+                                            save(IslandPrefs.FitCamera, true)
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                    }
+
+                    // Expandable Lebar celah slider when "Atur" is selected
+                    AnimatedVisibility(
+                        visible = gapMode == 2,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically(),
+                    ) {
+                        Column {
+                            HorizontalDivider(color = DividerHairline, modifier = Modifier.padding(horizontal = 16.dp))
+                            KapsulSliderRow(
+                                icon = AuIcons.Grid,
+                                title = "Lebar celah",
+                                valueText = "${cfg.cameraGap.roundToInt()} dp",
+                                value = cfg.cameraGap,
+                                range = 16f..80f,
+                                onDrag = { onDraft(cfg.copy(cameraGap = it)) },
+                                onDone = {
+                                    save(IslandPrefs.CameraGap, it.roundToInt().toFloat())
+                                    onDraft(null)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(20.dp))
+        }
+    }
+}
+
+@Composable
+private fun SegmentedPillControl(
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(50))
+                .background(Color(0xFF1F2229))
+                .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        options.forEachIndexed { idx, label ->
+            val selected = idx == selectedIndex
+            Box(
+                modifier =
+                    Modifier.weight(1f)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (selected) Color(0xFF424652) else Color.Transparent)
+                        .clickable { onSelect(idx) }
+                        .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label,
+                    style = Au.type.small.copy(fontSize = 12.5.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium),
+                    color = if (selected) Color.White else Au.colors.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun KapsulSliderRow(
+    icon: ImageVector,
+    title: String,
+    valueText: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onDrag: (Float) -> Unit,
+    onDone: (Float) -> Unit,
+) {
+    var local by remember { mutableFloatStateOf(value) }
+    var dragging by remember { mutableStateOf(false) }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconBadge(icon)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = title,
+                    style = Au.type.body.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
+                    color = Au.colors.text,
+                )
+                Text(
+                    text = valueText,
+                    style = Au.type.small.copy(fontSize = 13.sp),
+                    color = Au.colors.muted,
+                )
+            }
+            AuSlider(
+                value = if (dragging) local else value,
+                onValueChange = {
+                    dragging = true
+                    local = it
+                    onDrag(it)
+                },
+                onValueChangeFinished = {
+                    dragging = false
+                    onDone(local)
+                },
+                valueRange = range,
             )
         }
     }
