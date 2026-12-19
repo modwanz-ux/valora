@@ -1,6 +1,5 @@
 package com.valora.music.ui.components
 
-import androidx.compose.foundation.Canvas
 import com.valora.music.R
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.graphicsLayer
@@ -14,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -25,6 +25,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,9 +34,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -44,6 +43,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.window.Dialog
 import coil3.compose.AsyncImage
 import com.valora.music.feature.account.local.LocalAuthManager
+import com.valora.music.feature.you.ProfileCustomizationStore
+import com.valora.music.feature.you.ProfileRingAvatarFrame
 import java.io.File
 import com.valora.music.core.feature.ScreenScope
 import com.valora.music.ui.icons.AuIcons
@@ -54,9 +55,9 @@ import com.valora.music.ui.screens.common.YtScreens
 import com.valora.music.ui.theme.Au
 
 /**
- * Shared top header matching both reference videos:
- * Left: optional circular back button, waveform logo box + VALORA / Music.
- * Right: segmented [Equalizer | Play] pill, circular Search button, circular Profile Avatar (opens quick menu).
+ * Shared top header matching reference:
+ * Left: optional circular back button, glossy V logo box + VALORA / Music.
+ * Right: segmented [Equalizer | Play] pill, circular Search button, circular Profile Avatar (with ring, opens quick menu).
  */
 @Composable
 fun ValoraBrandHeader(
@@ -65,10 +66,14 @@ fun ValoraBrandHeader(
     onBack: (() -> Unit)? = null,
 ) {
     val c = Au.colors
+    val ctx = LocalContext.current
     val nav = LocalNavigator.current
     val pillBg = Color(0xFF171717)
     val borderCol = Color.White.copy(alpha = 0.14f)
     var showProfileMenu by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) { ProfileCustomizationStore.init(ctx) }
+    val ringId = ProfileCustomizationStore.state.ringId
 
     Row(
         modifier = modifier
@@ -178,17 +183,14 @@ fun ValoraBrandHeader(
 
         Spacer(Modifier.width(8.dp))
 
-        // Circular Profile Avatar -> shows logged-in user's photo or initial & opens Quick-Menu Dialog
+        // Circular Profile Avatar -> shows logged-in user's photo with selected ring & opens Quick-Menu Dialog
         val localUser = LocalAuthManager.currentUser
         val profileInteractions = remember { MutableInteractionSource() }
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(Color(0xFF222222))
-                .border(1.dp, borderCol, CircleShape)
-                .clickable(profileInteractions, null) { showProfileMenu = true },
-            contentAlignment = Alignment.Center,
+        ProfileRingAvatarFrame(
+            ringId = ringId,
+            size = 40.dp,
+            strokeWidth = 2.dp,
+            modifier = Modifier.clickable(profileInteractions, null) { showProfileMenu = true },
         ) {
             val avatarPath = localUser?.avatarPath
             if (avatarPath != null && File(avatarPath).exists()) {
@@ -196,7 +198,7 @@ fun ValoraBrandHeader(
                     model = File(avatarPath),
                     contentDescription = "Profil",
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(40.dp).clip(CircleShape),
+                    modifier = Modifier.fillMaxSize().clip(CircleShape),
                 )
             } else {
                 Text(
@@ -209,8 +211,9 @@ fun ValoraBrandHeader(
     }
 
     if (showProfileMenu) {
-        val ctx = LocalContext.current
         ValoraProfileQuickDialog(
+            scope = scope,
+            ringId = ringId,
             onDismiss = { showProfileMenu = false },
             onProfile = {
                 showProfileMenu = false
@@ -230,6 +233,8 @@ fun ValoraBrandHeader(
 
 @Composable
 private fun ValoraProfileQuickDialog(
+    scope: ScreenScope,
+    ringId: String,
     onDismiss: () -> Unit,
     onProfile: () -> Unit,
     onSettings: () -> Unit,
@@ -237,6 +242,9 @@ private fun ValoraProfileQuickDialog(
 ) {
     val c = Au.colors
     val user = LocalAuthManager.currentUser
+    val likedSongs by remember(scope.graph) { scope.graph.db.songs().liked() }.collectAsState(emptyList())
+    val playCount by remember(scope.graph) { scope.graph.db.ytYou().playCount() }.collectAsState(0)
+
     val cardBg = Color(0xFF1E1E1E)
     val borderCol = Color.White.copy(alpha = 0.12f)
     Dialog(onDismissRequest = onDismiss) {
@@ -281,7 +289,7 @@ private fun ValoraProfileQuickDialog(
                 }
             }
 
-            // Card 1: Logged-in user profile
+            // Card 1: Logged-in user profile with live "X favorit · Y riwayat"
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -292,21 +300,14 @@ private fun ValoraProfileQuickDialog(
                     .padding(horizontal = 14.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFF2B2B2B))
-                        .border(1.dp, borderCol, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
+                ProfileRingAvatarFrame(ringId = ringId, size = 46.dp, strokeWidth = 2.dp) {
                     val avatarPath = user?.avatarPath
                     if (avatarPath != null && File(avatarPath).exists()) {
                         AsyncImage(
                             model = File(avatarPath),
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(44.dp).clip(CircleShape),
+                            modifier = Modifier.fillMaxSize().clip(CircleShape),
                         )
                     } else {
                         Text(user?.initial ?: "V", style = Ts.rowTitle.copy(fontWeight = FontWeight.Bold), color = c.text)
@@ -315,7 +316,7 @@ private fun ValoraProfileQuickDialog(
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(if (user != null) "@${user.username}" else "Profil & Statistik", style = Ts.rowTitle, color = c.text)
-                    Text("Favorit · Riwayat putar · Recap", style = Ts.caption, color = c.muted)
+                    Text("${likedSongs.size} favorit · $playCount riwayat", style = Ts.caption, color = c.muted)
                 }
                 Icon(AuIcons.ChevronRight, contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))
             }

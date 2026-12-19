@@ -54,6 +54,7 @@ object YouFeature : Feature {
             YtScreens.RECAP to FeatureScreen { RecapScreen(it) },
             YtScreens.RECAP_STORY to FeatureScreen { RecapStory(it) },
             YtScreens.FLAMES to FeatureScreen { FlameGallery(it) },
+            PUBLIC_PROFILE_SCREEN to FeatureScreen { PublicProfileCustomizeScreen(it) },
         )
 }
 

@@ -177,6 +177,35 @@ object LocalAuthManager {
         return dest.absolutePath
     }
 
+    fun removeAvatar(context: Context): Boolean {
+        val active = currentUser ?: return false
+        val appCtx = context.applicationContext
+        active.avatarPath?.let { old -> runCatching { File(old).delete() } }
+        val updated = active.copy(avatarPath = null)
+        currentUser = updated
+        val prefs = appCtx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        saveCachedUser(prefs, updated)
+        return true
+    }
+
+    fun syncNow(context: Context): Boolean {
+        val appCtx = context.applicationContext
+        val prefs = appCtx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val token = prefs.getString(KEY_TOKEN, null)?.trim().orEmpty()
+        if (token.isEmpty()) return false
+        val res = apiRequest("GET", "/api/auth/me", token = token)
+        if (res.code == 200 && res.json?.optBoolean("ok") == true) {
+            val accObj = res.json.optJSONObject("account") ?: return false
+            val synced = parseAndPersistAccount(appCtx, token, accObj)
+            currentUser = synced
+            return true
+        }
+        if (res.code == 401) {
+            clearSession(appCtx)
+        }
+        return false
+    }
+
     fun logout(context: Context) {
         val appCtx = context.applicationContext
         val prefs = appCtx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)

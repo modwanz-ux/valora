@@ -1,0 +1,269 @@
+package com.valora.music.feature.you
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import java.io.ByteArrayOutputStream
+import java.io.File
+
+const val PUBLIC_PROFILE_SCREEN = "valora_public_profile"
+
+@Immutable
+data class ProfileRingOption(
+    val id: String,
+    val label: String,
+    val colors: List<Color>,
+)
+
+@Immutable
+data class ProfileBadgeOption(
+    val id: String,
+    val label: String,
+    val symbol: String?,
+)
+
+@Immutable
+data class ProfileLayoutOption(
+    val id: String,
+    val label: String,
+)
+
+@Immutable
+data class ProfilePatternOption(
+    val id: String,
+    val label: String,
+)
+
+val PROFILE_RING_OPTIONS = listOf(
+    ProfileRingOption("bawaan", "Bawaan", listOf(Color(0x55FFFFFF), Color(0x28FFFFFF))),
+    ProfileRingOption("biasa", "Biasa", listOf(Color(0xFFF59E0B), Color(0xFFFDE68A), Color(0xFFEA580C))),
+    ProfileRingOption("langka", "Langka", listOf(Color(0xFF38BDF8), Color(0xFF3B82F6), Color(0xFF6366F1))),
+    ProfileRingOption("epik", "Epik", listOf(Color(0xFFA855F7), Color(0xFFEC4899), Color(0xFFF43F5E))),
+    ProfileRingOption("mistik", "Mistik", listOf(Color(0xFF10B981), Color(0xFF06B6D4), Color(0xFF34D399))),
+    ProfileRingOption("legenda", "Legenda", listOf(Color(0xFFFACC15), Color(0xFFF97316), Color(0xFFEF4444), Color(0xFFFDE047))),
+)
+
+val PROFILE_BADGE_OPTIONS = listOf(
+    ProfileBadgeOption("none", "Tanpa lencana", null),
+    ProfileBadgeOption("spark", "Percikan", "✦"),
+    ProfileBadgeOption("wave", "Gelombang", "≈"),
+    ProfileBadgeOption("crown", "Mahkota", "♛"),
+    ProfileBadgeOption("star", "Bintang", "★"),
+)
+
+val PROFILE_LAYOUT_OPTIONS = listOf(
+    ProfileLayoutOption("klasik", "Klasik"),
+    ProfileLayoutOption("kartu", "Kartu"),
+    ProfileLayoutOption("minimal", "Minimal"),
+    ProfileLayoutOption("poster", "Poster"),
+)
+
+val PROFILE_PATTERN_OPTIONS = listOf(
+    ProfilePatternOption("otomatis", "Otomatis"),
+    ProfilePatternOption("gumpalan", "Gumpalan"),
+    ProfilePatternOption("pita", "Pita"),
+    ProfilePatternOption("cincin", "Cincin"),
+    ProfilePatternOption("gelombang", "Gelombang"),
+    ProfilePatternOption("titik", "Titik"),
+    ProfilePatternOption("kabut", "Kabut"),
+)
+
+val PROFILE_ACCENT_SWATCHES = listOf(
+    Color(0xFF52525B), // Otomatis / Slate
+    Color(0xFFEF4444), // Merah
+    Color(0xFFF97316), // Oranye
+    Color(0xFFEAB308), // Emas
+    Color(0xFF10B981), // Zamrud
+    Color(0xFF06B6D4), // Cyan
+    Color(0xFF3B82F6), // Biru
+    Color(0xFFA855F7), // Ungu
+    Color(0xFFEC4899), // Merah muda
+)
+
+@Immutable
+data class ProfileCustomizationState(
+    val bannerPath: String? = null,
+    val ringId: String = "bawaan",
+    val badgeId: String = "none",
+    val layoutId: String = "klasik",
+    val patternId: String = "otomatis",
+    val accentColorIndex: Int = 0,
+    val bgOpacity: Float = 0.65f,
+    val themeSongId: String? = null,
+    val themeSongTitle: String? = null,
+    val themeSongArtist: String? = null,
+    val themeSongThumb: String? = null,
+    val showThemeSong: Boolean = true,
+    val showBanner: Boolean = true,
+    val showStats: Boolean = true,
+    val showStreak: Boolean = true,
+    val showFavorites: Boolean = true,
+    val showArtists: Boolean = true,
+    val publicVisible: Boolean = true,
+) {
+    val ringOption: ProfileRingOption
+        get() = PROFILE_RING_OPTIONS.firstOrNull { it.id == ringId } ?: PROFILE_RING_OPTIONS.first()
+
+    val badgeOption: ProfileBadgeOption
+        get() = PROFILE_BADGE_OPTIONS.firstOrNull { it.id == badgeId } ?: PROFILE_BADGE_OPTIONS.first()
+
+    val accentColor: Color
+        get() = PROFILE_ACCENT_SWATCHES.getOrElse(accentColorIndex) { PROFILE_ACCENT_SWATCHES.first() }
+}
+
+object ProfileCustomizationStore {
+    private const val PREF_NAME = "valora_profile_custom_v1"
+
+    var initialized by mutableStateOf(false)
+        private set
+
+    var state by mutableStateOf(ProfileCustomizationState())
+        private set
+
+    fun init(context: Context) {
+        if (initialized) return
+        val prefs = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val rawBanner = prefs.getString("banner_path", null)?.takeIf { it.isNotBlank() && File(it).exists() }
+        state = ProfileCustomizationState(
+            bannerPath = rawBanner,
+            ringId = prefs.getString("ring_id", "bawaan") ?: "bawaan",
+            badgeId = prefs.getString("badge_id", "none") ?: "none",
+            layoutId = prefs.getString("layout_id", "klasik") ?: "klasik",
+            patternId = prefs.getString("pattern_id", "otomatis") ?: "otomatis",
+            accentColorIndex = prefs.getInt("accent_idx", 0).coerceIn(0, PROFILE_ACCENT_SWATCHES.lastIndex),
+            bgOpacity = prefs.getFloat("bg_opacity", 0.65f).coerceIn(0f, 1f),
+            themeSongId = prefs.getString("theme_song_id", null),
+            themeSongTitle = prefs.getString("theme_song_title", null),
+            themeSongArtist = prefs.getString("theme_song_artist", null),
+            themeSongThumb = prefs.getString("theme_song_thumb", null),
+            showThemeSong = prefs.getBoolean("show_theme_song", true),
+            showBanner = prefs.getBoolean("show_banner", true),
+            showStats = prefs.getBoolean("show_stats", true),
+            showStreak = prefs.getBoolean("show_streak", true),
+            showFavorites = prefs.getBoolean("show_favorites", true),
+            showArtists = prefs.getBoolean("show_artists", true),
+            publicVisible = prefs.getBoolean("public_visible", true),
+        )
+        initialized = true
+    }
+
+    fun update(context: Context, transform: (ProfileCustomizationState) -> ProfileCustomizationState) {
+        init(context)
+        val next = transform(state)
+        state = next
+        val prefs = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        prefs.edit()
+            .putString("banner_path", next.bannerPath)
+            .putString("ring_id", next.ringId)
+            .putString("badge_id", next.badgeId)
+            .putString("layout_id", next.layoutId)
+            .putString("pattern_id", next.patternId)
+            .putInt("accent_idx", next.accentColorIndex)
+            .putFloat("bg_opacity", next.bgOpacity)
+            .putString("theme_song_id", next.themeSongId)
+            .putString("theme_song_title", next.themeSongTitle)
+            .putString("theme_song_artist", next.themeSongArtist)
+            .putString("theme_song_thumb", next.themeSongThumb)
+            .putBoolean("show_theme_song", next.showThemeSong)
+            .putBoolean("show_banner", next.showBanner)
+            .putBoolean("show_stats", next.showStats)
+            .putBoolean("show_streak", next.showStreak)
+            .putBoolean("show_favorites", next.showFavorites)
+            .putBoolean("show_artists", next.showArtists)
+            .putBoolean("public_visible", next.publicVisible)
+            .apply()
+    }
+
+    fun saveBannerFromUri(context: Context, uri: Uri): String? {
+        val appCtx = context.applicationContext
+        val bytes = decodeAndCompressBanner(appCtx, uri) ?: return null
+        val dir = File(appCtx.filesDir, "valora_banners").apply { mkdirs() }
+        val dest = File(dir, "banner_${System.currentTimeMillis()}.jpg")
+        val ok = runCatching {
+            dest.writeBytes(bytes)
+            dest.exists() && dest.length() > 0L
+        }.getOrDefault(false)
+        if (!ok) return null
+        state.bannerPath?.let { old -> if (old != dest.absolutePath) runCatching { File(old).delete() } }
+        update(appCtx) { it.copy(bannerPath = dest.absolutePath) }
+        return dest.absolutePath
+    }
+
+    fun removeBanner(context: Context) {
+        val appCtx = context.applicationContext
+        state.bannerPath?.let { old -> runCatching { File(old).delete() } }
+        update(appCtx) { it.copy(bannerPath = null) }
+    }
+
+    private fun decodeAndCompressBanner(appCtx: Context, uri: Uri): ByteArray? = runCatching {
+        val raw = appCtx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@runCatching null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(raw, 0, raw.size, bounds)
+        val maxDim = 1280
+        var sample = 1
+        while (bounds.outWidth / sample > maxDim * 2 || bounds.outHeight / sample > maxDim * 2) {
+            sample *= 2
+        }
+        val decoded = BitmapFactory.decodeByteArray(raw, 0, raw.size, BitmapFactory.Options().apply { inSampleSize = sample })
+            ?: return@runCatching raw
+        val scale = minOf(1f, maxDim.toFloat() / maxOf(decoded.width, decoded.height).coerceAtLeast(1))
+        val scaled = if (scale < 0.99f) {
+            Bitmap.createScaledBitmap(
+                decoded,
+                (decoded.width * scale).toInt().coerceAtLeast(1),
+                (decoded.height * scale).toInt().coerceAtLeast(1),
+                true,
+            )
+        } else {
+            decoded
+        }
+        val out = ByteArrayOutputStream()
+        scaled.compress(Bitmap.CompressFormat.JPEG, 85, out)
+        if (scaled !== decoded) scaled.recycle()
+        decoded.recycle()
+        out.toByteArray()
+    }.getOrNull()
+}
+
+@Composable
+fun ProfileRingAvatarFrame(
+    ringId: String,
+    size: Dp,
+    strokeWidth: Dp = 3.dp,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val ring = PROFILE_RING_OPTIONS.firstOrNull { it.id == ringId } ?: PROFILE_RING_OPTIONS.first()
+    val brush = Brush.sweepGradient(ring.colors + ring.colors.first())
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .border(strokeWidth, brush, CircleShape)
+            .padding(strokeWidth + 2.dp)
+            .clip(CircleShape)
+            .background(Color(0xFF1F1F23)),
+        contentAlignment = Alignment.Center,
+    ) {
+        content()
+    }
+}
