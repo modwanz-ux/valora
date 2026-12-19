@@ -261,13 +261,19 @@ internal fun YouTab(scope: ScreenScope) {
                         } else {
                             "VALORA"
                         }
-                        Text(
-                            text = nameText,
-                            style = Ts.rowTitle.copy(fontSize = 21.sp, fontWeight = FontWeight.Bold),
-                            color = c.text,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = nameText,
+                                style = Ts.rowTitle.copy(fontSize = 21.sp, fontWeight = FontWeight.Bold),
+                                color = c.text,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (user?.isAdmin == true) {
+                                Spacer(Modifier.width(8.dp))
+                                AdminRoleBadge()
+                            }
+                        }
 
                         Spacer(Modifier.height(6.dp))
 
@@ -295,23 +301,45 @@ internal fun YouTab(scope: ScreenScope) {
 
                         Spacer(Modifier.height(12.dp))
 
-                        // "Ganti cincin & hadiah" pill button -> PublicProfileCustomizeScreen
+                        // Hero quick action pills: Ganti cincin & hadiah + Cari pengguna
                         Row(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(Color(0xFF1D1D22))
-                                .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
-                                .clickable { scope.open(Route.Feature(PUBLIC_PROFILE_SCREEN)) }
-                                .padding(horizontal = 16.dp, vertical = 9.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(AuIcons.Sparkles, contentDescription = null, tint = Color(0xFFF59E0B), modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = "Ganti cincin & hadiah",
-                                style = Ts.rowTitleSmall.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
-                                color = c.text,
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF1D1D22))
+                                    .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                                    .clickable { scope.open(Route.Feature(PUBLIC_PROFILE_SCREEN)) }
+                                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(AuIcons.Sparkles, contentDescription = null, tint = Color(0xFFF59E0B), modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = "Ganti cincin",
+                                    style = Ts.rowTitleSmall.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+                                    color = c.text,
+                                )
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF1D1D22))
+                                    .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                                    .clickable { scope.open(Route.Feature(USER_SEARCH_SCREEN)) }
+                                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(AuIcons.Search, contentDescription = null, tint = c.text, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = "Cari pengguna",
+                                    style = Ts.rowTitleSmall.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+                                    color = c.text,
+                                )
+                            }
                         }
                     }
                 }
@@ -385,6 +413,13 @@ internal fun YouTab(scope: ScreenScope) {
                             .background(cardBg)
                             .border(1.dp, borderCol, RoundedCornerShape(20.dp)),
                     ) {
+                        AccountActionRow(
+                            icon = AuIcons.Search,
+                            title = "Cari pengguna",
+                            subtitle = "Temukan akun VALORA lain berdasarkan username",
+                            onClick = { scope.open(Route.Feature(USER_SEARCH_SCREEN)) },
+                        )
+                        HorizontalDivider(color = borderCol, modifier = Modifier.padding(horizontal = 16.dp))
                         AccountActionRow(
                             icon = AuIcons.User,
                             title = "Ganti foto profil",

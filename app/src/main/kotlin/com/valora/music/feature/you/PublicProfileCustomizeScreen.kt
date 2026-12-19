@@ -87,6 +87,7 @@ internal fun PublicProfileCustomizeScreen(scope: ScreenScope) {
     val ctx = LocalContext.current
     val c = Au.colors
     val user = LocalAuthManager.currentUser
+    val isAdmin = LocalAuthManager.isAdmin
     LaunchedEffect(user?.username) { ProfileCustomizationStore.reloadForUser(ctx, user?.username) }
     val custom = ProfileCustomizationStore.state
     val streak by Streak.state.collectAsState()
@@ -178,7 +179,7 @@ internal fun PublicProfileCustomizeScreen(scope: ScreenScope) {
 
             // | Hadiah recap
             item(key = "recap_rewards") {
-                val claimedCount = custom.claimedCount
+                val claimedCount = custom.effectiveClaimedCount(isAdmin)
                 Column(Modifier.padding(horizontal = 20.dp)) {
                     ProfileSectionHeading("Hadiah recap")
                     Spacer(Modifier.height(10.dp))
@@ -204,7 +205,7 @@ internal fun PublicProfileCustomizeScreen(scope: ScreenScope) {
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text("Klaim hadiah di halaman Recap", style = Ts.rowTitleSmall.copy(fontWeight = FontWeight.SemiBold), color = c.text)
-                            Text("$claimedCount dari 5 hadiah diklaim", style = Ts.caption, color = c.muted)
+                            Text(if (isAdmin) "5 dari 5 hadiah terbuka (Akses Admin)" else "$claimedCount dari 5 hadiah diklaim", style = Ts.caption, color = if (isAdmin) Color(0xFFFBBF24) else c.muted)
                         }
                         Icon(AuIcons.ChevronRight, contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))
                     }
@@ -247,7 +248,7 @@ internal fun PublicProfileCustomizeScreen(scope: ScreenScope) {
                         ) {
                             items(ProfileRingTier.ALL, key = { it.id }) { tier ->
                                 val selected = custom.ringId == tier.id
-                                val claimed = custom.isTierClaimed(tier)
+                                val claimed = custom.isTierClaimed(tier, isAdmin)
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     modifier = Modifier
@@ -334,7 +335,7 @@ internal fun PublicProfileCustomizeScreen(scope: ScreenScope) {
                         )
                         Spacer(Modifier.height(10.dp))
                         val unlockedBadges = PROFILE_BADGE_OPTIONS.filter { b ->
-                            b.requiredTierId == null || custom.claimedRewards.contains(b.requiredTierId)
+                            isAdmin || b.requiredTierId == null || custom.claimedRewards.contains(b.requiredTierId)
                         }
                         Row(
                             modifier = Modifier
@@ -365,7 +366,7 @@ internal fun PublicProfileCustomizeScreen(scope: ScreenScope) {
                                 }
                             }
                         }
-                        if (custom.claimedCount == 0) {
+                        if (!isAdmin && custom.claimedCount == 0) {
                             Spacer(Modifier.height(10.dp))
                             Text(
                                 text = "Belum ada hadiah yang diklaim. Capai streak 5 hari untuk yang pertama.",

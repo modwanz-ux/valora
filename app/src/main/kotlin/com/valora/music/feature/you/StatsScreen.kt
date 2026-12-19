@@ -412,6 +412,7 @@ private fun RecapRingRewardsCard(streak: StreakState?) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val c = Au.colors
     val activeUser = com.valora.music.feature.account.local.LocalAuthManager.currentUser
+    val isAdmin = com.valora.music.feature.account.local.LocalAuthManager.isAdmin
     androidx.compose.runtime.LaunchedEffect(activeUser?.username) {
         ProfileCustomizationStore.reloadForUser(ctx, activeUser?.username)
     }
@@ -438,7 +439,7 @@ private fun RecapRingRewardsCard(streak: StreakState?) {
                     color = c.text,
                 )
                 Text(
-                    text = "${custom.claimedCount} dari 5 cincin profil diklaim",
+                    text = if (isAdmin) "Semua 5 cincin terbuka tanpa syarat (Akses Admin)" else "${custom.claimedCount} dari 5 cincin profil diklaim",
                     style = Ts.caption,
                     color = c.muted,
                 )
@@ -450,7 +451,7 @@ private fun RecapRingRewardsCard(streak: StreakState?) {
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             items(ProfileRingTier.REWARD_TIERS, key = { it.id }) { tier ->
-                val claimed = custom.isTierClaimed(tier)
+                val claimed = custom.isTierClaimed(tier, isAdmin)
                 val eligible = bestDays >= tier.requiredStreakDays
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -512,7 +513,7 @@ private fun RecapRingRewardsCard(streak: StreakState?) {
                     ) {
                         Text(
                             text = when {
-                                claimed -> "Diklaim"
+                                claimed -> if (isAdmin) "Terbuka" else "Diklaim"
                                 eligible -> "Klaim"
                                 else -> "Terkunci"
                             },

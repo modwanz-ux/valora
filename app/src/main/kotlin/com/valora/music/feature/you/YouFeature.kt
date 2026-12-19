@@ -55,6 +55,7 @@ object YouFeature : Feature {
             YtScreens.RECAP_STORY to FeatureScreen { RecapStory(it) },
             YtScreens.FLAMES to FeatureScreen { FlameGallery(it) },
             PUBLIC_PROFILE_SCREEN to FeatureScreen { PublicProfileCustomizeScreen(it) },
+            USER_SEARCH_SCREEN to FeatureScreen { UserSearchScreen(it) },
         )
 }
 

@@ -14,6 +14,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 
 @Immutable
 data class LocalAccount(
@@ -23,7 +24,29 @@ data class LocalAccount(
 ) {
     val initial: String
         get() = username.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "V"
+
+    /** Strictly true ONLY for the exact username "admin" (case-insensitive). */
+    val isAdmin: Boolean
+        get() = username.trim().equals("admin", ignoreCase = true)
 }
+
+@Immutable
+data class PublicValoraUser(
+    val username: String,
+    val avatarUrl: String? = null,
+    val createdAt: Long = 0L,
+) {
+    val initial: String
+        get() = username.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "V"
+
+    val isAdmin: Boolean
+        get() = username.trim().equals("admin", ignoreCase = true)
+}
+
+data class UserSearchResult(
+    val users: List<PublicValoraUser>,
+    val error: String? = null,
+)
 
 sealed interface AuthResult {
     data class Success(val account: LocalAccount) : AuthResult
@@ -49,6 +72,10 @@ object LocalAuthManager {
 
     var currentUser by mutableStateOf<LocalAccount?>(null)
         private set
+
+    /** Strictly true ONLY when logged in with exact username "admin". No other user can unlock admin perks. */
+    val isAdmin: Boolean
+        get() = currentUser?.isAdmin == true
 
     fun init(context: Context) {
         if (initialized) return
@@ -188,6 +215,40 @@ object LocalAuthManager {
         val prefs = appCtx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
         saveCachedUser(prefs, updated)
         return true
+    }
+
+    fun searchUsers(query: String, limit: Int = 25): UserSearchResult {
+        val safeLimit = limit.coerceIn(1, 30)
+        val encoded = URLEncoder.encode(query.trim(), "UTF-8")
+        val res = apiRequest("GET", "/api/users/search?q=$encoded&limit=$safeLimit")
+        if (res.networkError) {
+            return UserSearchResult(emptyList(), "Tidak dapat terhubung ke server. Periksa koneksi internetmu.")
+        }
+        val json = res.json
+        if (res.code in 200..299 && json?.optBoolean("ok") == true) {
+            val arr = json.optJSONArray("users")
+            val list = buildList {
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        val uname = obj.optString("username", "").trim()
+                        if (uname.isEmpty()) continue
+                        val avatar = obj.optString("avatarUrl", "").takeIf { it.isNotBlank() && it != "null" }
+                        add(
+                            PublicValoraUser(
+                                username = uname,
+                                avatarUrl = avatar,
+                                createdAt = obj.optLong("createdAt", 0L),
+                            ),
+                        )
+                    }
+                }
+            }
+            return UserSearchResult(list, null)
+        }
+        val msg = json?.optString("error", "").takeIf { !it.isNullOrBlank() }
+            ?: "Fitur cari pengguna belum aktif di server (${res.code})."
+        return UserSearchResult(emptyList(), msg)
     }
 
     fun syncNow(context: Context): Boolean {

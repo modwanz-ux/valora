@@ -45,6 +45,7 @@ import coil3.compose.AsyncImage
 import com.valora.music.feature.account.local.LocalAuthManager
 import com.valora.music.feature.you.ProfileCustomizationStore
 import com.valora.music.feature.you.ProfileRing
+import com.valora.music.feature.you.USER_SEARCH_SCREEN
 import java.io.File
 import com.valora.music.core.feature.ScreenScope
 import com.valora.music.ui.icons.AuIcons
@@ -219,6 +220,10 @@ fun ValoraBrandHeader(
                 showProfileMenu = false
                 scope.open(Route.You)
             },
+            onSearchUsers = {
+                showProfileMenu = false
+                scope.open(Route.Feature(USER_SEARCH_SCREEN))
+            },
             onSettings = {
                 showProfileMenu = false
                 scope.open(Route.Settings())
@@ -237,6 +242,7 @@ private fun ValoraProfileQuickDialog(
     ringId: String,
     onDismiss: () -> Unit,
     onProfile: () -> Unit,
+    onSearchUsers: () -> Unit,
     onSettings: () -> Unit,
     onLogout: () -> Unit,
 ) {
@@ -318,6 +324,23 @@ private fun ValoraProfileQuickDialog(
                     Text(if (user != null) "@${user.username}" else "Profil & Statistik", style = Ts.rowTitle, color = c.text)
                     Text("${likedSongs.size} favorit · $playCount riwayat", style = Ts.caption, color = c.muted)
                 }
+                Icon(AuIcons.ChevronRight, contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))
+            }
+
+            // Card 1b: Cari pengguna
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(cardBg)
+                    .border(1.dp, borderCol, RoundedCornerShape(18.dp))
+                    .clickable(onClick = onSearchUsers)
+                    .padding(horizontal = 16.dp, vertical = 15.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(AuIcons.Search, contentDescription = null, tint = c.text, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(14.dp))
+                Text("Cari pengguna", style = Ts.rowTitle, color = c.text, modifier = Modifier.weight(1f))
                 Icon(AuIcons.ChevronRight, contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))
             }
 

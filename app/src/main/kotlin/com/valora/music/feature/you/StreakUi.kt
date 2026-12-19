@@ -270,10 +270,11 @@ private fun FlameTile(level: Int, s: StreakState?, clock: FlameClock, live: Bool
         SpecFlame(FlameTiers[level], lit = true, modifier = Modifier.size(104.dp, 118.dp), clock = clock, still = !(here && live))
         Text(stringResource(Flames.NAMES[level]), style = Ts.rowTitleSmall, color = c.text, maxLines = 1)
         Text(plural(R.plurals.you_n_days, days, days), style = Ts.chip, color = c.muted)
+        val isAdmin = com.valora.music.feature.account.local.LocalAuthManager.isAdmin
         val (text, ink) =
             when {
                 here -> stringResource(R.string.you_here) to true
-                count >= days -> stringResource(R.string.you_unlocked) to true
+                isAdmin || count >= days -> stringResource(R.string.you_unlocked) to true
                 else -> plural(R.plurals.you_to_go, days - count, days - count) to false
             }
         Row(verticalAlignment = Alignment.CenterVertically) {

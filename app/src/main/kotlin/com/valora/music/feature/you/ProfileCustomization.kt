@@ -108,11 +108,14 @@ data class ProfileCustomizationState(
     val accentColor: Color
         get() = PROFILE_ACCENT_SWATCHES.getOrElse(accentColorIndex) { PROFILE_ACCENT_SWATCHES.first() }
 
-    fun isTierClaimed(tier: ProfileRingTier): Boolean =
-        tier == ProfileRingTier.BAWAAN || claimedRewards.contains(tier.id) || ringId == tier.id
+    fun isTierClaimed(tier: ProfileRingTier, isAdmin: Boolean = LocalAuthManager.isAdmin): Boolean =
+        isAdmin || tier == ProfileRingTier.BAWAAN || claimedRewards.contains(tier.id) || ringId == tier.id
 
     val claimedCount: Int
         get() = ProfileRingTier.REWARD_TIERS.count { claimedRewards.contains(it.id) }
+
+    fun effectiveClaimedCount(isAdmin: Boolean = LocalAuthManager.isAdmin): Int =
+        if (isAdmin) ProfileRingTier.REWARD_TIERS.size else claimedCount
 }
 
 /**
