@@ -257,8 +257,8 @@ internal fun UserSearchScreen(scope: ScreenScope) {
                             val isSelf = activeUser != null && activeUser.username.equals(item.username, ignoreCase = true)
                             val ringId = when {
                                 isSelf -> activeRingId
-                                item.isAdmin -> ProfileRingTier.LEGENDA.id
-                                else -> ProfileRingTier.BAWAAN.id
+                                item.isAdmin -> "apex_infinity"
+                                else -> ProfileRingCatalog.DEFAULT_ID
                             }
                             Row(
                                 modifier = Modifier
@@ -320,8 +320,8 @@ internal fun UserSearchScreen(scope: ScreenScope) {
         val isSelf = activeUser != null && activeUser.username.equals(picked.username, ignoreCase = true)
         val ringId = when {
             isSelf -> activeRingId
-            picked.isAdmin -> ProfileRingTier.LEGENDA.id
-            else -> ProfileRingTier.BAWAAN.id
+            picked.isAdmin -> "apex_infinity"
+            else -> ProfileRingCatalog.DEFAULT_ID
         }
         PublicUserProfileDialog(
             user = picked,
@@ -347,7 +347,7 @@ private fun PublicUserProfileDialog(
     onOpenOwnProfile: () -> Unit,
 ) {
     val c = Au.colors
-    val ringTier = ProfileRingTier.fromId(ringId)
+    val ringTier = ProfileRingCatalog.resolve(ringId).tier
     val joined = formatJoinDate(user.createdAt)
 
     Dialog(onDismissRequest = onDismiss) {

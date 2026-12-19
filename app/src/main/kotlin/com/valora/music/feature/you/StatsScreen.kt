@@ -418,112 +418,184 @@ private fun RecapRingRewardsCard(streak: StreakState?) {
     }
     val custom = ProfileCustomizationStore.state
     val bestDays = maxOf(streak?.count ?: 0, streak?.longest ?: 0)
+    val tiers = ProfileRingTier.REWARD_TIERS
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 10.dp)
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
-            .background(Color(0xFF161619))
-            .border(1.dp, Color.White.copy(alpha = 0.08f), androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
-            .padding(vertical = 14.dp),
+            .padding(top = 18.dp, bottom = 10.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = "Hadiah recap",
-                    style = Ts.rowTitle.copy(fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
-                    color = c.text,
-                )
-                Text(
-                    text = if (isAdmin) "Semua 5 cincin terbuka tanpa syarat (Akses Admin)" else "${custom.claimedCount} dari 5 cincin profil diklaim",
-                    style = Ts.caption,
-                    color = c.muted,
-                )
-            }
+        Column(Modifier.padding(horizontal = 20.dp)) {
+            Text(
+                text = "Hadiah recap",
+                style = Ts.rowTitle.copy(fontSize = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+                color = c.text,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = if (isAdmin) {
+                    "Akses Admin aktif: seluruh 25 cincin animasi (6 tingkatan) dan lencana nama terbuka tanpa syarat."
+                } else {
+                    "Jaga api tetap menyala. Tiap target membuka cincin animasi dan lencana nama untuk profilmu."
+                },
+                style = Ts.caption.copy(fontSize = 12.sp, lineHeight = 17.sp),
+                color = if (isAdmin) Color(0xFFFBBF24) else c.muted,
+            )
         }
-        Spacer(Modifier.height(12.dp))
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        Spacer(Modifier.height(16.dp))
+
+        // Horizontal timeline + reward cards matching video reference 00:28
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.Top,
         ) {
-            items(ProfileRingTier.REWARD_TIERS, key = { it.id }) { tier ->
+            tiers.forEachIndexed { idx, tier ->
                 val claimed = custom.isTierClaimed(tier, isAdmin)
                 val eligible = bestDays >= tier.requiredStreakDays
+                val reached = isAdmin || claimed || eligible
+                val badgeOpt = PROFILE_BADGE_OPTIONS.firstOrNull { it.requiredTierId == tier.id }
+                val remaining = (tier.requiredStreakDays - bestDays).coerceAtLeast(0)
+
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .width(104.dp)
-                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
-                        .background(Color(0xFF1E1E24))
-                        .border(
-                            1.dp,
-                            if (claimed) tier.accentColor.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.08f),
-                            androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-                        )
-                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                    modifier = Modifier.width(126.dp),
                 ) {
-                    Box(Modifier.padding(top = 6.dp), contentAlignment = Alignment.Center) {
-                        ProfileRing(ringId = tier.id, size = 54.dp, animate = true) {
-                            Text(
-                                text = activeUser?.initial ?: "V",
-                                style = Ts.rowTitleSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
-                                color = c.text,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(6.dp))
+                    // Milestone day label
                     Text(
-                        text = tier.ringName,
-                        style = Ts.caption.copy(fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
-                        color = c.text,
-                        maxLines = 1,
-                    )
-                    Text(
-                        text = "${tier.rarityLabel} · ${tier.requiredStreakDays}h",
-                        style = Ts.caption.copy(fontSize = 10.sp),
-                        color = tier.accentColor,
-                        maxLines = 1,
+                        text = "${tier.requiredStreakDays} hari",
+                        style = Ts.caption.copy(
+                            fontSize = 11.sp,
+                            fontWeight = if (reached) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Normal,
+                        ),
+                        color = if (reached) c.text else c.muted,
                     )
                     Spacer(Modifier.height(8.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(androidx.compose.foundation.shape.CircleShape)
-                            .background(
-                                when {
-                                    claimed -> Color.White.copy(alpha = 0.10f)
-                                    eligible -> Color.White
-                                    else -> Color.White.copy(alpha = 0.06f)
-                                },
-                            )
-                            .clickable(enabled = !claimed && eligible) {
-                                ProfileCustomizationStore.claimReward(ctx, tier)
-                                android.widget.Toast.makeText(
-                                    ctx,
-                                    "Berhasil klaim cincin ${tier.ringName}!",
-                                    android.widget.Toast.LENGTH_SHORT,
-                                ).show()
-                            }
-                            .padding(vertical = 5.dp),
-                        contentAlignment = Alignment.Center,
+
+                    // Connected timeline node
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(18.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = when {
-                                claimed -> if (isAdmin) "Terbuka" else "Diklaim"
-                                eligible -> "Klaim"
-                                else -> "Terkunci"
-                            },
-                            style = Ts.caption.copy(fontSize = 10.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
-                            color = when {
-                                claimed -> Color(0xFF34D399)
-                                eligible -> Color.Black
-                                else -> c.muted
-                            },
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(2.dp)
+                                .background(
+                                    if (idx == 0) Color.Transparent
+                                    else if (reached) Color.White.copy(alpha = 0.65f)
+                                    else Color.White.copy(alpha = 0.14f),
+                                ),
                         )
+                        Box(
+                            modifier = Modifier
+                                .size(14.dp)
+                                .clip(CircleShape)
+                                .background(if (reached) Color.White else Color(0xFF16161A))
+                                .border(
+                                    1.5.dp,
+                                    if (reached) Color.White else Color.White.copy(alpha = 0.30f),
+                                    CircleShape,
+                                ),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(2.dp)
+                                .background(
+                                    if (idx == tiers.lastIndex) Color.Transparent
+                                    else if (isAdmin || bestDays >= tiers[idx + 1].requiredStreakDays) Color.White.copy(alpha = 0.65f)
+                                    else Color.White.copy(alpha = 0.14f),
+                                ),
+                        )
+                    }
+
+                    Spacer(Modifier.height(14.dp))
+
+                    // Animated ProfileRing preview (5 redesigned VALORA rings)
+                    Box(Modifier.padding(top = 6.dp), contentAlignment = Alignment.Center) {
+                        ProfileRing(ringId = tier.flagshipRingId, size = 62.dp, animate = true) {
+                            val avatarPath = activeUser?.avatarPath
+                            if (avatarPath != null && java.io.File(avatarPath).exists()) {
+                                coil3.compose.AsyncImage(
+                                    model = java.io.File(avatarPath),
+                                    contentDescription = tier.label,
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                )
+                            } else {
+                                Text(
+                                    text = activeUser?.initial ?: "V",
+                                    style = Ts.rowTitleSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+                                    color = c.text,
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    // Colored badge/ring pill
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(tier.accentColor.copy(alpha = 0.16f))
+                            .border(1.dp, tier.accentColor.copy(alpha = 0.45f), CircleShape)
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val sym = badgeOpt?.symbol ?: "✦"
+                        Text(
+                            text = "${tier.badgeSymbol} ${tier.label} (${ProfileRingCatalog.byTier(tier).size})",
+                            style = Ts.caption.copy(fontSize = 10.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+                            color = tier.accentColor,
+                            maxLines = 1,
+                        )
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+
+                    // Action / Countdown below pill
+                    when {
+                        claimed -> {
+                            Text(
+                                text = if (isAdmin) "Terbuka (Admin)" else "Diklaim",
+                                style = Ts.caption.copy(fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+                                color = if (isAdmin) Color(0xFFFBBF24) else Color(0xFF34D399),
+                            )
+                        }
+                        eligible -> {
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Color.White)
+                                    .clickable {
+                                        ProfileCustomizationStore.claimReward(ctx, tier)
+                                        android.widget.Toast.makeText(
+                                            ctx,
+                                            "Berhasil klaim tier ${tier.label} (${ProfileRingCatalog.byTier(tier).size} cincin)!",
+                                            android.widget.Toast.LENGTH_SHORT,
+                                        ).show()
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 5.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "Klaim",
+                                    style = Ts.caption.copy(fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+                                    color = Color.Black,
+                                )
+                            }
+                        }
+                        else -> {
+                            Text(
+                                text = "$remaining hari lagi",
+                                style = Ts.caption.copy(fontSize = 11.sp),
+                                color = c.muted,
+                            )
+                        }
                     }
                 }
             }

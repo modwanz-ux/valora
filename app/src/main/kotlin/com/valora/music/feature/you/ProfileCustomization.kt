@@ -41,11 +41,11 @@ data class ProfilePatternOption(
 
 val PROFILE_BADGE_OPTIONS = listOf(
     ProfileBadgeOption("none", "Tanpa lencana", null, null),
-    ProfileBadgeOption("silver", "Silver Shine", "✦", ProfileRingTier.BIASA.id),
-    ProfileBadgeOption("azure", "Azure Glow", "◈", ProfileRingTier.LANGKA.id),
-    ProfileBadgeOption("violet", "Violet Crystal", "❖", ProfileRingTier.EPIK.id),
-    ProfileBadgeOption("mystic", "Mystic Aura", "✧", ProfileRingTier.MISTIK.id),
-    ProfileBadgeOption("royal", "Royal Crown", "♛", ProfileRingTier.LEGENDA.id),
+    ProfileBadgeOption("biasa", "Biasa", "✦", ProfileRingTier.BIASA.id),
+    ProfileBadgeOption("langka", "Langka", "◈", ProfileRingTier.LANGKA.id),
+    ProfileBadgeOption("epik", "Epik", "❖", ProfileRingTier.EPIK.id),
+    ProfileBadgeOption("mistik", "Mistik", "✧", ProfileRingTier.MISTIK.id),
+    ProfileBadgeOption("legenda", "Legenda", "♛", ProfileRingTier.LEGENDA.id),
 )
 
 val PROFILE_LAYOUT_OPTIONS = listOf(
@@ -80,7 +80,7 @@ val PROFILE_ACCENT_SWATCHES = listOf(
 @Immutable
 data class ProfileCustomizationState(
     val bannerPath: String? = null,
-    val ringId: String = ProfileRingTier.BAWAAN.id,
+    val ringId: String = ProfileRingCatalog.DEFAULT_ID,
     val badgeId: String = "none",
     val claimedRewards: Set<String> = emptySet(),
     val layoutId: String = "klasik",
@@ -99,8 +99,11 @@ data class ProfileCustomizationState(
     val showArtists: Boolean = true,
     val publicVisible: Boolean = true,
 ) {
+    val ringSpec: ProfileRingSpec
+        get() = ProfileRingCatalog.resolve(ringId)
+
     val ringTier: ProfileRingTier
-        get() = ProfileRingTier.fromId(ringId)
+        get() = ringSpec.tier
 
     val badgeOption: ProfileBadgeOption
         get() = PROFILE_BADGE_OPTIONS.firstOrNull { it.id == badgeId } ?: PROFILE_BADGE_OPTIONS.first()
@@ -109,7 +112,10 @@ data class ProfileCustomizationState(
         get() = PROFILE_ACCENT_SWATCHES.getOrElse(accentColorIndex) { PROFILE_ACCENT_SWATCHES.first() }
 
     fun isTierClaimed(tier: ProfileRingTier, isAdmin: Boolean = LocalAuthManager.isAdmin): Boolean =
-        isAdmin || tier == ProfileRingTier.BAWAAN || claimedRewards.contains(tier.id) || ringId == tier.id
+        isAdmin || tier == ProfileRingTier.BAWAAN || claimedRewards.contains(tier.id) || ringSpec.tier == tier
+
+    fun isRingUnlocked(spec: ProfileRingSpec, isAdmin: Boolean = LocalAuthManager.isAdmin): Boolean =
+        isTierClaimed(spec.tier, isAdmin)
 
     val claimedCount: Int
         get() = ProfileRingTier.REWARD_TIERS.count { claimedRewards.contains(it.id) }
@@ -147,11 +153,12 @@ object ProfileCustomizationStore {
         if (loadedUserKey == key) return
         val prefs = context.applicationContext.getSharedPreferences("$PREF_PREFIX$key", Context.MODE_PRIVATE)
         val rawBanner = prefs.getString("banner_path", null)?.takeIf { it.isNotBlank() && File(it).exists() }
-        val savedRingId = ProfileRingTier.fromId(prefs.getString("ring_id", ProfileRingTier.BAWAAN.id)).id
+        // Fallback Safety: any legacy/unknown ring ID safely falls back to matte_obsidian
+        val savedRing = ProfileRingCatalog.resolve(prefs.getString("ring_id", ProfileRingCatalog.DEFAULT_ID))
+        val savedRingId = savedRing.id
         val savedClaimed = prefs.getStringSet("claimed_rewards", emptySet()).orEmpty().toMutableSet()
-        // Backward compatibility: preserve any previously equipped rarity ring so user data is never lost
-        if (savedRingId != ProfileRingTier.BAWAAN.id) {
-            savedClaimed.add(savedRingId)
+        if (savedRing.tier != ProfileRingTier.BAWAAN) {
+            savedClaimed.add(savedRing.tier.id)
         }
         state = ProfileCustomizationState(
             bannerPath = rawBanner,

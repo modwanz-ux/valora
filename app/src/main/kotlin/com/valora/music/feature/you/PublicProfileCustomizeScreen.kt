@@ -72,6 +72,7 @@ import com.valora.music.core.feature.ScreenScope
 import com.valora.music.feature.account.local.LocalAuthManager
 import com.valora.music.ui.components.AuSwitch
 import com.valora.music.ui.components.Ts
+import com.valora.music.ui.components.ValoraBrandHeader
 import com.valora.music.ui.icons.AuIcons
 import com.valora.music.ui.nav.Route
 import com.valora.music.ui.screens.common.YtScreens
@@ -111,49 +112,36 @@ internal fun PublicProfileCustomizeScreen(scope: ScreenScope) {
     }
     val bestStreakDays = maxOf(streak?.count ?: 0, streak?.longest ?: 0)
 
-    val cardBg = Color(0xFF161619)
+    val cardBg = Color(0xFF111114)
     val borderCol = Color.White.copy(alpha = 0.08f)
 
     Box(Modifier.fillMaxSize().background(c.background)) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+        Column(Modifier.fillMaxSize()) {
+            ValoraBrandHeader(scope = scope, onBack = { scope.back() })
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().weight(1f),
             contentPadding = PaddingValues(
                 top = 0.dp,
                 bottom = scope.bottomPadding.calculateBottomPadding() + 36.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            // Header
+            // Header matching video reference 00:12
             item(key = "header") {
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                        .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 4.dp),
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFF1A1A1E))
-                                .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
-                                .clickable { scope.back() },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(AuIcons.Back, contentDescription = "Kembali", tint = c.text, modifier = Modifier.size(18.dp))
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            text = "Profil publik",
-                            style = Ts.rowTitle.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold),
-                            color = c.text,
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Profil publik",
+                        style = Ts.rowTitle.copy(fontSize = 26.sp, fontWeight = FontWeight.Bold),
+                        color = c.text,
+                    )
+                    Spacer(Modifier.height(6.dp))
                     Text(
                         text = "Atur bagaimana profilmu terlihat oleh pengguna lain di Dengar Bersama.",
-                        style = Ts.caption.copy(fontSize = 13.sp, lineHeight = 18.sp),
+                        style = Ts.caption.copy(fontSize = 13.sp, lineHeight = 19.sp),
                         color = c.muted,
                     )
                 }
@@ -230,95 +218,151 @@ internal fun PublicProfileCustomizeScreen(scope: ScreenScope) {
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "Cincin foto",
+                                text = "Cincin foto (25 koleksi)",
                                 style = Ts.rowTitleSmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = c.text,
                                 modifier = Modifier.weight(1f),
                             )
                             Text(
-                                text = "${custom.ringTier.ringName} · ${custom.ringTier.animationName}",
-                                style = Ts.caption.copy(fontSize = 11.sp),
+                                text = "${custom.ringSpec.name} · ${custom.ringTier.label}",
+                                style = Ts.caption.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
                                 color = custom.ringTier.accentColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        Spacer(Modifier.height(12.dp))
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            items(ProfileRingTier.ALL, key = { it.id }) { tier ->
-                                val selected = custom.ringId == tier.id
-                                val claimed = custom.isTierClaimed(tier, isAdmin)
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    modifier = Modifier
-                                        .width(78.dp)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(if (selected) Color.White.copy(alpha = 0.08f) else Color.Transparent)
-                                        .clickable {
-                                            if (claimed) {
-                                                ProfileCustomizationStore.update(ctx) { it.copy(ringId = tier.id) }
-                                            } else if (bestStreakDays >= tier.requiredStreakDays) {
-                                                noticeBanner = "Streak ${tier.requiredStreakDays} hari tercapai! Klaim di halaman Recap"
-                                            } else {
-                                                noticeBanner = "Capai streak ${tier.requiredStreakDays} hari lalu klaim dulu"
-                                            }
-                                        }
-                                        .padding(horizontal = 4.dp, vertical = 8.dp),
-                                ) {
-                                    Box(
-                                        modifier = Modifier.padding(top = 6.dp),
-                                        contentAlignment = Alignment.Center,
+                        Spacer(Modifier.height(14.dp))
+
+                        // 6-tier grouped ring catalog: Bawaan, Biasa, Langka, Epik, Mistik, Legenda
+                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            ProfileRingTier.ALL.forEach { tier ->
+                                val tierRings = ProfileRingCatalog.byTier(tier)
+                                val tierUnlocked = custom.isTierClaimed(tier, isAdmin)
+                                Column {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        ProfileRing(
-                                            ringId = tier.id,
-                                            size = 56.dp,
-                                            animate = true,
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .background(tier.accentColor.copy(alpha = 0.16f))
+                                                .border(1.dp, tier.accentColor.copy(alpha = 0.45f), CircleShape)
+                                                .padding(horizontal = 10.dp, vertical = 3.dp),
                                         ) {
-                                            val avatarPath = user?.avatarPath
-                                            if (avatarPath != null && File(avatarPath).exists()) {
-                                                AsyncImage(
-                                                    model = File(avatarPath),
-                                                    contentDescription = tier.ringName,
-                                                    contentScale = ContentScale.Crop,
-                                                    modifier = Modifier
-                                                        .fillMaxSize()
-                                                        .clip(CircleShape)
-                                                        .graphicsLayer { alpha = if (claimed) 1f else 0.55f },
-                                                )
-                                            } else {
+                                            Text(
+                                                text = "${tier.badgeSymbol} ${tier.label}",
+                                                style = Ts.caption.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
+                                                color = tier.accentColor,
+                                            )
+                                        }
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            text = "${tierRings.size} cincin",
+                                            style = Ts.caption.copy(fontSize = 11.sp),
+                                            color = c.muted,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Text(
+                                            text = when {
+                                                tier == ProfileRingTier.BAWAAN -> "Gratis"
+                                                isAdmin -> "Akses Admin"
+                                                tierUnlocked -> "Terbuka"
+                                                else -> "Streak ${tier.requiredStreakDays} hari"
+                                            },
+                                            style = Ts.caption.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold),
+                                            color = when {
+                                                tierUnlocked -> tier.accentColor
+                                                else -> c.muted.copy(alpha = 0.7f)
+                                            },
+                                        )
+                                    }
+                                    Spacer(Modifier.height(8.dp))
+                                    LazyRow(
+                                        contentPadding = PaddingValues(horizontal = 16.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        items(tierRings, key = { it.id }) { spec ->
+                                            val selected = custom.ringSpec.id == spec.id
+                                            val unlocked = custom.isRingUnlocked(spec, isAdmin)
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                modifier = Modifier
+                                                    .width(88.dp)
+                                                    .clip(RoundedCornerShape(16.dp))
+                                                    .background(
+                                                        if (selected) tier.accentColor.copy(alpha = 0.14f)
+                                                        else Color.White.copy(alpha = 0.03f),
+                                                    )
+                                                    .border(
+                                                        1.dp,
+                                                        if (selected) tier.accentColor.copy(alpha = 0.75f)
+                                                        else Color.White.copy(alpha = 0.06f),
+                                                        RoundedCornerShape(16.dp),
+                                                    )
+                                                    .clickable {
+                                                        if (unlocked) {
+                                                            ProfileCustomizationStore.update(ctx) { it.copy(ringId = spec.id) }
+                                                        } else if (bestStreakDays >= tier.requiredStreakDays) {
+                                                            noticeBanner = "Streak ${tier.requiredStreakDays} hari tercapai! Klaim tier ${tier.label} di halaman Recap"
+                                                        } else {
+                                                            noticeBanner = "Capai streak ${tier.requiredStreakDays} hari untuk membuka tier ${tier.label}"
+                                                        }
+                                                    }
+                                                    .padding(horizontal = 6.dp, vertical = 10.dp),
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    ProfileRing(
+                                                        ringId = spec.id,
+                                                        size = 60.dp,
+                                                        animate = true,
+                                                    ) {
+                                                        val avatarPath = user?.avatarPath
+                                                        if (avatarPath != null && File(avatarPath).exists()) {
+                                                            AsyncImage(
+                                                                model = File(avatarPath),
+                                                                contentDescription = spec.name,
+                                                                contentScale = ContentScale.Crop,
+                                                                modifier = Modifier
+                                                                    .fillMaxSize()
+                                                                    .clip(CircleShape)
+                                                                    .graphicsLayer { alpha = if (unlocked) 1f else 0.52f },
+                                                            )
+                                                        } else {
+                                                            Text(
+                                                                text = user?.initial ?: "V",
+                                                                style = Ts.rowTitleSmall.copy(fontWeight = FontWeight.Bold),
+                                                                color = c.text.copy(alpha = if (unlocked) 1f else 0.52f),
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                Spacer(Modifier.height(6.dp))
                                                 Text(
-                                                    text = user?.initial ?: "V",
-                                                    style = Ts.rowTitleSmall.copy(fontWeight = FontWeight.Bold),
-                                                    color = c.text.copy(alpha = if (claimed) 1f else 0.55f),
+                                                    text = spec.name,
+                                                    style = Ts.caption.copy(
+                                                        fontSize = 10.sp,
+                                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                    ),
+                                                    color = if (selected) c.text else if (unlocked) c.text.copy(alpha = 0.85f) else c.muted.copy(alpha = 0.65f),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                Spacer(Modifier.height(4.dp))
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(5.dp)
+                                                        .clip(CircleShape)
+                                                        .background(if (selected) tier.accentColor else Color.Transparent),
                                                 )
                                             }
                                         }
                                     }
-                                    Spacer(Modifier.height(6.dp))
-                                    Text(
-                                        text = tier.rarityLabel,
-                                        style = Ts.caption.copy(
-                                            fontSize = 11.sp,
-                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                        ),
-                                        color = if (selected) c.text else if (claimed) c.muted else c.muted.copy(alpha = 0.6f),
-                                        maxLines = 1,
-                                    )
-                                    Text(
-                                        text = tier.ringName,
-                                        style = Ts.caption.copy(fontSize = 9.sp),
-                                        color = if (selected) tier.accentColor else c.muted.copy(alpha = 0.55f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Spacer(Modifier.height(4.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .size(4.dp)
-                                            .clip(CircleShape)
-                                            .background(if (selected) Color.White else Color.Transparent),
-                                    )
                                 }
                             }
                         }
@@ -654,6 +698,7 @@ internal fun PublicProfileCustomizeScreen(scope: ScreenScope) {
                     }
                 }
             }
+        }
         }
         AnimatedVisibility(
             visible = noticeBanner != null,

@@ -30,7 +30,7 @@ import com.valora.music.feature.social.Avatars
 import com.valora.music.feature.temu.TemuLook
 import com.valora.music.feature.you.ProfileCustomizationStore
 import com.valora.music.feature.you.ProfileRing
-import com.valora.music.feature.you.ProfileRingTier
+import com.valora.music.feature.you.ProfileRingCatalog
 
 /** The letter and the colour of a person without a photo (pure, tested). */
 internal object AvatarLetters {
@@ -89,7 +89,7 @@ internal fun UserAvatar(
     val activeUser = LocalAuthManager.currentUser
     val isSelf = activeUser != null && name.trim().removePrefix("@").equals(activeUser.username.trim(), ignoreCase = true)
     val effectiveRingId = ringId ?: if (isSelf) ProfileCustomizationStore.state.ringId else null
-    val hasRarityRing = effectiveRingId != null && ProfileRingTier.fromId(effectiveRingId) != ProfileRingTier.BAWAAN
+    val hasRarityRing = !effectiveRingId.isNullOrBlank()
 
     val avatarBody: @Composable (Dp) -> Unit = { innerSize ->
         Box(Modifier.size(innerSize).clip(CircleShape).background(fill), contentAlignment = Alignment.Center) {

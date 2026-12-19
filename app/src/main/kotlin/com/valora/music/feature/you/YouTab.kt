@@ -50,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import coil3.compose.AsyncImage
 import com.valora.music.R
 import com.valora.music.core.feature.ScreenScope
@@ -60,6 +61,7 @@ import com.valora.music.feature.spotify.ConnectIcons
 import com.valora.music.feature.spotify.SpotifyFeature
 import com.valora.music.ui.components.AuSwitch
 import com.valora.music.ui.components.Ts
+import com.valora.music.ui.components.ValoraBrandHeader
 import com.valora.music.ui.icons.AuIcons
 import com.valora.music.ui.nav.Route
 import com.valora.music.ui.screens.common.YtScreens
@@ -130,12 +132,13 @@ internal fun YouTab(scope: ScreenScope) {
         }
     }
 
-    val cardBg = Color(0xFF161619)
+    val cardBg = Color(0xFF111114)
     val borderCol = Color.White.copy(alpha = 0.08f)
 
-    Box(Modifier.fillMaxSize().background(c.background)) {
+    Column(Modifier.fillMaxSize().background(c.background)) {
+        ValoraBrandHeader(scope = scope, onBack = { scope.back() })
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxWidth().weight(1f),
             contentPadding = PaddingValues(
                 top = 0.dp,
                 bottom = scope.bottomPadding.calculateBottomPadding() + 32.dp,
@@ -191,7 +194,6 @@ internal fun YouTab(scope: ScreenScope) {
                         Row(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
-                                .statusBarsPadding()
                                 .padding(top = 12.dp, end = 16.dp)
                                 .clip(CircleShape)
                                 .background(Color.Black.copy(alpha = 0.55f))
@@ -239,17 +241,18 @@ internal fun YouTab(scope: ScreenScope) {
                                     )
                                 }
                             }
-                            // Camera / gallery badge button
+                            // Layer 3 (top): White circular camera / gallery badge button always above ring & clickable
                             Box(
                                 modifier = Modifier
-                                    .size(32.dp)
+                                    .zIndex(3f)
+                                    .size(34.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFF202026))
-                                    .border(1.5.dp, c.background, CircleShape)
+                                    .background(Color.White)
+                                    .border(2.dp, c.background, CircleShape)
                                     .clickable { avatarPicker.launch("image/*") },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(AuIcons.Image, contentDescription = "Ganti foto", tint = Color.White, modifier = Modifier.size(16.dp))
+                                Icon(AuIcons.Image, contentDescription = "Ganti foto", tint = Color(0xFF111114), modifier = Modifier.size(16.dp))
                             }
                         }
 
@@ -277,12 +280,13 @@ internal fun YouTab(scope: ScreenScope) {
 
                         Spacer(Modifier.height(6.dp))
 
-                        // Sync status pill
+                        // Sync status pill matching video reference
                         Row(
                             modifier = Modifier
                                 .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.07f))
-                                .padding(horizontal = 12.dp, vertical = 5.dp),
+                                .background(Color.White.copy(alpha = 0.04f))
+                                .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                                .padding(horizontal = 14.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(
@@ -359,7 +363,7 @@ internal fun YouTab(scope: ScreenScope) {
                     ) {
                         ProfileStatCard(
                             icon = AuIcons.HeartFilled,
-                            iconTint = Color(0xFFFF5C7A),
+                            iconTint = Color.White.copy(alpha = 0.72f),
                             value = likedSongs.size.toString(),
                             label = "Favorit",
                             modifier = Modifier.weight(1f),
@@ -367,7 +371,7 @@ internal fun YouTab(scope: ScreenScope) {
                         )
                         ProfileStatCard(
                             icon = AuIcons.PlaylistPlay,
-                            iconTint = Color(0xFF60A5FA),
+                            iconTint = Color.White.copy(alpha = 0.72f),
                             value = playlists.size.toString(),
                             label = "Playlist",
                             modifier = Modifier.weight(1f),
@@ -375,7 +379,7 @@ internal fun YouTab(scope: ScreenScope) {
                         )
                         ProfileStatCard(
                             icon = AuIcons.History,
-                            iconTint = Color(0xFFA78BFA),
+                            iconTint = Color.White.copy(alpha = 0.72f),
                             value = playCount.toString(),
                             label = "Riwayat",
                             modifier = Modifier.weight(1f),
@@ -467,7 +471,15 @@ internal fun YouTab(scope: ScreenScope) {
                                 .padding(horizontal = 16.dp, vertical = 13.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(AuIcons.Globe, contentDescription = null, tint = c.muted, modifier = Modifier.size(20.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(Color(0xFF1B1B20)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(AuIcons.Globe, contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(19.dp))
+                            }
                             Spacer(Modifier.width(14.dp))
                             Column(Modifier.weight(1f)) {
                                 Text("Profil terlihat pengguna lain", style = Ts.rowTitleSmall.copy(fontWeight = FontWeight.Medium), color = c.text)
@@ -616,7 +628,7 @@ internal fun YouTab(scope: ScreenScope) {
                             itemsIndexed(recentSongs, key = { _, s -> s.id }) { idx, song ->
                                 Column(
                                     modifier = Modifier
-                                        .width(124.dp)
+                                        .width(140.dp)
                                         .clip(RoundedCornerShape(14.dp))
                                         .clickable { scope.player.playList(tracks, idx) },
                                 ) {
@@ -625,7 +637,7 @@ internal fun YouTab(scope: ScreenScope) {
                                         contentDescription = song.title,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier
-                                            .size(124.dp)
+                                            .size(140.dp)
                                             .clip(RoundedCornerShape(14.dp))
                                             .background(Color(0xFF202026)),
                                     )
@@ -692,25 +704,25 @@ private fun ProfileStatCard(
     val c = Au.colors
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
-            .background(Color(0xFF161619))
-            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(22.dp))
+            .background(Color(0xFF111114))
+            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(22.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 14.dp, horizontal = 10.dp),
+            .padding(vertical = 18.dp, horizontal = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
         Text(
             text = value,
-            style = Ts.rowTitle.copy(fontSize = 19.sp, fontWeight = FontWeight.Bold),
+            style = Ts.rowTitle.copy(fontSize = 26.sp, fontWeight = FontWeight.Bold),
             color = c.text,
             maxLines = 1,
         )
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(3.dp))
         Text(
             text = label,
-            style = Ts.caption.copy(fontSize = 11.sp),
+            style = Ts.caption.copy(fontSize = 12.sp),
             color = c.muted,
             maxLines = 1,
         )
@@ -728,6 +740,7 @@ private fun AccountActionRow(
     onClick: () -> Unit,
 ) {
     val c = Au.colors
+    val isDestructive = titleColor != Au.colors.text
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -735,10 +748,18 @@ private fun AccountActionRow(
             .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(20.dp))
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(if (isDestructive) Color(0xFF281417) else Color(0xFF1B1B20)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = if (isDestructive) iconTint else Color.White.copy(alpha = 0.85f), modifier = Modifier.size(19.dp))
+        }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = Ts.rowTitleSmall.copy(fontWeight = FontWeight.Medium), color = titleColor)
+            Text(title, style = Ts.rowTitleSmall.copy(fontWeight = FontWeight.SemiBold), color = titleColor)
             if (subtitle.isNotBlank()) {
                 Text(subtitle, style = Ts.caption, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
