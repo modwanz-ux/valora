@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -257,24 +258,41 @@ internal fun FlameGallerySheet(s: StreakState?, onDismiss: () -> Unit) {
 
 @Composable
 private fun FlameTile(level: Int, s: StreakState?, clock: FlameClock, live: Boolean, modifier: Modifier) {
+    val ctx = LocalContext.current
     val c = Au.colors
     val days = Flames.DAYS[level]
-    val count = s?.count ?: 0
-    val here = s != null && s.level == level
+    val count = maxOf(s?.count ?: 0, s?.longest ?: 0)
+    val isAdmin = com.valora.music.feature.account.local.LocalAuthManager.isAdmin
+    val custom = ProfileCustomizationStore.state
+    val activeLevel = custom.effectiveFlameLevel(s?.level ?: 0, count, isAdmin)
+    val isSelected = activeLevel == level && (custom.flameStyle != null || (s != null && s.level == level))
+    val unlocked = isAdmin || count >= days
+    val flameName = stringResource(Flames.NAMES[level])
     val shape = RoundedCornerShape(24.dp)
     Column(
-        modifier.clip(shape).background(c.surfaceHigh).then(if (here) Modifier.border(2.dp, c.text, shape) else Modifier).padding(vertical = 12.dp, horizontal = 8.dp),
+        modifier
+            .clip(shape)
+            .background(c.surfaceHigh)
+            .then(if (isSelected) Modifier.border(2.dp, c.text, shape) else Modifier)
+            .clickable {
+                if (unlocked) {
+                    ProfileCustomizationStore.selectFlameStyle(ctx, level, count, isAdmin)
+                    android.widget.Toast.makeText(ctx, "Gaya api $flameName dipasang", android.widget.Toast.LENGTH_SHORT).show()
+                } else {
+                    android.widget.Toast.makeText(ctx, "Capai streak $days hari untuk membuka gaya api $flameName", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+            .padding(vertical = 12.dp, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        SpecFlame(FlameTiers[level], lit = true, modifier = Modifier.size(104.dp, 118.dp), clock = clock, still = !(here && live))
-        Text(stringResource(Flames.NAMES[level]), style = Ts.rowTitleSmall, color = c.text, maxLines = 1)
+        SpecFlame(FlameTiers[level], lit = true, modifier = Modifier.size(104.dp, 118.dp), clock = clock, still = !(isSelected && live))
+        Text(flameName, style = Ts.rowTitleSmall, color = c.text, maxLines = 1)
         Text(plural(R.plurals.you_n_days, days, days), style = Ts.chip, color = c.muted)
-        val isAdmin = com.valora.music.feature.account.local.LocalAuthManager.isAdmin
         val (text, ink) =
             when {
-                here -> stringResource(R.string.you_here) to true
-                isAdmin || count >= days -> stringResource(R.string.you_unlocked) to true
+                isSelected -> stringResource(R.string.you_here) to true
+                unlocked -> stringResource(R.string.you_unlocked) to true
                 else -> plural(R.plurals.you_to_go, days - count, days - count) to false
             }
         Row(verticalAlignment = Alignment.CenterVertically) {

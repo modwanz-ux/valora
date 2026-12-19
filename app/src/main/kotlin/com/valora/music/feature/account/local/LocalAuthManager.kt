@@ -9,6 +9,10 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.valora.music.feature.you.ProfileCustomizationStore
+import com.valora.music.feature.you.ProfileRingCatalog
+import com.valora.music.playback.PlaybackService
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -19,32 +23,53 @@ import java.net.URLEncoder
 @Immutable
 data class LocalAccount(
     val username: String,
+    val role: String = "user",
     val avatarPath: String? = null,
     val createdAt: Long = 0L,
 ) {
     val initial: String
         get() = username.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "V"
 
-    /** Strictly true ONLY for the exact username "admin" (case-insensitive). */
+    /**
+     * Authoritative admin privilege derived strictly from server-issued role ("admin").
+     * Never writable or spoofable from client profile settings.
+     */
     val isAdmin: Boolean
-        get() = username.trim().equals("admin", ignoreCase = true)
+        get() = role.equals("admin", ignoreCase = true)
 }
 
 @Immutable
 data class PublicValoraUser(
     val username: String,
+    val role: String = "user",
     val avatarUrl: String? = null,
+    val bannerUrl: String? = null,
+    val ringId: String = ProfileRingCatalog.DEFAULT_ID,
+    val badgeId: String = "none",
+    val layoutId: String = "klasik",
+    val patternId: String = "otomatis",
+    val accentColorIndex: Int = 0,
+    val bgOpacity: Float = 0.65f,
+    val flameStyle: Int? = null,
+    val publicVisible: Boolean = true,
+    val bio: String = "",
+    val streakDays: Int = 0,
     val createdAt: Long = 0L,
 ) {
     val initial: String
         get() = username.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "V"
 
     val isAdmin: Boolean
-        get() = username.trim().equals("admin", ignoreCase = true)
+        get() = role.equals("admin", ignoreCase = true)
 }
 
 data class UserSearchResult(
     val users: List<PublicValoraUser>,
+    val error: String? = null,
+)
+
+data class PublicProfileResult(
+    val user: PublicValoraUser? = null,
     val error: String? = null,
 )
 
@@ -54,9 +79,8 @@ sealed interface AuthResult {
 }
 
 /**
- * Cloud-backed VALORA account authentication via https://valora-music-api.vercel.app
- * (backed by permanent Supabase PostgreSQL storage), with instant local session cache
- * so startup stays fast and accounts survive app data clears or device switches.
+ * Cloud-backed VALORA account authentication & profile sync via https://valora-music-api.vercel.app
+ * (backed by permanent Supabase PostgreSQL storage).
  */
 object LocalAuthManager {
     private const val API_BASE = "https://valora-music-api.vercel.app"
@@ -73,7 +97,7 @@ object LocalAuthManager {
     var currentUser by mutableStateOf<LocalAccount?>(null)
         private set
 
-    /** Strictly true ONLY when logged in with exact username "admin". No other user can unlock admin perks. */
+    /** Strictly true ONLY when the server-authenticated account holds role == "admin". */
     val isAdmin: Boolean
         get() = currentUser?.isAdmin == true
 
@@ -87,9 +111,9 @@ object LocalAuthManager {
             runCatching { JSONObject(cachedJson) }.getOrNull()?.let { obj ->
                 val acc = obj.toCachedAccount()
                 currentUser = acc
-                com.valora.music.feature.you.ProfileCustomizationStore.reloadForUser(appCtx, acc.username)
+                ProfileCustomizationStore.reloadForUser(appCtx, acc.username)
             }
-            // Refresh profile silently in background without blocking app startup
+            // Refresh session, role, and cloud profile silently in background
             Thread {
                 runCatching {
                     val res = apiRequest("GET", "/api/auth/me", token = token)
@@ -100,6 +124,7 @@ object LocalAuthManager {
                             currentUser = synced
                         }
                     } else if (res.code == 401) {
+                        // Token expired or revoked from another device -> stop playback & clear session
                         clearSession(appCtx)
                     }
                 }
@@ -132,7 +157,12 @@ object LocalAuthManager {
             val token = json.optString("token", "")
             val accObj = json.optJSONObject("account")
             if (token.isNotEmpty() && accObj != null) {
-                val account = parseAndPersistAccount(context.applicationContext, token, accObj)
+                val appCtx = context.applicationContext
+                val prevUser = currentUser?.username
+                if (prevUser != null && !prevUser.equals(username, ignoreCase = true)) {
+                    PlaybackService.stopAndClearForLogout(appCtx)
+                }
+                val account = parseAndPersistAccount(appCtx, token, accObj)
                 currentUser = account
                 initialized = true
                 return AuthResult.Success(account)
@@ -162,7 +192,13 @@ object LocalAuthManager {
             val token = json.optString("token", "")
             val accObj = json.optJSONObject("account")
             if (token.isNotEmpty() && accObj != null) {
-                val account = parseAndPersistAccount(context.applicationContext, token, accObj)
+                val appCtx = context.applicationContext
+                val prevUser = currentUser?.username
+                if (prevUser != null && !prevUser.equals(username, ignoreCase = true)) {
+                    // Switching accounts: clear previous user's audio & queue completely
+                    PlaybackService.stopAndClearForLogout(appCtx)
+                }
+                val account = parseAndPersistAccount(appCtx, token, accObj)
                 currentUser = account
                 initialized = true
                 return AuthResult.Success(account)
@@ -213,8 +249,56 @@ object LocalAuthManager {
         val updated = active.copy(avatarPath = null)
         currentUser = updated
         val prefs = appCtx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val token = prefs.getString(KEY_TOKEN, null)?.trim().orEmpty()
         saveCachedUser(prefs, updated)
+        if (token.isNotEmpty()) {
+            Thread {
+                runCatching {
+                    apiRequest("POST", "/api/auth/avatar", body = JSONObject().put("remove", true), token = token)
+                }
+            }.start()
+        }
         return true
+    }
+
+    fun uploadBannerToCloud(context: Context, jpegBytes: ByteArray?): Boolean {
+        val appCtx = context.applicationContext
+        val token = getSavedToken(appCtx)
+        if (token.isEmpty()) return false
+        val body = if (jpegBytes == null) {
+            JSONObject().put("remove", true)
+        } else {
+            JSONObject().apply {
+                put("imageBase64", Base64.encodeToString(jpegBytes, Base64.NO_WRAP))
+                put("mimeType", "image/jpeg")
+            }
+        }
+        val res = apiRequest("POST", "/api/auth/banner", body = body, token = token)
+        if (res.code == 401) {
+            clearSession(appCtx)
+            return false
+        }
+        return res.code in 200..299 && res.json?.optBoolean("ok") == true
+    }
+
+    fun syncProfileToCloud(context: Context, payload: JSONObject): Boolean {
+        val appCtx = context.applicationContext
+        val token = getSavedToken(appCtx)
+        if (token.isEmpty()) return false
+        val res = apiRequest("POST", "/api/auth/profile", body = payload, token = token)
+        if (res.code == 401) {
+            clearSession(appCtx)
+            return false
+        }
+        if (res.code in 200..299 && res.json?.optBoolean("ok") == true) {
+            val accObj = res.json.optJSONObject("account")
+            if (accObj != null) {
+                val synced = parseAndPersistAccount(appCtx, token, accObj, downloadBannerIfMissing = false)
+                currentUser = synced
+            }
+            return true
+        }
+        return false
     }
 
     fun searchUsers(query: String, limit: Int = 25): UserSearchResult {
@@ -231,16 +315,7 @@ object LocalAuthManager {
                 if (arr != null) {
                     for (i in 0 until arr.length()) {
                         val obj = arr.optJSONObject(i) ?: continue
-                        val uname = obj.optString("username", "").trim()
-                        if (uname.isEmpty()) continue
-                        val avatar = obj.optString("avatarUrl", "").takeIf { it.isNotBlank() && it != "null" }
-                        add(
-                            PublicValoraUser(
-                                username = uname,
-                                avatarUrl = avatar,
-                                createdAt = obj.optLong("createdAt", 0L),
-                            ),
-                        )
+                        parsePublicUser(obj)?.let { add(it) }
                     }
                 }
             }
@@ -251,10 +326,29 @@ object LocalAuthManager {
         return UserSearchResult(emptyList(), msg)
     }
 
+    fun fetchUserProfile(context: Context, username: String): PublicProfileResult {
+        val clean = username.trim()
+        if (clean.isEmpty()) return PublicProfileResult(null, "Username tidak valid.")
+        val encoded = URLEncoder.encode(clean, "UTF-8")
+        val token = getSavedToken(context.applicationContext).takeIf { it.isNotEmpty() }
+        val res = apiRequest("GET", "/api/users/profile?username=$encoded", token = token)
+        if (res.networkError) {
+            return PublicProfileResult(null, "Tidak dapat terhubung ke server.")
+        }
+        val json = res.json
+        if (res.code in 200..299 && json?.optBoolean("ok") == true) {
+            val userObj = json.optJSONObject("user")
+            val parsed = userObj?.let { parsePublicUser(it) }
+            if (parsed != null) return PublicProfileResult(parsed, null)
+        }
+        val msg = json?.optString("error", "").takeIf { !it.isNullOrBlank() }
+            ?: "Gagal memuat profil pengguna (${res.code})."
+        return PublicProfileResult(null, msg)
+    }
+
     fun syncNow(context: Context): Boolean {
         val appCtx = context.applicationContext
-        val prefs = appCtx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-        val token = prefs.getString(KEY_TOKEN, null)?.trim().orEmpty()
+        val token = getSavedToken(appCtx)
         if (token.isEmpty()) return false
         val res = apiRequest("GET", "/api/auth/me", token = token)
         if (res.code == 200 && res.json?.optBoolean("ok") == true) {
@@ -271,8 +365,9 @@ object LocalAuthManager {
 
     fun logout(context: Context) {
         val appCtx = context.applicationContext
-        val prefs = appCtx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-        val token = prefs.getString(KEY_TOKEN, null)?.trim().orEmpty()
+        val token = getSavedToken(appCtx)
+        // Stop playback, clear queue, abandon audio focus & stop foreground service immediately
+        PlaybackService.stopAndClearForLogout(appCtx)
         clearSession(appCtx)
         if (token.isNotEmpty()) {
             Thread {
@@ -281,30 +376,113 @@ object LocalAuthManager {
         }
     }
 
+    private fun getSavedToken(appCtx: Context): String =
+        appCtx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getString(KEY_TOKEN, null)?.trim().orEmpty()
+
     private fun clearSession(appCtx: Context) {
+        PlaybackService.stopAndClearForLogout(appCtx)
         val prefs = appCtx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
         prefs.edit().remove(KEY_TOKEN).remove(KEY_USER_JSON).apply()
         currentUser = null
-        com.valora.music.feature.you.ProfileCustomizationStore.clearActiveInMemory()
+        ProfileCustomizationStore.clearActiveInMemory()
     }
 
-    private fun parseAndPersistAccount(appCtx: Context, token: String, accObj: JSONObject): LocalAccount {
+    private fun parsePublicUser(obj: JSONObject): PublicValoraUser? {
+        val uname = obj.optString("username", "").trim()
+        if (uname.isEmpty()) return null
+        val role = obj.optString("role", "").takeIf { it.isNotBlank() && it != "null" }
+            ?: if (obj.optBoolean("isAdmin", false)) "admin" else "user"
+        val avatar = obj.optString("avatarUrl", "").takeIf { it.isNotBlank() && it != "null" }
+        val banner = obj.optString("bannerUrl", "").takeIf { it.isNotBlank() && it != "null" }
+        val ringId = ProfileRingCatalog.resolve(obj.optString("ringId", ProfileRingCatalog.DEFAULT_ID)).id
+        val badgeId = obj.optString("badgeId", "none").takeIf { it.isNotBlank() && it != "null" } ?: "none"
+        val layoutId = obj.optString("layoutId", "klasik").takeIf { it.isNotBlank() && it != "null" } ?: "klasik"
+        val patternId = obj.optString("patternId", "otomatis").takeIf { it.isNotBlank() && it != "null" } ?: "otomatis"
+        val accentIdx = obj.optInt("accentColorIndex", 0).coerceIn(0, 8)
+        val bgOpacity = obj.optDouble("bgOpacity", 0.65).toFloat().coerceIn(0f, 1f)
+        val flameStyle = if (obj.has("flameStyle") && !obj.isNull("flameStyle")) obj.optInt("flameStyle") else null
+        val publicVisible = obj.optBoolean("publicVisible", true)
+        val bio = obj.optString("bio", "").takeIf { it != "null" } ?: ""
+        val streakDays = obj.optInt("streakDays", 0).coerceAtLeast(0)
+        return PublicValoraUser(
+            username = uname,
+            role = role,
+            avatarUrl = avatar,
+            bannerUrl = banner,
+            ringId = ringId,
+            badgeId = badgeId,
+            layoutId = layoutId,
+            patternId = patternId,
+            accentColorIndex = accentIdx,
+            bgOpacity = bgOpacity,
+            flameStyle = flameStyle,
+            publicVisible = publicVisible,
+            bio = bio,
+            streakDays = streakDays,
+            createdAt = obj.optLong("createdAt", 0L),
+        )
+    }
+
+    private fun parseAndPersistAccount(
+        appCtx: Context,
+        token: String,
+        accObj: JSONObject,
+        downloadBannerIfMissing: Boolean = true,
+    ): LocalAccount {
         val username = accObj.optString("username", "User")
+        val role = accObj.optString("role", "").takeIf { it.isNotBlank() && it != "null" }
+            ?: if (accObj.optBoolean("isAdmin", false)) "admin" else "user"
         val createdAt = accObj.optLong("createdAt", 0L)
         val avatarUrl = accObj.optString("avatarUrl", "").takeIf { it.isNotBlank() && it != "null" }
-        val avatarPath = materializeAvatar(appCtx, username, avatarUrl)
-        val account = LocalAccount(username = username, avatarPath = avatarPath, createdAt = createdAt)
+        val avatarPath = materializeImage(appCtx, "valora_avatars", "avatar", username, avatarUrl)
+        val account = LocalAccount(username = username, role = role, avatarPath = avatarPath, createdAt = createdAt)
 
         val prefs = appCtx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
         prefs.edit().putString(KEY_TOKEN, token).apply()
         saveCachedUser(prefs, account)
-        com.valora.music.feature.you.ProfileCustomizationStore.reloadForUser(appCtx, account.username)
+
+        // Hydrate cloud profile customization (banner, ring, layout, flameStyle, badge, privacy)
+        val bannerUrl = accObj.optString("bannerUrl", "").takeIf { it.isNotBlank() && it != "null" }
+        val bannerPath = if (downloadBannerIfMissing && bannerUrl != null) {
+            materializeImage(appCtx, "valora_banners", "banner", username, bannerUrl)
+        } else {
+            null
+        }
+        val claimedArr: JSONArray? = accObj.optJSONArray("claimedTiers")
+        val claimedSet = buildSet {
+            if (claimedArr != null) {
+                for (i in 0 until claimedArr.length()) {
+                    val v = claimedArr.optString(i, "").trim().lowercase()
+                    if (v.isNotEmpty()) add(v)
+                }
+            }
+        }
+        val flameStyle = if (accObj.has("flameStyle") && !accObj.isNull("flameStyle")) accObj.optInt("flameStyle") else null
+        ProfileCustomizationStore.applyCloudProfile(
+            context = appCtx,
+            username = username,
+            bannerPath = bannerPath,
+            hasBannerField = accObj.has("bannerUrl"),
+            bannerRemoved = accObj.has("bannerUrl") && bannerUrl == null,
+            ringId = accObj.optString("ringId", "").takeIf { it.isNotBlank() && it != "null" },
+            badgeId = accObj.optString("badgeId", "").takeIf { it.isNotBlank() && it != "null" },
+            layoutId = accObj.optString("layoutId", "").takeIf { it.isNotBlank() && it != "null" },
+            patternId = accObj.optString("patternId", "").takeIf { it.isNotBlank() && it != "null" },
+            accentColorIndex = if (accObj.has("accentColorIndex")) accObj.optInt("accentColorIndex", 0) else null,
+            bgOpacity = if (accObj.has("bgOpacity")) accObj.optDouble("bgOpacity", 0.65).toFloat() else null,
+            flameStyle = flameStyle,
+            hasFlameField = accObj.has("flameStyle"),
+            publicVisible = if (accObj.has("publicVisible")) accObj.optBoolean("publicVisible", true) else null,
+            bio = if (accObj.has("bio")) accObj.optString("bio", "") else null,
+            claimedTiers = if (claimedArr != null) claimedSet else null,
+        )
         return account
     }
 
     private fun saveCachedUser(prefs: android.content.SharedPreferences, account: LocalAccount) {
         val obj = JSONObject().apply {
             put("username", account.username)
+            put("role", account.role)
             put("avatarPath", account.avatarPath ?: JSONObject.NULL)
             put("createdAt", account.createdAt)
         }
@@ -313,26 +491,35 @@ object LocalAuthManager {
 
     private fun JSONObject.toCachedAccount(): LocalAccount {
         val path = optString("avatarPath", "").takeIf { it.isNotBlank() && it != "null" && File(it).exists() }
+        val username = optString("username", "User")
+        val role = optString("role", "user").takeIf { it.isNotBlank() && it != "null" } ?: "user"
         return LocalAccount(
-            username = optString("username", "User"),
+            username = username,
+            role = role,
             avatarPath = path,
             createdAt = optLong("createdAt", 0L),
         )
     }
 
-    private fun materializeAvatar(appCtx: Context, username: String, avatarUrl: String?): String? {
-        if (avatarUrl.isNullOrBlank()) return null
-        val dir = File(appCtx.filesDir, "valora_avatars").apply { mkdirs() }
+    private fun materializeImage(
+        appCtx: Context,
+        folderName: String,
+        prefix: String,
+        username: String,
+        imageUrl: String?,
+    ): String? {
+        if (imageUrl.isNullOrBlank()) return null
+        val dir = File(appCtx.filesDir, folderName).apply { mkdirs() }
         val safeName = username.lowercase().replace(Regex("[^a-z0-9._]"), "_")
-        val dest = File(dir, "avatar_${safeName}_cloud.jpg")
+        val dest = File(dir, "${prefix}_${safeName}_cloud.jpg")
         return runCatching {
             val bytes: ByteArray? = when {
-                avatarUrl.startsWith("data:image/") && avatarUrl.contains(";base64,") -> {
-                    val b64 = avatarUrl.substringAfter(";base64,")
+                imageUrl.startsWith("data:image/") && imageUrl.contains(";base64,") -> {
+                    val b64 = imageUrl.substringAfter(";base64,")
                     Base64.decode(b64, Base64.DEFAULT)
                 }
-                avatarUrl.startsWith("http://") || avatarUrl.startsWith("https://") -> {
-                    val conn = (URL(avatarUrl).openConnection() as HttpURLConnection).apply {
+                imageUrl.startsWith("http://") || imageUrl.startsWith("https://") -> {
+                    val conn = (URL(imageUrl).openConnection() as HttpURLConnection).apply {
                         connectTimeout = CONNECT_TIMEOUT_MS
                         readTimeout = READ_TIMEOUT_MS
                     }

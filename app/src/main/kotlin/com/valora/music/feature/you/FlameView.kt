@@ -51,7 +51,12 @@ internal val FlameTiers: List<FlameTier> = FlameForms.TIERS.map { FlameTier(it) 
 internal val UnlitTier = FlameTier(FlameForms.UNLIT)
 
 /** The tier of a streak: its level when lit, the greys otherwise. */
-internal fun tierOf(s: StreakState): FlameTier = if (s.lit) FlameTiers[s.level] else UnlitTier
+internal fun tierOf(s: StreakState): FlameTier {
+    val isAdmin = com.valora.music.feature.account.local.LocalAuthManager.isAdmin
+    val best = maxOf(s.count, s.longest)
+    val level = ProfileCustomizationStore.state.effectiveFlameLevel(s.level, best, isAdmin)
+    return if (s.lit || (isAdmin && ProfileCustomizationStore.state.flameStyle != null)) FlameTiers[level] else UnlitTier
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 // The clock

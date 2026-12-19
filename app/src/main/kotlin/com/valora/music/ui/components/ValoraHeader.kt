@@ -230,6 +230,7 @@ fun ValoraBrandHeader(
             },
             onLogout = {
                 showProfileMenu = false
+                scope.player.dismiss()
                 LocalAuthManager.logout(ctx)
             },
         )

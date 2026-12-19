@@ -1073,6 +1073,32 @@ class PlaybackService : MediaLibraryService() {
         if (!exo.playWhenReady || exo.mediaItemCount == 0) stopSelf()
     }
 
+    /**
+     * Immediately stops audio playback, clears queue & persisted QueueStore, abandons audio focus,
+     * removes foreground notification, and terminates the service on logout / session end.
+     */
+    fun forceStopForSessionEnd() {
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            runCatching {
+                crossfader.cancel()
+                queue.stopAndClear()
+                exo.playWhenReady = false
+                exo.stop()
+                exo.clearMediaItems()
+                PlaybackHub.sleepState.value = SleepState.Off
+                PlaybackHub.issueState.value = null
+                PlaybackHub.suggestionState.value = emptyList()
+                PlaybackHub.nowQualityState.value = null
+                PlaybackHub.streamInfoMap.clear()
+                focus.abandon()
+                hideFallback()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                pauseAllPlayersAndStopSelf()
+                stopSelf()
+            }
+        }
+    }
+
     override fun onDestroy() {
         runCatching { queue.saveNow(sync = true) }
         runCatching { episodes.save(exo.currentMediaItem, exo.currentPosition, tracker?.playedMs() ?: 0) }
@@ -1112,6 +1138,23 @@ class PlaybackService : MediaLibraryService() {
                     .putExtra(EXTRA_RANDOM, random)
                     .putExtra(EXTRA_ALARM, alarmId)
             runCatching { ContextCompat.startForegroundService(context, i) }.onFailure { Log.w(TAG, "alarm start refused", it) }
+        }
+
+        /** Stops playback, clears persisted queue, and terminates service on logout/account switch/token expiry. */
+        fun stopAndClearForLogout(context: Context) {
+            val appCtx = context.applicationContext
+            runCatching { QueueStore(appCtx).clear() }
+            val live = PlaybackHub.service
+            if (live != null) {
+                live.forceStopForSessionEnd()
+            } else {
+                PlaybackHub.sleepState.value = SleepState.Off
+                PlaybackHub.issueState.value = null
+                PlaybackHub.suggestionState.value = emptyList()
+                PlaybackHub.nowQualityState.value = null
+                PlaybackHub.streamInfoMap.clear()
+                runCatching { appCtx.stopService(Intent(appCtx, PlaybackService::class.java)) }
+            }
         }
     }
 }

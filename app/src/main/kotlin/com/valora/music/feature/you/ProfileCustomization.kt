@@ -15,6 +15,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.valora.music.feature.account.local.LocalAuthManager
 import java.io.ByteArrayOutputStream
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 
 const val PUBLIC_PROFILE_SCREEN = "valora_public_profile"
@@ -98,6 +100,8 @@ data class ProfileCustomizationState(
     val showFavorites: Boolean = true,
     val showArtists: Boolean = true,
     val publicVisible: Boolean = true,
+    val flameStyle: Int? = null,
+    val bio: String = "",
 ) {
     val ringSpec: ProfileRingSpec
         get() = ProfileRingCatalog.resolve(ringId)
@@ -122,6 +126,13 @@ data class ProfileCustomizationState(
 
     fun effectiveClaimedCount(isAdmin: Boolean = LocalAuthManager.isAdmin): Int =
         if (isAdmin) ProfileRingTier.REWARD_TIERS.size else claimedCount
+
+    /** Returns the authorized active flame level (ADMIN: any 0..9; USER: only unlocked by streak). */
+    fun effectiveFlameLevel(defaultLevel: Int, bestStreakDays: Int, isAdmin: Boolean = LocalAuthManager.isAdmin): Int {
+        val chosen = flameStyle ?: return defaultLevel
+        if (chosen !in Flames.DAYS.indices) return defaultLevel
+        return if (isAdmin || bestStreakDays >= Flames.DAYS[chosen]) chosen else defaultLevel
+    }
 }
 
 /**
@@ -180,6 +191,8 @@ object ProfileCustomizationStore {
             showFavorites = prefs.getBoolean("show_favorites", true),
             showArtists = prefs.getBoolean("show_artists", true),
             publicVisible = prefs.getBoolean("public_visible", true),
+            flameStyle = prefs.getInt("flame_style", -1).takeIf { it in Flames.DAYS.indices },
+            bio = prefs.getString("bio", "") ?: "",
         )
         loadedUserKey = key
     }
@@ -196,12 +209,89 @@ object ProfileCustomizationStore {
         }
     }
 
-    fun update(context: Context, transform: (ProfileCustomizationState) -> ProfileCustomizationState) {
+    fun selectFlameStyle(context: Context, level: Int, bestStreakDays: Int, isAdmin: Boolean = LocalAuthManager.isAdmin): Boolean {
+        if (level !in Flames.DAYS.indices) return false
+        if (!isAdmin && bestStreakDays < Flames.DAYS[level]) return false
+        update(context) { it.copy(flameStyle = level) }
+        return true
+    }
+
+    fun applyCloudProfile(
+        context: Context,
+        username: String,
+        bannerPath: String?,
+        hasBannerField: Boolean,
+        bannerRemoved: Boolean,
+        ringId: String?,
+        badgeId: String?,
+        layoutId: String?,
+        patternId: String?,
+        accentColorIndex: Int?,
+        bgOpacity: Float?,
+        flameStyle: Int?,
+        hasFlameField: Boolean,
+        publicVisible: Boolean?,
+        bio: String?,
+        claimedTiers: Set<String>?,
+    ) {
+        val appCtx = context.applicationContext
+        val key = userKeyFor(username)
+        reloadForUser(appCtx, username)
+        val cur = state
+        val resolvedBanner = when {
+            bannerPath != null -> bannerPath
+            bannerRemoved -> null
+            else -> cur.bannerPath
+        }
+        val resolvedRing = ringId?.let { ProfileRingCatalog.resolve(it).id } ?: cur.ringId
+        val next = cur.copy(
+            bannerPath = if (hasBannerField) resolvedBanner else cur.bannerPath,
+            ringId = resolvedRing,
+            badgeId = badgeId ?: cur.badgeId,
+            layoutId = layoutId ?: cur.layoutId,
+            patternId = patternId ?: cur.patternId,
+            accentColorIndex = accentColorIndex?.coerceIn(0, PROFILE_ACCENT_SWATCHES.lastIndex) ?: cur.accentColorIndex,
+            bgOpacity = bgOpacity?.coerceIn(0f, 1f) ?: cur.bgOpacity,
+            flameStyle = if (hasFlameField) flameStyle?.takeIf { it in Flames.DAYS.indices } else cur.flameStyle,
+            publicVisible = publicVisible ?: cur.publicVisible,
+            bio = bio ?: cur.bio,
+            claimedRewards = claimedTiers?.let { cur.claimedRewards + it } ?: cur.claimedRewards,
+        )
+        state = next
+        persistToPrefs(appCtx, key, next)
+        loadedUserKey = key
+    }
+
+    fun update(context: Context, syncCloud: Boolean = true, transform: (ProfileCustomizationState) -> ProfileCustomizationState) {
         init(context)
+        val appCtx = context.applicationContext
         val key = currentUserKey()
         val next = transform(state)
         state = next
-        val prefs = context.applicationContext.getSharedPreferences("$PREF_PREFIX$key", Context.MODE_PRIVATE)
+        persistToPrefs(appCtx, key, next)
+        if (syncCloud && LocalAuthManager.currentUser != null) {
+            val payload = JSONObject().apply {
+                put("ringId", next.ringSpec.id)
+                put("badgeId", next.badgeId)
+                put("layoutId", next.layoutId)
+                put("patternId", next.patternId)
+                put("accentColorIndex", next.accentColorIndex)
+                put("bgOpacity", next.bgOpacity.toDouble())
+                put("flameStyle", next.flameStyle ?: JSONObject.NULL)
+                put("publicVisible", next.publicVisible)
+                put("bio", next.bio)
+                put("claimedTiers", JSONArray(next.claimedRewards.toList()))
+                val bestStreak = maxOf(Streak.state.value?.count ?: 0, Streak.state.value?.longest ?: 0)
+                put("streakDays", bestStreak)
+            }
+            Thread {
+                runCatching { LocalAuthManager.syncProfileToCloud(appCtx, payload) }
+            }.start()
+        }
+    }
+
+    private fun persistToPrefs(appCtx: Context, key: String, next: ProfileCustomizationState) {
+        val prefs = appCtx.getSharedPreferences("$PREF_PREFIX$key", Context.MODE_PRIVATE)
         prefs.edit()
             .putString("banner_path", next.bannerPath)
             .putString("ring_id", next.ringId)
@@ -222,6 +312,8 @@ object ProfileCustomizationStore {
             .putBoolean("show_favorites", next.showFavorites)
             .putBoolean("show_artists", next.showArtists)
             .putBoolean("public_visible", next.publicVisible)
+            .putInt("flame_style", next.flameStyle ?: -1)
+            .putString("bio", next.bio)
             .apply()
     }
 
@@ -238,7 +330,8 @@ object ProfileCustomizationStore {
         }.getOrDefault(false)
         if (!ok) return null
         state.bannerPath?.let { old -> if (old != dest.absolutePath) runCatching { File(old).delete() } }
-        update(appCtx) { it.copy(bannerPath = dest.absolutePath) }
+        update(appCtx, syncCloud = false) { it.copy(bannerPath = dest.absolutePath) }
+        runCatching { LocalAuthManager.uploadBannerToCloud(appCtx, bytes) }
         return dest.absolutePath
     }
 
@@ -246,7 +339,8 @@ object ProfileCustomizationStore {
         init(context)
         val appCtx = context.applicationContext
         state.bannerPath?.let { old -> runCatching { File(old).delete() } }
-        update(appCtx) { it.copy(bannerPath = null) }
+        update(appCtx, syncCloud = false) { it.copy(bannerPath = null) }
+        Thread { runCatching { LocalAuthManager.uploadBannerToCloud(appCtx, null) } }.start()
     }
 
     private fun decodeAndCompressBanner(appCtx: Context, uri: Uri): ByteArray? = runCatching {
