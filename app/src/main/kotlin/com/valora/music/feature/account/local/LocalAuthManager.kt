@@ -9,6 +9,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.valora.music.feature.appearance.AppBackgroundStore
 import com.valora.music.feature.you.ProfileCustomizationStore
 import com.valora.music.feature.you.ProfileRingCatalog
 import com.valora.music.playback.PlaybackService
@@ -112,6 +113,7 @@ object LocalAuthManager {
                 val acc = obj.toCachedAccount()
                 currentUser = acc
                 ProfileCustomizationStore.reloadForUser(appCtx, acc.username)
+                AppBackgroundStore.reloadForUser(appCtx, acc.username)
             }
             // Refresh session, role, and cloud profile silently in background
             Thread {
@@ -385,6 +387,7 @@ object LocalAuthManager {
         prefs.edit().remove(KEY_TOKEN).remove(KEY_USER_JSON).apply()
         currentUser = null
         ProfileCustomizationStore.clearActiveInMemory()
+        AppBackgroundStore.clearActiveInMemory()
     }
 
     private fun parsePublicUser(obj: JSONObject): PublicValoraUser? {
@@ -476,6 +479,7 @@ object LocalAuthManager {
             bio = if (accObj.has("bio")) accObj.optString("bio", "") else null,
             claimedTiers = if (claimedArr != null) claimedSet else null,
         )
+        AppBackgroundStore.reloadForUser(appCtx, username)
         return account
     }
 

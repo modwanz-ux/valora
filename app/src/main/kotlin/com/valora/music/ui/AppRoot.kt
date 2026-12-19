@@ -213,8 +213,11 @@ fun AppRoot(graph: AppGraph, player: PlayerConnection, onExit: () -> Unit) {
     val slim by prefs.state(LookPrefs.SlimBar)
     val collapseBar by prefs.state(LookPrefs.CollapseNavBar)
     val shade by prefs.state(LookPrefs.ShadeEffect)
-    val appBgMode by prefs.state(LookPrefs.AppBg)
-    val hasCustomBg = appBgMode != AppBgMode.SOLID
+    val activeBgUsername = com.valora.music.feature.account.local.LocalAuthManager.currentUser?.username
+    LaunchedEffect(activeBgUsername) {
+        com.valora.music.feature.appearance.AppBackgroundStore.reloadForUser(context, activeBgUsername)
+    }
+    val hasCustomBg = com.valora.music.feature.appearance.AppBackgroundStore.state.isCustomActive
     val highRefresh = com.valora.music.feature.performance.PerfMode.current.highRefresh
     val glassStyle = style == DisplayStyle.GLASS
     val powerSave = rememberPowerSave()

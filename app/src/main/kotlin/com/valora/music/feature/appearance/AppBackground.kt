@@ -43,6 +43,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -74,6 +75,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.valora.music.core.settings.Prefs
+import com.valora.music.feature.account.local.LocalAuthManager
 import com.valora.music.ui.components.AuSlider
 import com.valora.music.ui.components.Toasts
 import com.valora.music.ui.components.Ts
@@ -93,6 +95,117 @@ import kotlin.math.sin
 
 /** True while a custom app background (Image or Abstract) is active so pages & cards become translucent. */
 val LocalAppBackgroundActive = compositionLocalOf { false }
+
+@Immutable
+data class AppBackgroundState(
+    val mode: AppBgMode = AppBgMode.SOLID,
+    val imagePath: String = "",
+    val imageVersion: Int = 0,
+    val darkness: Int = 50,
+    val opacity: Int = 100,
+    val blur: Int = 0,
+    val abstractStyle: AbstractBgStyle = AbstractBgStyle.BLOBS,
+    val abstractColor: Int = 0,
+) {
+    val isCustomActive: Boolean
+        get() = when (mode) {
+            AppBgMode.SOLID -> false
+            AppBgMode.IMAGE -> imagePath.isNotBlank()
+            AppBgMode.ABSTRACT -> true
+        }
+}
+
+/**
+ * Per-account app background store.
+ * Every VALORA username gets its own isolated SharedPreferences file and background image file so
+ * switching from User A to User B never leaks User A's background.
+ */
+object AppBackgroundStore {
+    private const val PREF_PREFIX = "valora_app_bg_v1_"
+    private const val KEY_MODE = "mode"
+    private const val KEY_IMAGE_PATH = "image_path"
+    private const val KEY_IMAGE_VER = "image_ver"
+    private const val KEY_DARKNESS = "darkness"
+    private const val KEY_OPACITY = "opacity"
+    private const val KEY_BLUR = "blur"
+    private const val KEY_ABSTRACT_STYLE = "abstract_style"
+    private const val KEY_ABSTRACT_COLOR = "abstract_color"
+
+    private var loadedUserKey: String? = null
+
+    var state by mutableStateOf(AppBackgroundState())
+        private set
+
+    fun userKeyFor(username: String?): String {
+        val clean = username?.trim()?.lowercase()?.replace(Regex("[^a-z0-9._]"), "_").orEmpty()
+        return if (clean.isEmpty()) "guest" else "u_$clean"
+    }
+
+    private fun currentUserKey(): String = userKeyFor(LocalAuthManager.currentUser?.username)
+
+    @Synchronized
+    fun reloadForUser(context: Context, username: String?) {
+        val appCtx = context.applicationContext
+        val key = userKeyFor(username)
+        if (loadedUserKey == key) return
+        val sp = appCtx.getSharedPreferences(PREF_PREFIX + key, Context.MODE_PRIVATE)
+        val modeName = sp.getString(KEY_MODE, AppBgMode.SOLID.name)
+        val mode = AppBgMode.entries.firstOrNull { it.name == modeName } ?: AppBgMode.SOLID
+        val rawPath = sp.getString(KEY_IMAGE_PATH, "").orEmpty()
+        val validPath = if (rawPath.isNotBlank() && File(rawPath).exists()) rawPath else ""
+        val styleName = sp.getString(KEY_ABSTRACT_STYLE, AbstractBgStyle.BLOBS.name)
+        val abstractStyle = AbstractBgStyle.entries.firstOrNull { it.name == styleName } ?: AbstractBgStyle.BLOBS
+        state = AppBackgroundState(
+            mode = mode,
+            imagePath = validPath,
+            imageVersion = sp.getInt(KEY_IMAGE_VER, 0),
+            darkness = sp.getInt(KEY_DARKNESS, 50).coerceIn(0, 100),
+            opacity = sp.getInt(KEY_OPACITY, 100).coerceIn(0, 100),
+            blur = sp.getInt(KEY_BLUR, 0).coerceIn(0, 100),
+            abstractStyle = abstractStyle,
+            abstractColor = sp.getInt(KEY_ABSTRACT_COLOR, 0).coerceIn(0, 7),
+        )
+        loadedUserKey = key
+    }
+
+    @Synchronized
+    fun clearActiveInMemory() {
+        loadedUserKey = null
+        state = AppBackgroundState()
+    }
+
+    @Synchronized
+    private fun update(context: Context, transform: (AppBackgroundState) -> AppBackgroundState) {
+        val username = LocalAuthManager.currentUser?.username
+        val key = userKeyFor(username)
+        if (loadedUserKey != key) {
+            reloadForUser(context, username)
+        }
+        val next = transform(state)
+        state = next
+        val sp = context.applicationContext.getSharedPreferences(PREF_PREFIX + key, Context.MODE_PRIVATE)
+        sp.edit()
+            .putString(KEY_MODE, next.mode.name)
+            .putString(KEY_IMAGE_PATH, next.imagePath)
+            .putInt(KEY_IMAGE_VER, next.imageVersion)
+            .putInt(KEY_DARKNESS, next.darkness)
+            .putInt(KEY_OPACITY, next.opacity)
+            .putInt(KEY_BLUR, next.blur)
+            .putString(KEY_ABSTRACT_STYLE, next.abstractStyle.name)
+            .putInt(KEY_ABSTRACT_COLOR, next.abstractColor)
+            .apply()
+    }
+
+    fun setMode(context: Context, mode: AppBgMode) = update(context) { it.copy(mode = mode) }
+    fun setImage(context: Context, path: String) = update(context) {
+        it.copy(mode = AppBgMode.IMAGE, imagePath = path, imageVersion = it.imageVersion + 1)
+    }
+    fun setDarkness(context: Context, value: Int) = update(context) { it.copy(darkness = value.coerceIn(0, 100)) }
+    fun setOpacity(context: Context, value: Int) = update(context) { it.copy(opacity = value.coerceIn(0, 100)) }
+    fun setBlur(context: Context, value: Int) = update(context) { it.copy(blur = value.coerceIn(0, 100)) }
+    fun setAbstractStyle(context: Context, style: AbstractBgStyle) = update(context) { it.copy(abstractStyle = style) }
+    fun setAbstractColor(context: Context, colorIndex: Int) = update(context) { it.copy(abstractColor = colorIndex.coerceIn(0, 7)) }
+}
 
 private val AbstractSwatches = listOf(
     Color.Unspecified,      // 0: Otomatis (dynamic / rainbow)
@@ -148,38 +261,31 @@ private val GalleryPhotoIcon: ImageVector by lazy {
 // =================================================================================================
 @Composable
 fun AppBackgroundLayer(
-    prefs: Prefs,
+    @Suppress("UNUSED_PARAMETER") prefs: Prefs,
     powerSave: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val mode by prefs.state(LookPrefs.AppBg)
-    if (mode == AppBgMode.SOLID) return
+    val bgState = AppBackgroundStore.state
+    if (bgState.mode == AppBgMode.SOLID) return
 
-    val darknessPct by prefs.state(LookPrefs.AppBgDarkness)
-    val opacityPct by prefs.state(LookPrefs.AppBgOpacity)
     val c = Au.colors
-    val opacity = (opacityPct / 100f).coerceIn(0f, 1f)
-    val darkness = (darknessPct / 100f).coerceIn(0f, 0.96f)
+    val opacity = (bgState.opacity / 100f).coerceIn(0f, 1f)
+    val darkness = (bgState.darkness / 100f).coerceIn(0f, 0.96f)
 
     Box(modifier = modifier.fillMaxSize()) {
-        when (mode) {
+        when (bgState.mode) {
             AppBgMode.IMAGE -> {
-                val path by prefs.state(LookPrefs.AppBgImagePath)
-                val version by prefs.state(LookPrefs.AppBgImageVersion)
-                val blurPct by prefs.state(LookPrefs.AppBgBlur)
                 AppImageBackground(
-                    path = path,
-                    version = version,
+                    path = bgState.imagePath,
+                    version = bgState.imageVersion,
                     opacity = opacity,
-                    blurPct = blurPct,
+                    blurPct = bgState.blur,
                 )
             }
             AppBgMode.ABSTRACT -> {
-                val style by prefs.state(LookPrefs.AppBgAbstractStyle)
-                val colorIdx by prefs.state(LookPrefs.AppBgAbstractColor)
                 AppAbstractBackground(
-                    style = style,
-                    colorIndex = colorIdx,
+                    style = bgState.abstractStyle,
+                    colorIndex = bgState.abstractColor,
                     opacity = opacity,
                     animate = !powerSave,
                 )
@@ -487,28 +593,32 @@ private fun DrawScope.drawMist(c1: Color, c2: Color, c3: Color, phase: Float) {
 // SETTINGS SECTION: "| Latar belakang" (placed directly below "| Tema" in Tampilan & animasi)
 // =================================================================================================
 @Composable
-fun AppBackgroundSettingsSection(prefs: Prefs) {
+fun AppBackgroundSettingsSection(@Suppress("UNUSED_PARAMETER") prefs: Prefs) {
     val c = Au.colors
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    val activeUsername = LocalAuthManager.currentUser?.username
 
-    val mode by prefs.state(LookPrefs.AppBg)
-    val imagePath by prefs.state(LookPrefs.AppBgImagePath)
-    val imageVer by prefs.state(LookPrefs.AppBgImageVersion)
-    val darkness by prefs.state(LookPrefs.AppBgDarkness)
-    val opacity by prefs.state(LookPrefs.AppBgOpacity)
-    val blur by prefs.state(LookPrefs.AppBgBlur)
-    val abstractStyle by prefs.state(LookPrefs.AppBgAbstractStyle)
-    val abstractColor by prefs.state(LookPrefs.AppBgAbstractColor)
+    LaunchedEffect(activeUsername) {
+        AppBackgroundStore.reloadForUser(ctx, activeUsername)
+    }
+
+    val bgState = AppBackgroundStore.state
+    val mode = bgState.mode
+    val imagePath = bgState.imagePath
+    val imageVer = bgState.imageVersion
+    val darkness = bgState.darkness
+    val opacity = bgState.opacity
+    val blur = bgState.blur
+    val abstractStyle = bgState.abstractStyle
+    val abstractColor = bgState.abstractColor
 
     val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
         if (uri != null) {
             scope.launch {
-                val saved = copyUriToInternalBg(ctx, uri)
+                val saved = copyUriToInternalBg(ctx, uri, activeUsername)
                 if (saved != null) {
-                    prefs.put(LookPrefs.AppBgImagePath, saved)
-                    prefs.put(LookPrefs.AppBgImageVersion, imageVer + 1)
-                    prefs.put(LookPrefs.AppBg, AppBgMode.IMAGE)
+                    AppBackgroundStore.setImage(ctx, saved)
                 } else {
                     Toasts.show("Gagal memuat gambar", failure = true)
                 }
@@ -552,7 +662,7 @@ fun AppBackgroundSettingsSection(prefs: Prefs) {
                                 .height(40.dp)
                                 .clip(CircleShape)
                                 .background(if (selected) c.text else Color.Transparent)
-                                .clickable(interactions, null) { prefs.put(LookPrefs.AppBg, option) },
+                                .clickable(interactions, null) { AppBackgroundStore.setMode(ctx, option) },
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -607,17 +717,17 @@ fun AppBackgroundSettingsSection(prefs: Prefs) {
                     BgPercentSlider(
                         label = "Kegelapan",
                         value = darkness,
-                        onValueChange = { prefs.put(LookPrefs.AppBgDarkness, it) },
+                        onValueChange = { AppBackgroundStore.setDarkness(ctx, it) },
                     )
                     BgPercentSlider(
                         label = "Kepekatan gambar",
                         value = opacity,
-                        onValueChange = { prefs.put(LookPrefs.AppBgOpacity, it) },
+                        onValueChange = { AppBackgroundStore.setOpacity(ctx, it) },
                     )
                     BgPercentSlider(
                         label = "Keburaman",
                         value = blur,
-                        onValueChange = { prefs.put(LookPrefs.AppBgBlur, it) },
+                        onValueChange = { AppBackgroundStore.setBlur(ctx, it) },
                     )
                     Text(
                         text = "Kegelapan memudarkan latar dengan warna tema supaya teks tetap terbaca.",
@@ -653,7 +763,7 @@ fun AppBackgroundSettingsSection(prefs: Prefs) {
                                         if (selected) c.text else Color.White.copy(alpha = 0.12f),
                                         CircleShape,
                                     )
-                                    .clickable(interactions, null) { prefs.put(LookPrefs.AppBgAbstractStyle, st) }
+                                    .clickable(interactions, null) { AppBackgroundStore.setAbstractStyle(ctx, st) }
                                     .padding(horizontal = 16.dp, vertical = 9.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -708,7 +818,7 @@ fun AppBackgroundSettingsSection(prefs: Prefs) {
                                             Modifier.background(swatchColor)
                                         },
                                     )
-                                    .clickable(interactions, null) { prefs.put(LookPrefs.AppBgAbstractColor, idx) },
+                                    .clickable(interactions, null) { AppBackgroundStore.setAbstractColor(ctx, idx) },
                             )
                         }
                     }
@@ -716,12 +826,12 @@ fun AppBackgroundSettingsSection(prefs: Prefs) {
                     BgPercentSlider(
                         label = "Kegelapan",
                         value = darkness,
-                        onValueChange = { prefs.put(LookPrefs.AppBgDarkness, it) },
+                        onValueChange = { AppBackgroundStore.setDarkness(ctx, it) },
                     )
                     BgPercentSlider(
                         label = "Kepekatan gambar",
                         value = opacity,
-                        onValueChange = { prefs.put(LookPrefs.AppBgOpacity, it) },
+                        onValueChange = { AppBackgroundStore.setOpacity(ctx, it) },
                     )
                     Text(
                         text = "Kegelapan memudarkan latar dengan warna tema supaya teks tetap terbaca.",
@@ -767,10 +877,12 @@ private fun BgPercentSlider(
     }
 }
 
-private suspend fun copyUriToInternalBg(context: Context, uri: Uri): String? =
+private suspend fun copyUriToInternalBg(context: Context, uri: Uri, username: String?): String? =
     withContext(Dispatchers.IO) {
         runCatching {
-            val dest = File(context.filesDir, "valora_app_bg.jpg")
+            val dir = File(context.filesDir, "valora_app_bgs").apply { mkdirs() }
+            val userKey = AppBackgroundStore.userKeyFor(username)
+            val dest = File(dir, "bg_${userKey}.jpg")
             context.contentResolver.openInputStream(uri)?.use { input ->
                 dest.outputStream().use { output -> input.copyTo(output) }
             } ?: return@runCatching null
