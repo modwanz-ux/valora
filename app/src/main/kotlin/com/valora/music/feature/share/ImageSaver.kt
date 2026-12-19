@@ -66,18 +66,32 @@ object ImageSaver {
     private fun saveQ(context: Context, bitmap: Bitmap, baseName: String, format: Format, quality: Int): Uri? {
         val resolver = context.contentResolver
         val collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val nowMs = System.currentTimeMillis()
+        val nowSec = nowMs / 1000L
         val values =
             ContentValues().apply {
                 put(MediaStore.Images.Media.DISPLAY_NAME, "$baseName.${format.ext}")
                 put(MediaStore.Images.Media.MIME_TYPE, format.mime)
-                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/" + FOLDER + "/")
+                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_DCIM + "/" + FOLDER)
+                put(MediaStore.Images.Media.DATE_ADDED, nowSec)
+                put(MediaStore.Images.Media.DATE_MODIFIED, nowSec)
+                put(MediaStore.Images.Media.DATE_TAKEN, nowMs)
                 put(MediaStore.Images.Media.IS_PENDING, 1)
             }
         val uri = resolver.insert(collection, values) ?: return null
         try {
             val ok = resolver.openOutputStream(uri, "w")?.use { write(bitmap, format, quality, it) } ?: false
             if (!ok) throw IllegalStateException("nothing written")
-            resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
+            resolver.update(
+                uri,
+                ContentValues().apply {
+                    put(MediaStore.Images.Media.IS_PENDING, 0)
+                    put(MediaStore.Images.Media.DATE_MODIFIED, System.currentTimeMillis() / 1000L)
+                },
+                null,
+                null,
+            )
+            runCatching { resolver.notifyChange(uri, null) }
             return uri
         } catch (t: Throwable) {
             runCatching { resolver.delete(uri, null, null) }
@@ -88,7 +102,7 @@ object ImageSaver {
     @Suppress("DEPRECATION")
     private fun saveLegacy(context: Context, bitmap: Bitmap, baseName: String, format: Format, quality: Int): Uri? {
         if (needsPermission(context)) return null
-        val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), FOLDER)
+        val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM), FOLDER)
         if (!dir.isDirectory && !dir.mkdirs()) return null
         var file = File(dir, "$baseName.${format.ext}")
         var n = 1

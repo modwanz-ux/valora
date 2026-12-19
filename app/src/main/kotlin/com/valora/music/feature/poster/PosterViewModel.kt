@@ -1417,8 +1417,15 @@ class PosterViewModel(app: Application) : AndroidViewModel(app) {
     private fun finishExport(result: PosterExport?) {
         videoJob = null
         export = result ?: PosterExport.Idle
-        if (result == null) _messages.tryEmit(R.string.poster_msg_export_failed)
-        else if (!sheetOpen) sheetOpen = true
+        if (result == null) {
+            _messages.tryEmit(R.string.poster_msg_export_failed)
+        } else {
+            if (!sheetOpen) sheetOpen = true
+            // Automatically save the exported poster to Gallery (DCIM/Valora) so users don't miss the hidden save button.
+            if (result is PosterExport.Done && !ImageSaver.needsPermission(ctx)) {
+                saveExport()
+            }
+        }
         scheduleMotion()
     }
 

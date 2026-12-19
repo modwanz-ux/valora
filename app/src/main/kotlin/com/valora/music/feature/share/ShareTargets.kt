@@ -44,11 +44,11 @@ object ShareTargets {
         val wa = installed(WHATSAPP)
         val business = installed(WHATSAPP_BUSINESS)
         return buildList {
+            if (withSave) add(ShareTarget(ShareTargetKind.SAVE, null))
             add(ShareTarget(ShareTargetKind.WHATSAPP_STATUS, if (wa) WHATSAPP else if (business) WHATSAPP_BUSINESS else null))
             if (wa && business) add(ShareTarget(ShareTargetKind.WHATSAPP_BUSINESS_STATUS, WHATSAPP_BUSINESS))
             if (installed(INSTAGRAM)) add(ShareTarget(ShareTargetKind.INSTAGRAM_STORY, INSTAGRAM))
             add(ShareTarget(ShareTargetKind.OTHER, null))
-            if (withSave) add(ShareTarget(ShareTargetKind.SAVE, null))
         }
     }
 

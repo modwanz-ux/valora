@@ -400,20 +400,36 @@ object VideoMaker {
 
     private fun saveQ(context: Context, file: File, baseName: String, kind: SaveKind): Uri? {
         val resolver = context.contentResolver
+        val nowMs = System.currentTimeMillis()
+        val nowSec = nowMs / 1000L
         val values =
             ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, "$baseName.${kind.ext}")
                 put(MediaStore.MediaColumns.MIME_TYPE, kind.mime)
-                put(MediaStore.MediaColumns.RELATIVE_PATH, (if (kind.picture) Environment.DIRECTORY_PICTURES else Environment.DIRECTORY_MOVIES) + "/Valora/")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DCIM + "/Valora")
+                put(MediaStore.MediaColumns.DATE_ADDED, nowSec)
+                put(MediaStore.MediaColumns.DATE_MODIFIED, nowSec)
+                put(MediaStore.MediaColumns.DATE_TAKEN, nowMs)
+                if (file.length() > 0L) put(MediaStore.MediaColumns.SIZE, file.length())
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
         val collection =
             if (kind.picture) MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY) else MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         val uri = resolver.insert(collection, values) ?: return null
         try {
-            val written = resolver.openOutputStream(uri, "w")?.use { o -> FileInputStream(file).use { it.copyTo(o) } } ?: 0L
+            val written = resolver.openOutputStream(uri, "w")?.use { o ->
+                val n = FileInputStream(file).use { it.copyTo(o) }
+                o.flush()
+                n
+            } ?: 0L
             if (written <= 0L) throw IllegalStateException("nothing written")
-            resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            val doneValues = ContentValues().apply {
+                put(MediaStore.MediaColumns.IS_PENDING, 0)
+                put(MediaStore.MediaColumns.SIZE, written)
+                put(MediaStore.MediaColumns.DATE_MODIFIED, System.currentTimeMillis() / 1000L)
+            }
+            resolver.update(uri, doneValues, null, null)
+            runCatching { resolver.notifyChange(uri, null) }
             return uri
         } catch (t: Throwable) {
             runCatching { resolver.delete(uri, null, null) }
@@ -423,7 +439,7 @@ object VideoMaker {
 
     @Suppress("DEPRECATION")
     private fun saveLegacy(context: Context, file: File, baseName: String, kind: SaveKind): Uri? {
-        val dir = File(Environment.getExternalStoragePublicDirectory(if (kind.picture) Environment.DIRECTORY_PICTURES else Environment.DIRECTORY_MOVIES), "Valora")
+        val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM), "Valora")
         if (!dir.isDirectory && !dir.mkdirs()) return null
         var target = File(dir, "$baseName.${kind.ext}")
         var n = 1
