@@ -1,28 +1,36 @@
 package com.valora.music.feature.island
 
-import androidx.compose.ui.unit.sp
 import android.graphics.Bitmap
 import android.graphics.Color as AColor
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,14 +38,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -55,22 +57,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
@@ -83,13 +89,12 @@ import com.valora.music.core.settings.Pref
 import com.valora.music.core.settings.Prefs
 import com.valora.music.feature.lockscreen.OverlayPermission
 import com.valora.music.graph
+import com.valora.music.ui.components.AuSheet
 import com.valora.music.ui.components.AuSlider
 import com.valora.music.ui.components.AuSwitch
 import com.valora.music.ui.icons.AuIcons
 import com.valora.music.ui.settings.ActionRow
-import com.valora.music.ui.settings.ChevronTrailing
 import com.valora.music.ui.settings.ChoiceDialog
-import com.valora.music.ui.settings.SettingsSection
 import com.valora.music.ui.theme.Au
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -100,7 +105,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** The "Dynamic Island & widget" settings page (18.12): every island setting, then the widget group. */
+/** The "Dynamic Island & widget" settings page: pinned live preview + visual style cards + presets + drill-down sheets. */
 object IslandSettings {
     const val PAGE_ID = "island"
 
@@ -133,7 +138,7 @@ object IslandSettings {
         ) { scope -> Page(scope) }
 
     private val IslandIcon =
-        androidx.compose.ui.graphics.vector.ImageVector.Builder("island", 24.dp, 24.dp, 24f, 24f).apply {
+        ImageVector.Builder("island", 24.dp, 24.dp, 24f, 24f).apply {
             path(stroke = androidx.compose.ui.graphics.SolidColor(Color.Black), strokeLineWidth = 1.9f) {
                 moveTo(7.5f, 9f)
                 horizontalLineTo(16.5f)
@@ -145,10 +150,24 @@ object IslandSettings {
         }.build()
 }
 
-/** The presets of 18.9 (they change only colour and glass options, after resetting those). */
-private enum class Preset(val label: Int) { IPHONE(R.string.island_preset_iphone), GLASS(R.string.island_preset_glass), COLORFUL(R.string.island_preset_colorful), MINIMAL(R.string.island_preset_minimal), LIQUID(R.string.island_preset_liquid), NEON(R.string.island_preset_neon) }
+private enum class IslandPreset(val label: String) {
+    MALAM("Malam"),
+    SIANG("Siang"),
+    EMBUN("Embun"),
+    KRISTAL("Kristal"),
+    SENJA("Senja"),
+}
 
-private fun presetConfig(p: Preset, base: IslandConfig): IslandConfig {
+private enum class AturSheet {
+    WARNA_CAHAYA,
+    KAPSUL,
+    KARTU,
+    SAMPUL,
+    LETAK_UKURAN,
+    SENTUHAN,
+}
+
+private fun presetConfig(p: IslandPreset, base: IslandConfig): IslandConfig {
     val d = IslandConfig()
     val reset =
         base.copy(
@@ -157,15 +176,23 @@ private fun presetConfig(p: Preset, base: IslandConfig): IslandConfig {
             borderWidth = d.borderWidth, borderColor = d.borderColor, coverBlur = d.coverBlur, shine = d.shine,
         )
     return when (p) {
-        Preset.IPHONE -> reset
-        Preset.GLASS -> reset.copy(style = IslandStyle.GLASS, glowIntensity = 35f, glowTint = GlowColor.WHITE, eqTint = EqColor.WHITE, opacity = 96f)
-        Preset.COLORFUL -> reset.copy(style = IslandStyle.COVER, glowIntensity = 100f, glowTint = GlowColor.COVER, eqTint = EqColor.WHITE, equalizer = EqStyle.WAVE)
-        Preset.MINIMAL -> reset.copy(glow = false)
-        Preset.LIQUID -> reset.copy(style = IslandStyle.LIQUID, glow = false, glowIntensity = 45f, glowTint = GlowColor.COVER, eqTint = EqColor.WHITE, coverBlur = 70f, shine = 85f)
-        Preset.NEON ->
+        IslandPreset.MALAM -> reset
+        IslandPreset.SIANG -> reset.copy(style = IslandStyle.LIGHT, glow = false, glowIntensity = 20f, eqTint = EqColor.COVER)
+        IslandPreset.EMBUN -> reset.copy(style = IslandStyle.GLASS, glowIntensity = 38f, glowTint = GlowColor.WHITE, eqTint = EqColor.WHITE, opacity = 94f)
+        IslandPreset.KRISTAL -> reset.copy(style = IslandStyle.LIQUID, glow = false, glowIntensity = 45f, glowTint = GlowColor.COVER, eqTint = EqColor.WHITE, coverBlur = 70f, shine = 88f)
+        IslandPreset.SENJA ->
             reset.copy(
-                style = IslandStyle.CUSTOM, customTop = 0xFF0A0F1C.toInt(), customBottom = 0xFF05070D.toInt(), accentColor = 0xFF22E6FF.toInt(),
-                borderWidth = 1f, borderColor = 0xFF22E6FF.toInt(), glowIntensity = 80f, glowTint = GlowColor.WHITE, equalizer = EqStyle.WAVE, shine = 40f,
+                style = IslandStyle.CUSTOM,
+                customTop = 0xFF2B1C2E.toInt(),
+                customBottom = 0xFF12101B.toInt(),
+                accentColor = 0xFFFF9F43.toInt(),
+                borderWidth = 1f,
+                borderColor = 0xFFFF9F43.toInt(),
+                glow = true,
+                glowIntensity = 75f,
+                glowTint = GlowColor.ACCENT,
+                equalizer = EqStyle.WAVE,
+                shine = 45f,
             )
     }
 }
@@ -194,6 +221,13 @@ private fun rememberConfig(prefs: Prefs): IslandConfig {
     return remember(snap) { IslandConfig.read(prefs) }
 }
 
+private val CardBg = Color(0xFF14161A)
+private val CardBorder = Color(0x14FFFFFF)
+private val IconBadgeBg = Color(0xFF22252C)
+private val DividerHairline = Color(0x10FFFFFF)
+private val TileBg = Color(0xFF0B0D11)
+private val TileBorderIdle = Color(0x1EFFFFFF)
+
 @Composable
 private fun Page(scope: SettingsScope) {
     val context = LocalContext.current
@@ -205,206 +239,1074 @@ private fun Page(scope: SettingsScope) {
     val co = rememberCoroutineScope()
     var granted by remember { mutableStateOf(OverlayPermission.granted(context)) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { granted = OverlayPermission.granted(context) }
+
+    var previewOpen by remember { mutableStateOf(false) }
     var picker by remember { mutableStateOf<Pair<Pref<Int>, Boolean>?>(null) }
     var placing by remember { mutableStateOf(false) }
+    var activeSheet by remember { mutableStateOf<AturSheet?>(null) }
+
+    val scrollState = rememberScrollState()
+
     fun <T> put(p: Pref<T>, v: T) = prefs.put(p, v)
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(scope.screen.bottomPadding)) {
-        SettingsSection(R.string.island_title) {
-            Toggle(R.string.island_show, stringResource(R.string.island_show_sub), cfg.enabled, h, icon = AuIcons.Island) { on ->
-                put(IslandPrefs.Enabled, on)
-                if (on && !OverlayPermission.granted(context)) OverlayPermission.open(context)
+    Column(Modifier.fillMaxSize()) {
+        // 1. PINNED LIVE PREVIEW STAGE (stays visible while scrolling controls below)
+        PinnedIslandPreview(
+            cfg = cfg,
+            open = previewOpen,
+            onToggleOpen = { previewOpen = !previewOpen },
+            showHint = scrollState.value < 24 && !previewOpen,
+        )
+
+        // 2. SCROLLABLE SETTINGS CONTENT
+        Column(
+            modifier =
+                Modifier.weight(1f)
+                    .verticalScroll(scrollState)
+                    .padding(scope.screen.bottomPadding)
+                    .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Spacer(Modifier.height(2.dp))
+
+            // Card 1: Master Toggle + Android Overlay Permission
+            MatteCard {
+                Row(
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .clickable {
+                                val next = !cfg.enabled
+                                put(IslandPrefs.Enabled, next)
+                                if (next && !OverlayPermission.granted(context)) OverlayPermission.open(context)
+                            }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconBadge(AuIcons.Phone)
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = "Dynamic Island",
+                            style = Au.type.body.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+                            color = Au.colors.text,
+                        )
+                        Text(
+                            text = "Lagu tampil di atas aplikasi lain",
+                            style = Au.type.small.copy(fontSize = 12.sp),
+                            color = Au.colors.muted,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    AuSwitch(
+                        checked = cfg.enabled,
+                        onCheckedChange = { on ->
+                            put(IslandPrefs.Enabled, on)
+                            if (on && !OverlayPermission.granted(context)) OverlayPermission.open(context)
+                        },
+                    )
+                }
+
+                HorizontalDivider(color = DividerHairline, modifier = Modifier.padding(horizontal = 16.dp))
+
+                Row(
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .clickable { OverlayPermission.open(context) }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconBadge(AuIcons.Security)
+                    Spacer(Modifier.width(14.dp))
+                    Text(
+                        text = "Izin Android",
+                        style = Au.type.body.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
+                        color = Au.colors.text,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = if (granted) "Diberikan" else "Belum diizinkan",
+                        style = Au.type.small.copy(fontSize = 13.sp),
+                        color = if (granted) Au.colors.muted else Color(0xFFFF6B6B),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        imageVector = AuIcons.ChevronRight,
+                        contentDescription = null,
+                        tint = Au.colors.muted.copy(alpha = 0.7f),
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
-            ActionRow(
-                R.string.island_permission,
-                stringResource(if (granted) R.string.island_permission_ok else R.string.island_permission_missing),
-                icon = if (granted) AuIcons.Check else AuIcons.Close,
-            ) { OverlayPermission.open(context) }
+
+            // Section 2: Gaya (Polos / Kaca / Warna)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionLabel("Gaya")
+                MatteCard {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        // Polos
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            SubGroupLabel("Polos")
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                StyleChoiceTile(
+                                    label = "Hitam",
+                                    style = IslandStyle.CLASSIC,
+                                    selected = cfg.style == IslandStyle.CLASSIC,
+                                    modifier = Modifier.weight(1f),
+                                ) { put(IslandPrefs.Style, IslandStyle.CLASSIC) }
+
+                                StyleChoiceTile(
+                                    label = "Putih",
+                                    style = IslandStyle.LIGHT,
+                                    selected = cfg.style == IslandStyle.LIGHT,
+                                    modifier = Modifier.weight(1f),
+                                ) { put(IslandPrefs.Style, IslandStyle.LIGHT) }
+
+                                StyleChoiceTile(
+                                    label = "Otomatis",
+                                    style = IslandStyle.AUTO,
+                                    selected = cfg.style == IslandStyle.AUTO,
+                                    modifier = Modifier.weight(1f),
+                                ) { put(IslandPrefs.Style, IslandStyle.AUTO) }
+                            }
+                        }
+
+                        // Kaca
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            SubGroupLabel("Kaca")
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                StyleChoiceTile(
+                                    label = "Buram",
+                                    style = IslandStyle.GLASS,
+                                    selected = cfg.style == IslandStyle.GLASS,
+                                    modifier = Modifier.weight(1f),
+                                ) { put(IslandPrefs.Style, IslandStyle.GLASS) }
+
+                                StyleChoiceTile(
+                                    label = "Bening",
+                                    style = IslandStyle.LIQUID,
+                                    selected = cfg.style == IslandStyle.LIQUID,
+                                    modifier = Modifier.weight(1f),
+                                ) { put(IslandPrefs.Style, IslandStyle.LIQUID) }
+
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
+
+                        // Warna
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            SubGroupLabel("Warna")
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                StyleChoiceTile(
+                                    label = "Sampul",
+                                    style = IslandStyle.COVER,
+                                    selected = cfg.style == IslandStyle.COVER,
+                                    modifier = Modifier.weight(1f),
+                                ) { put(IslandPrefs.Style, IslandStyle.COVER) }
+
+                                StyleChoiceTile(
+                                    label = "Gradasi",
+                                    style = IslandStyle.CUSTOM,
+                                    selected = cfg.style == IslandStyle.CUSTOM,
+                                    modifier = Modifier.weight(1f),
+                                ) { put(IslandPrefs.Style, IslandStyle.CUSTOM) }
+
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Section 3: Siap pakai (5 visual presets)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionLabel("Siap pakai")
+                MatteCard {
+                    val activePreset = IslandPreset.entries.firstOrNull { presetConfig(it, cfg) == cfg }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        for (preset in IslandPreset.entries) {
+                            PresetVisualTile(
+                                preset = preset,
+                                selected = preset == activePreset,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                co.launch { applyPreset(prefs, presetConfig(preset, IslandConfig.read(prefs))) }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Section 4: Atur (6 compact drill-down rows)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionLabel("Atur")
+                MatteCard {
+                    AturRow(
+                        icon = AuIcons.Palette,
+                        title = "Warna dan cahaya",
+                        value = null,
+                        onClick = { activeSheet = AturSheet.WARNA_CAHAYA },
+                    )
+                    HorizontalDivider(color = DividerHairline, modifier = Modifier.padding(horizontal = 16.dp))
+
+                    AturRow(
+                        icon = AuIcons.Phone,
+                        title = "Kapsul",
+                        value = shortContentName(cfg.content),
+                        onClick = { activeSheet = AturSheet.KAPSUL },
+                    )
+                    HorizontalDivider(color = DividerHairline, modifier = Modifier.padding(horizontal = 16.dp))
+
+                    AturRow(
+                        icon = AuIcons.Grid,
+                        title = "Kartu",
+                        value = if (cfg.layout == CardLayout.CARD) "Kartu" else "Baris",
+                        onClick = { activeSheet = AturSheet.KARTU },
+                    )
+                    HorizontalDivider(color = DividerHairline, modifier = Modifier.padding(horizontal = 16.dp))
+
+                    // Sampul row with inline rounded selector pill (Kotak / Bulat)
+                    Row(
+                        modifier =
+                            Modifier.fillMaxWidth()
+                                .clickable { activeSheet = AturSheet.SAMPUL }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconBadge(AuIcons.Album)
+                        Spacer(Modifier.width(14.dp))
+                        Text(
+                            text = "Sampul",
+                            style = Au.type.body.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
+                            color = Au.colors.text,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Row(
+                            modifier =
+                                Modifier.clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0xFF20232A))
+                                    .border(1.dp, Color(0x18FFFFFF), RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        val next = if (cfg.shape == CoverShape.ROUNDED) CoverShape.CIRCLE else CoverShape.ROUNDED
+                                        put(IslandPrefs.Shape, next)
+                                    }
+                                    .padding(horizontal = 11.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Text(
+                                text = if (cfg.shape == CoverShape.ROUNDED) "Kotak" else "Bulat",
+                                style = Au.type.small.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium),
+                                color = Au.colors.text,
+                            )
+                            Icon(
+                                imageVector = AuIcons.ChevronDown,
+                                contentDescription = null,
+                                tint = Au.colors.muted,
+                                modifier = Modifier.size(13.dp),
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = DividerHairline, modifier = Modifier.padding(horizontal = 16.dp))
+
+                    val sizeLabel =
+                        when {
+                            cfg.size < 0.92f -> "Kecil"
+                            cfg.size > 1.07f -> "Besar"
+                            else -> "Sedang"
+                        }
+                    AturRow(
+                        icon = AuIcons.Location,
+                        title = "Letak dan ukuran",
+                        value = sizeLabel,
+                        onClick = { activeSheet = AturSheet.LETAK_UKURAN },
+                    )
+                    HorizontalDivider(color = DividerHairline, modifier = Modifier.padding(horizontal = 16.dp))
+
+                    val tapLabel =
+                        when (cfg.tap) {
+                            TapAction.EXPAND -> "Buka kartu"
+                            TapAction.OPEN_APP -> "Buka Valora"
+                            TapAction.PLAY_PAUSE -> "Putar/jeda"
+                        }
+                    AturRow(
+                        icon = AuIcons.Hand,
+                        title = "Sentuhan",
+                        value = tapLabel,
+                        onClick = { activeSheet = AturSheet.SENTUHAN },
+                    )
+                }
+            }
+
+            // Section 5: Standalone Reset Card
+            MatteCard {
+                Row(
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .clickable {
+                                co.launch {
+                                    val enabled = prefs.now(IslandPrefs.Enabled)
+                                    for (p in IslandPrefs.all) IslandPrefs.reset(prefs, p)
+                                    prefs.set(IslandPrefs.Enabled, enabled)
+                                    Toast.makeText(context, "Dynamic Island diatur ulang", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconBadge(AuIcons.Restore)
+                    Spacer(Modifier.width(14.dp))
+                    Text(
+                        text = "Atur ulang Dynamic Island",
+                        style = Au.type.body.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
+                        color = Au.colors.text,
+                    )
+                }
+            }
+
+            // Section 6: Widget
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionLabel("Widget")
+                MatteCard {
+                    com.valora.music.feature.widget.WidgetPinRow()
+                }
+            }
+
+            Spacer(Modifier.height(20.dp))
         }
-        // presets: the title is the active preset (or "custom look"), then the chips
-        SettingsSection(R.string.island_group_presets) {
-            val active = Preset.entries.firstOrNull { presetConfig(it, cfg) == cfg }
-            Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 14.dp)) {
-                Text(stringResource(active?.label ?: R.string.island_preset_custom), style = com.valora.music.ui.settings.rowTitleStyle(), color = Au.colors.text, modifier = Modifier.padding(horizontal = 16.dp))
-                Text(stringResource(R.string.island_presets_hint), style = com.valora.music.ui.settings.rowSubStyle(), color = Au.colors.muted, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 12.dp))
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (p in Preset.entries) {
-                        PresetChip(stringResource(p.label), p == active) { co.launch { applyPreset(prefs, presetConfig(p, IslandConfig.read(prefs))) } }
+    }
+
+    // ---- Drill-down Bottom Sheets for each "Atur" category --------------------------------------------------------
+    activeSheet?.let { sheet ->
+        AuSheet(onDismiss = { activeSheet = null }) {
+            Column(
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .heightIn(max = 560.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = 24.dp),
+            ) {
+                val titleText =
+                    when (sheet) {
+                        AturSheet.WARNA_CAHAYA -> "Warna dan cahaya"
+                        AturSheet.KAPSUL -> "Kapsul"
+                        AturSheet.KARTU -> "Kartu"
+                        AturSheet.SAMPUL -> "Sampul"
+                        AturSheet.LETAK_UKURAN -> "Letak dan ukuran"
+                        AturSheet.SENTUHAN -> "Sentuhan"
+                    }
+                Text(
+                    text = titleText,
+                    style = Au.type.title.copy(fontSize = 19.sp, fontWeight = FontWeight.Bold),
+                    color = Au.colors.text,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                )
+
+                when (sheet) {
+                    AturSheet.WARNA_CAHAYA -> {
+                        Slide(R.string.island_roundness, cfg.roundness, 0f..100f, 0, "${cfg.roundness.roundToInt()}%", h, AuIcons.Crop, { draft = cfg.copy(roundness = it) }) { put(IslandPrefs.Roundness, it); draft = null }
+                        Slide(R.string.island_opacity, cfg.opacity, 60f..100f, 0, "${cfg.opacity.roundToInt()}%", h, AuIcons.Contrast, { draft = cfg.copy(opacity = it) }) { put(IslandPrefs.Opacity, it); draft = null }
+                        if (cfg.style == IslandStyle.LIQUID) {
+                            Slide(R.string.island_cover_blur, cfg.coverBlur, 0f..100f, 0, "${cfg.coverBlur.roundToInt()}%", h, AuIcons.Contrast, { draft = cfg.copy(coverBlur = it) }) { put(IslandPrefs.CoverBlur, it); draft = null }
+                        }
+                        if (cfg.style == IslandStyle.LIQUID || cfg.style == IslandStyle.GLASS) {
+                            Slide(R.string.island_shine, cfg.shine, 0f..100f, 0, "${cfg.shine.roundToInt()}%", h, AuIcons.Gradient, { draft = cfg.copy(shine = it) }) { put(IslandPrefs.Shine, it); draft = null }
+                        }
+                        if (cfg.style == IslandStyle.CUSTOM) {
+                            ColorRow(R.string.island_top_color, cfg.customTop, h) { picker = IslandPrefs.CustomTop to false }
+                            ColorRow(R.string.island_bottom_color, cfg.customBottom, h) { picker = IslandPrefs.CustomBottom to false }
+                        }
+                        ColorRow(R.string.island_text_color, cfg.textColor, h) { picker = IslandPrefs.TextColor to true }
+                        ColorRow(R.string.island_accent_color, cfg.accentColor, h, suffix = stringResource(R.string.island_accent_suffix)) { picker = IslandPrefs.AccentColor to true }
+                        val borderStops = listOf(-1f, 0f, 1f, 2f, 3f, 4f)
+                        val borderIndex = borderStops.indexOfFirst { it == cfg.borderWidth }.coerceAtLeast(0)
+                        val borderText =
+                            when {
+                                cfg.borderWidth < 0f -> stringResource(R.string.island_border_auto)
+                                cfg.borderWidth == 0f -> stringResource(R.string.island_border_none)
+                                else -> stringResource(R.string.island_dp, cfg.borderWidth.toInt())
+                            }
+                        Slide(R.string.island_border_width, borderIndex.toFloat(), 0f..5f, 4, borderText, h, AuIcons.Crop, { draft = cfg.copy(borderWidth = borderStops[it.roundToInt().coerceIn(0, 5)]) }) {
+                            put(IslandPrefs.BorderWidth, borderStops[it.roundToInt().coerceIn(0, 5)])
+                            draft = null
+                        }
+                        if (cfg.borderWidth != 0f) ColorRow(R.string.island_border_color, cfg.borderColor, h) { picker = IslandPrefs.BorderColor to true }
+                        Toggle(R.string.island_glow, stringResource(R.string.island_glow_sub), cfg.glow, h, icon = AuIcons.Gradient) { put(IslandPrefs.Glow, it) }
+                        if (cfg.glow) {
+                            Slide(R.string.island_glow_intensity, cfg.glowIntensity, 0f..100f, 0, "${cfg.glowIntensity.roundToInt()}%", h, AuIcons.Tune, { draft = cfg.copy(glowIntensity = it) }) { put(IslandPrefs.GlowIntensity, it); draft = null }
+                            Choice(R.string.island_glow_color, GlowColor.entries, cfg.glowTint, h, icon = AuIcons.Palette, label = {
+                                stringResource(
+                                    when (it) {
+                                        GlowColor.COVER -> R.string.island_glow_cover
+                                        GlowColor.ACCENT -> R.string.island_glow_accent
+                                        GlowColor.WHITE -> R.string.island_white
+                                    },
+                                )
+                            }) { put(IslandPrefs.GlowTint, it) }
+                        }
+                    }
+
+                    AturSheet.KAPSUL -> {
+                        Choice(R.string.island_content, PillContent.entries, cfg.content, h, icon = AuIcons.Lyrics, label = { contentName(it) }) { put(IslandPrefs.Content, it) }
+                        Slide(R.string.island_width, cfg.pillWidth, 80f..320f, 0, stringResource(R.string.island_dp, cfg.pillWidth.roundToInt()), h, AuIcons.Fullscreen, { draft = cfg.copy(pillWidth = it) }) { put(IslandPrefs.PillWidth, it.roundToInt().toFloat()); draft = null }
+                        Slide(R.string.island_height, cfg.pillHeight, 24f..64f, 0, stringResource(R.string.island_dp, cfg.pillHeight.roundToInt()), h, AuIcons.Tune, { draft = cfg.copy(pillHeight = it) }) { put(IslandPrefs.PillHeight, it.roundToInt().toFloat()); draft = null }
+                        Choice(R.string.island_mode, PositionMode.entries, cfg.mode, h, icon = AuIcons.LinearScale, label = { stringResource(if (it == PositionMode.ATTACHED) R.string.island_mode_attached else R.string.island_mode_floating) }) { put(IslandPrefs.Mode, it) }
+                        Toggle(R.string.island_fit_camera, null, cfg.fitCamera, h, icon = AuIcons.Lyrics) { put(IslandPrefs.FitCamera, it) }
+                        Slide(R.string.island_camera_gap, cfg.cameraGap, 16f..80f, 0, stringResource(R.string.island_dp, cfg.cameraGap.roundToInt()), h, AuIcons.Tune, { draft = cfg.copy(cameraGap = it) }) { put(IslandPrefs.CameraGap, it.roundToInt().toFloat()); draft = null }
+                        Choice(R.string.island_eq_style, listOf(EqStyle.BARS, EqStyle.WAVE, EqStyle.DOTS), cfg.equalizer, h, icon = AuIcons.GraphicEq, label = {
+                            stringResource(
+                                when (it) {
+                                    EqStyle.BARS -> R.string.island_eq_bars
+                                    EqStyle.WAVE -> R.string.island_eq_wave
+                                    EqStyle.DOTS -> R.string.island_eq_dots
+                                },
+                            )
+                        }) { put(IslandPrefs.Equalizer, it) }
+                        Choice(R.string.island_eq_color, EqColor.entries, cfg.eqTint, h, icon = AuIcons.Equalizer, label = { stringResource(if (it == EqColor.WHITE) R.string.island_white else R.string.island_eq_cover) }) { put(IslandPrefs.EqTint, it) }
+                    }
+
+                    AturSheet.KARTU -> {
+                        Choice(R.string.island_layout, CardLayout.entries, cfg.layout, h, icon = AuIcons.Grid, label = { stringResource(if (it == CardLayout.ROW) R.string.island_layout_row else R.string.island_layout_card) }, desc = { stringResource(if (it == CardLayout.ROW) R.string.island_layout_row_desc else R.string.island_layout_card_desc) }) { put(IslandPrefs.Layout, it) }
+                        Slide(R.string.island_card_width, cfg.cardWidth, 240f..420f, 0, stringResource(R.string.island_dp, cfg.cardWidth.roundToInt()), h, AuIcons.Fullscreen, { draft = cfg.copy(cardWidth = it) }) { put(IslandPrefs.CardWidth, it.roundToInt().toFloat()); draft = null }
+                        Toggle(R.string.island_same_roundness, null, cfg.sameRoundness, h, icon = AuIcons.Crop) { on ->
+                            put(IslandPrefs.SameRoundness, on)
+                            if (!on) put(IslandPrefs.CardRoundness, cfg.roundness)
+                        }
+                        if (!cfg.sameRoundness) Slide(R.string.island_card_roundness, cfg.cardRoundness, 0f..100f, 0, "${cfg.cardRoundness.roundToInt()}%", h, AuIcons.Crop, { draft = cfg.copy(cardRoundness = it) }) { put(IslandPrefs.CardRoundness, it); draft = null }
+                        Slide(R.string.island_cover_size, cfg.coverSize, 70f..140f, 0, "${cfg.coverSize.roundToInt()}%", h, AuIcons.Album, { draft = cfg.copy(coverSize = it) }) { put(IslandPrefs.CoverSize, it.roundToInt().toFloat()); draft = null }
+                        Slide(R.string.island_text_size, cfg.textSize, 70f..140f, 0, "${cfg.textSize.roundToInt()}%", h, AuIcons.Lyrics, { draft = cfg.copy(textSize = it) }) { put(IslandPrefs.TextSize, it.roundToInt().toFloat()); draft = null }
+                        Toggle(R.string.island_show_artist, null, cfg.showArtist, h, icon = AuIcons.Music) { put(IslandPrefs.ShowArtist, it) }
+                        Toggle(R.string.island_show_progress, stringResource(R.string.island_show_progress_sub), cfg.showProgress && cfg.layout == CardLayout.CARD, h, enabled = cfg.layout == CardLayout.CARD, icon = AuIcons.LinearScale) { put(IslandPrefs.ShowProgress, it) }
+                        Toggle(R.string.island_show_lyrics, null, cfg.showLyrics, h, icon = AuIcons.Lyrics) { put(IslandPrefs.ShowLyrics, it) }
+                        Toggle(R.string.island_show_buttons, null, cfg.showButtons, h, icon = AuIcons.Play) { put(IslandPrefs.ShowButtons, it) }
+                        Choice(R.string.island_button_style, ButtonStyle.entries, cfg.buttons, h, icon = AuIcons.SkipNext, enabled = cfg.showButtons, label = { stringResource(if (it == ButtonStyle.OUTLINE) R.string.island_button_outline else R.string.island_button_filled) }) { put(IslandPrefs.Buttons, it) }
+                    }
+
+                    AturSheet.SAMPUL -> {
+                        Choice(R.string.island_cover_shape, CoverShape.entries, cfg.shape, h, icon = AuIcons.Album, label = { stringResource(if (it == CoverShape.CIRCLE) R.string.island_shape_circle else R.string.island_shape_rounded) }) { put(IslandPrefs.Shape, it) }
+                        if (cfg.shape == CoverShape.CIRCLE) {
+                            Toggle(R.string.island_spin, stringResource(R.string.island_spin_sub), cfg.spin, h, icon = AuIcons.Sync) { put(IslandPrefs.Spin, it) }
+                        }
+                    }
+
+                    AturSheet.LETAK_UKURAN -> {
+                        ActionRow(R.string.island_place, stringResource(R.string.island_place_sub), icon = AuIcons.Island) {
+                            activeSheet = null
+                            placing = true
+                        }
+                        val xText =
+                            when {
+                                abs(cfg.x) < 0.005f -> stringResource(R.string.island_center)
+                                cfg.x < 0 -> stringResource(R.string.island_left_pct, (-cfg.x * 100).roundToInt())
+                                else -> stringResource(R.string.island_right_pct, (cfg.x * 100).roundToInt())
+                            }
+                        Slide(R.string.island_horizontal, cfg.x, -1f..1f, 0, xText, h, AuIcons.Drag, { v -> draft = cfg.copy(x = if (abs(v) < 0.04f) 0f else v) }) { v ->
+                            put(IslandPrefs.X, if (abs(v) < 0.04f) 0f else v)
+                            draft = null
+                        }
+                        Slide(R.string.island_shift, cfg.shift, -80f..80f, 0, stringResource(R.string.island_dp, cfg.shift.roundToInt()), h, AuIcons.Drag, { draft = cfg.copy(shift = it.roundToInt().toFloat()) }) { put(IslandPrefs.Shift, it.roundToInt().toFloat()); draft = null }
+                        val pos = if (cfg.distance <= 0f) 0.5f + cfg.distance / 120f else 0.5f + cfg.distance / 1400f
+                        fun fromPos(p: Float): Float {
+                            if (abs(p - 0.5f) < 0.02f) return 0f
+                            return if (p < 0.5f) (p - 0.5f) * 120f else (p - 0.5f) * 1400f
+                        }
+                        Slide(R.string.island_distance, pos, 0f..1f, 0, stringResource(R.string.island_dp, cfg.distance.roundToInt()), h, AuIcons.Tune, { draft = cfg.copy(distance = fromPos(it).roundToInt().toFloat()) }) {
+                            put(IslandPrefs.Distance, fromPos(it).roundToInt().toFloat())
+                            draft = null
+                        }
+                        val sizes = listOf(0.85f, 1f, 1.15f)
+                        val sizeIndex = sizes.indexOfFirst { abs(it - cfg.size) < 0.01f }.let { if (it < 0) 1 else it }
+                        val sizeText = stringResource(listOf(R.string.island_size_small, R.string.island_size_normal, R.string.island_size_large)[sizeIndex])
+                        Slide(R.string.island_size, sizeIndex.toFloat(), 0f..2f, 1, sizeText, h, AuIcons.Island, { draft = cfg.copy(size = sizes[it.roundToInt().coerceIn(0, 2)]) }) {
+                            put(IslandPrefs.Size, sizes[it.roundToInt().coerceIn(0, 2)])
+                            draft = null
+                        }
+                        ActionRow(R.string.island_fit_front_camera, stringResource(R.string.island_fit_front_camera_sub), icon = AuIcons.Island) { fitToCamera(context, prefs, cfg) }
+                        ActionRow(R.string.island_reset_position, stringResource(R.string.island_reset_position_sub), icon = AuIcons.Restore) {
+                            co.launch {
+                                prefs.set(IslandPrefs.X, 0f)
+                                prefs.set(IslandPrefs.Distance, 6f)
+                                prefs.set(IslandPrefs.Shift, 0f)
+                            }
+                        }
+                    }
+
+                    AturSheet.SENTUHAN -> {
+                        Slide(R.string.island_auto_close, cfg.autoClose, 2f..15f, 12, stringResource(R.string.island_seconds, cfg.autoClose.roundToInt()), h, AuIcons.Timer, { draft = cfg.copy(autoClose = it) }) { put(IslandPrefs.AutoClose, it.roundToInt().toFloat()); draft = null }
+                        Choice(R.string.island_tap, TapAction.entries, cfg.tap, h, icon = AuIcons.Island, label = {
+                            stringResource(
+                                when (it) {
+                                    TapAction.EXPAND -> R.string.island_tap_expand
+                                    TapAction.OPEN_APP -> R.string.island_tap_open
+                                    TapAction.PLAY_PAUSE -> R.string.island_tap_play
+                                },
+                            )
+                        }) { put(IslandPrefs.Tap, it) }
+                        Choice(R.string.island_long_press, LongPressAction.entries, cfg.longPress, h, icon = AuIcons.Drag, label = { stringResource(if (it == LongPressAction.HIDE) R.string.island_long_hide else R.string.island_long_drag) }) { put(IslandPrefs.LongPress, it) }
+                        Toggle(R.string.island_haptics, null, cfg.haptics, h, icon = AuIcons.Tune) { put(IslandPrefs.Haptics, it) }
+                        HorizontalDivider(color = DividerHairline, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                        com.valora.music.ui.settings.InfoRow(stringResource(R.string.island_help_swipe), icon = AuIcons.Swipe)
+                        com.valora.music.ui.settings.InfoRow(stringResource(R.string.island_help_card), icon = AuIcons.Island)
                     }
                 }
             }
         }
-        // previews
-        SettingsSection(R.string.island_group_preview) {
-            Text(stringResource(R.string.island_preview_hint), style = com.valora.music.ui.settings.rowSubStyle(), color = Au.colors.muted, modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp))
-        }
-        Previews(cfg)
-        SettingsSection(R.string.island_group_look) {
-            Choice(R.string.island_style, IslandStyle.entries, cfg.style, h, icon = AuIcons.Palette, label = { styleName(it) }, desc = { styleDesc(it) }) { put(IslandPrefs.Style, it) }
-            Slide(R.string.island_roundness, cfg.roundness, 0f..100f, 0, "${cfg.roundness.roundToInt()}%", h, AuIcons.Crop, { draft = cfg.copy(roundness = it) }) { put(IslandPrefs.Roundness, it); draft = null }
-            Slide(R.string.island_opacity, cfg.opacity, 60f..100f, 0, "${cfg.opacity.roundToInt()}%", h, AuIcons.Contrast, { draft = cfg.copy(opacity = it) }) { put(IslandPrefs.Opacity, it); draft = null }
-            if (cfg.style == IslandStyle.LIQUID) {
-                Slide(R.string.island_cover_blur, cfg.coverBlur, 0f..100f, 0, "${cfg.coverBlur.roundToInt()}%", h, AuIcons.Contrast, { draft = cfg.copy(coverBlur = it) }) { put(IslandPrefs.CoverBlur, it); draft = null }
-            }
-            if (cfg.style == IslandStyle.LIQUID || cfg.style == IslandStyle.GLASS) {
-                Slide(R.string.island_shine, cfg.shine, 0f..100f, 0, "${cfg.shine.roundToInt()}%", h, AuIcons.Gradient, { draft = cfg.copy(shine = it) }) { put(IslandPrefs.Shine, it); draft = null }
-            }
-            if (cfg.style == IslandStyle.CUSTOM) {
-                ColorRow(R.string.island_top_color, cfg.customTop, h) { picker = IslandPrefs.CustomTop to false }
-                ColorRow(R.string.island_bottom_color, cfg.customBottom, h) { picker = IslandPrefs.CustomBottom to false }
-            }
-            ColorRow(R.string.island_text_color, cfg.textColor, h) { picker = IslandPrefs.TextColor to true }
-            ColorRow(R.string.island_accent_color, cfg.accentColor, h, suffix = stringResource(R.string.island_accent_suffix)) { picker = IslandPrefs.AccentColor to true }
-            val borderStops = listOf(-1f, 0f, 1f, 2f, 3f, 4f)
-            val borderIndex = borderStops.indexOfFirst { it == cfg.borderWidth }.coerceAtLeast(0)
-            val borderText =
-                when {
-                    cfg.borderWidth < 0f -> stringResource(R.string.island_border_auto)
-                    cfg.borderWidth == 0f -> stringResource(R.string.island_border_none)
-                    else -> stringResource(R.string.island_dp, cfg.borderWidth.toInt())
-                }
-            Slide(R.string.island_border_width, borderIndex.toFloat(), 0f..5f, 4, borderText, h, AuIcons.Crop, { draft = cfg.copy(borderWidth = borderStops[it.roundToInt().coerceIn(0, 5)]) }) {
-                put(IslandPrefs.BorderWidth, borderStops[it.roundToInt().coerceIn(0, 5)])
-                draft = null
-            }
-            if (cfg.borderWidth != 0f) ColorRow(R.string.island_border_color, cfg.borderColor, h) { picker = IslandPrefs.BorderColor to true }
-            Toggle(R.string.island_glow, stringResource(R.string.island_glow_sub), cfg.glow, h, icon = AuIcons.Gradient) { put(IslandPrefs.Glow, it) }
-            if (cfg.glow) {
-                Slide(R.string.island_glow_intensity, cfg.glowIntensity, 0f..100f, 0, "${cfg.glowIntensity.roundToInt()}%", h, AuIcons.Tune, { draft = cfg.copy(glowIntensity = it) }) { put(IslandPrefs.GlowIntensity, it); draft = null }
-                Choice(R.string.island_glow_color, GlowColor.entries, cfg.glowTint, h, icon = AuIcons.Palette, label = {
-                    stringResource(
-                        when (it) {
-                            GlowColor.COVER -> R.string.island_glow_cover
-                            GlowColor.ACCENT -> R.string.island_glow_accent
-                            GlowColor.WHITE -> R.string.island_white
-                        },
-                    )
-                }) { put(IslandPrefs.GlowTint, it) }
-            }
-            Choice(R.string.island_cover_shape, CoverShape.entries, cfg.shape, h, icon = AuIcons.Album, label = { stringResource(if (it == CoverShape.CIRCLE) R.string.island_shape_circle else R.string.island_shape_rounded) }) { put(IslandPrefs.Shape, it) }
-            if (cfg.shape == CoverShape.CIRCLE) Toggle(R.string.island_spin, stringResource(R.string.island_spin_sub), cfg.spin, h, icon = AuIcons.Sync) { put(IslandPrefs.Spin, it) }
-        }
-        SettingsSection(R.string.island_group_pill) {
-            Slide(R.string.island_width, cfg.pillWidth, 80f..320f, 0, stringResource(R.string.island_dp, cfg.pillWidth.roundToInt()), h, AuIcons.Fullscreen, { draft = cfg.copy(pillWidth = it) }) { put(IslandPrefs.PillWidth, it.roundToInt().toFloat()); draft = null }
-            Slide(R.string.island_height, cfg.pillHeight, 24f..64f, 0, stringResource(R.string.island_dp, cfg.pillHeight.roundToInt()), h, AuIcons.Tune, { draft = cfg.copy(pillHeight = it) }) { put(IslandPrefs.PillHeight, it.roundToInt().toFloat()); draft = null }
-            Choice(R.string.island_mode, PositionMode.entries, cfg.mode, h, icon = AuIcons.LinearScale, label = { stringResource(if (it == PositionMode.ATTACHED) R.string.island_mode_attached else R.string.island_mode_floating) }) { put(IslandPrefs.Mode, it) }
-            Choice(R.string.island_content, PillContent.entries, cfg.content, h, icon = AuIcons.Lyrics, label = { contentName(it) }) { put(IslandPrefs.Content, it) }
-            // always shown, as in the old app
-            Toggle(R.string.island_fit_camera, null, cfg.fitCamera, h, icon = AuIcons.Lyrics) { put(IslandPrefs.FitCamera, it) }
-            Slide(R.string.island_camera_gap, cfg.cameraGap, 16f..80f, 0, stringResource(R.string.island_dp, cfg.cameraGap.roundToInt()), h, AuIcons.Tune, { draft = cfg.copy(cameraGap = it) }) { put(IslandPrefs.CameraGap, it.roundToInt().toFloat()); draft = null }
-            Choice(R.string.island_eq_style, listOf(EqStyle.BARS, EqStyle.WAVE, EqStyle.DOTS), cfg.equalizer, h, icon = AuIcons.GraphicEq, label = {
-                stringResource(
-                    when (it) {
-                        EqStyle.BARS -> R.string.island_eq_bars
-                        EqStyle.WAVE -> R.string.island_eq_wave
-                        EqStyle.DOTS -> R.string.island_eq_dots
-                    },
-                )
-            }) { put(IslandPrefs.Equalizer, it) }
-            Choice(R.string.island_eq_color, EqColor.entries, cfg.eqTint, h, icon = AuIcons.Equalizer, label = { stringResource(if (it == EqColor.WHITE) R.string.island_white else R.string.island_eq_cover) }) { put(IslandPrefs.EqTint, it) }
-        }
-        SettingsSection(R.string.island_group_card) {
-            Choice(R.string.island_layout, CardLayout.entries, cfg.layout, h, icon = AuIcons.Grid, label = { stringResource(if (it == CardLayout.ROW) R.string.island_layout_row else R.string.island_layout_card) }, desc = { stringResource(if (it == CardLayout.ROW) R.string.island_layout_row_desc else R.string.island_layout_card_desc) }) { put(IslandPrefs.Layout, it) }
-            Slide(R.string.island_card_width, cfg.cardWidth, 240f..420f, 0, stringResource(R.string.island_dp, cfg.cardWidth.roundToInt()), h, AuIcons.Fullscreen, { draft = cfg.copy(cardWidth = it) }) { put(IslandPrefs.CardWidth, it.roundToInt().toFloat()); draft = null }
-            Toggle(R.string.island_same_roundness, null, cfg.sameRoundness, h, icon = AuIcons.Crop) { on ->
-                put(IslandPrefs.SameRoundness, on)
-                if (!on) put(IslandPrefs.CardRoundness, cfg.roundness)
-            }
-            if (!cfg.sameRoundness) Slide(R.string.island_card_roundness, cfg.cardRoundness, 0f..100f, 0, "${cfg.cardRoundness.roundToInt()}%", h, AuIcons.Crop, { draft = cfg.copy(cardRoundness = it) }) { put(IslandPrefs.CardRoundness, it); draft = null }
-            Slide(R.string.island_cover_size, cfg.coverSize, 70f..140f, 0, "${cfg.coverSize.roundToInt()}%", h, AuIcons.Album, { draft = cfg.copy(coverSize = it) }) { put(IslandPrefs.CoverSize, it.roundToInt().toFloat()); draft = null }
-            Slide(R.string.island_text_size, cfg.textSize, 70f..140f, 0, "${cfg.textSize.roundToInt()}%", h, AuIcons.Lyrics, { draft = cfg.copy(textSize = it) }) { put(IslandPrefs.TextSize, it.roundToInt().toFloat()); draft = null }
-            Toggle(R.string.island_show_artist, null, cfg.showArtist, h, icon = AuIcons.Music) { put(IslandPrefs.ShowArtist, it) }
-            Toggle(R.string.island_show_progress, stringResource(R.string.island_show_progress_sub), cfg.showProgress && cfg.layout == CardLayout.CARD, h, enabled = cfg.layout == CardLayout.CARD, icon = AuIcons.LinearScale) { put(IslandPrefs.ShowProgress, it) }
-            Toggle(R.string.island_show_lyrics, null, cfg.showLyrics, h, icon = AuIcons.Lyrics) { put(IslandPrefs.ShowLyrics, it) }
-            Toggle(R.string.island_show_buttons, null, cfg.showButtons, h, icon = AuIcons.Play) { put(IslandPrefs.ShowButtons, it) }
-            Choice(R.string.island_button_style, ButtonStyle.entries, cfg.buttons, h, icon = AuIcons.SkipNext, enabled = cfg.showButtons, label = { stringResource(if (it == ButtonStyle.OUTLINE) R.string.island_button_outline else R.string.island_button_filled) }) { put(IslandPrefs.Buttons, it) }
-        }
-        SettingsSection(R.string.island_group_behaviour) {
-            Slide(R.string.island_auto_close, cfg.autoClose, 2f..15f, 12, stringResource(R.string.island_seconds, cfg.autoClose.roundToInt()), h, AuIcons.Timer, { draft = cfg.copy(autoClose = it) }) { put(IslandPrefs.AutoClose, it.roundToInt().toFloat()); draft = null }
-            Choice(R.string.island_tap, TapAction.entries, cfg.tap, h, icon = AuIcons.Island, label = {
-                stringResource(
-                    when (it) {
-                        TapAction.EXPAND -> R.string.island_tap_expand
-                        TapAction.OPEN_APP -> R.string.island_tap_open
-                        TapAction.PLAY_PAUSE -> R.string.island_tap_play
-                    },
-                )
-            }) { put(IslandPrefs.Tap, it) }
-            Choice(R.string.island_long_press, LongPressAction.entries, cfg.longPress, h, icon = AuIcons.Drag, label = { stringResource(if (it == LongPressAction.HIDE) R.string.island_long_hide else R.string.island_long_drag) }) { put(IslandPrefs.LongPress, it) }
-            Toggle(R.string.island_haptics, null, cfg.haptics, h, icon = AuIcons.Tune) { put(IslandPrefs.Haptics, it) }
-        }
-        SettingsSection(R.string.island_group_position) {
-            ActionRow(R.string.island_place, stringResource(R.string.island_place_sub), icon = AuIcons.Island) { placing = true }
-            val xText =
-                when {
-                    abs(cfg.x) < 0.005f -> stringResource(R.string.island_center)
-                    cfg.x < 0 -> stringResource(R.string.island_left_pct, (-cfg.x * 100).roundToInt())
-                    else -> stringResource(R.string.island_right_pct, (cfg.x * 100).roundToInt())
-                }
-            Slide(R.string.island_horizontal, cfg.x, -1f..1f, 0, xText, h, AuIcons.Drag, { v -> draft = cfg.copy(x = if (abs(v) < 0.04f) 0f else v) }) { v ->
-                put(IslandPrefs.X, if (abs(v) < 0.04f) 0f else v)
-                draft = null
-            }
-            Slide(R.string.island_shift, cfg.shift, -80f..80f, 0, stringResource(R.string.island_dp, cfg.shift.roundToInt()), h, AuIcons.Drag, { draft = cfg.copy(shift = it.roundToInt().toFloat()) }) { put(IslandPrefs.Shift, it.roundToInt().toFloat()); draft = null }
-            // 0 sits in the middle: the left half covers -60..0, the right half 0..700; it snaps to 0 near the middle
-            val pos = if (cfg.distance <= 0f) 0.5f + cfg.distance / 120f else 0.5f + cfg.distance / 1400f
-            fun fromPos(p: Float): Float {
-                if (abs(p - 0.5f) < 0.02f) return 0f
-                return if (p < 0.5f) (p - 0.5f) * 120f else (p - 0.5f) * 1400f
-            }
-            Slide(R.string.island_distance, pos, 0f..1f, 0, stringResource(R.string.island_dp, cfg.distance.roundToInt()), h, AuIcons.Tune, { draft = cfg.copy(distance = fromPos(it).roundToInt().toFloat()) }) {
-                put(IslandPrefs.Distance, fromPos(it).roundToInt().toFloat())
-                draft = null
-            }
-            // a 3-stop slider: Kecil / Normal / Besar
-            val sizes = listOf(0.85f, 1f, 1.15f)
-            val sizeIndex = sizes.indexOfFirst { abs(it - cfg.size) < 0.01f }.let { if (it < 0) 1 else it }
-            val sizeText = stringResource(listOf(R.string.island_size_small, R.string.island_size_normal, R.string.island_size_large)[sizeIndex])
-            Slide(R.string.island_size, sizeIndex.toFloat(), 0f..2f, 1, sizeText, h, AuIcons.Island, { draft = cfg.copy(size = sizes[it.roundToInt().coerceIn(0, 2)]) }) {
-                put(IslandPrefs.Size, sizes[it.roundToInt().coerceIn(0, 2)])
-                draft = null
-            }
-            ActionRow(R.string.island_fit_front_camera, stringResource(R.string.island_fit_front_camera_sub), icon = AuIcons.Island) { fitToCamera(context, prefs, cfg) }
-            ActionRow(R.string.island_reset_position, stringResource(R.string.island_reset_position_sub), icon = AuIcons.Restore) {
-                co.launch {
-                    prefs.set(IslandPrefs.X, 0f)
-                    prefs.set(IslandPrefs.Distance, 6f)
-                    prefs.set(IslandPrefs.Shift, 0f)
-                }
-            }
-        }
-        SettingsSection(R.string.island_group_gestures) {
-            // two rows written as row titles, not tappable
-            com.valora.music.ui.settings.InfoRow(stringResource(R.string.island_help_swipe), icon = AuIcons.Swipe)
-            com.valora.music.ui.settings.InfoRow(stringResource(R.string.island_help_card), icon = AuIcons.Island)
-        }
-        SettingsSection(null) {
-            ActionRow(R.string.island_reset_all, stringResource(R.string.island_reset_all_sub), icon = AuIcons.Restore) {
-                co.launch {
-                    val enabled = prefs.now(IslandPrefs.Enabled)
-                    for (p in IslandPrefs.all) IslandPrefs.reset(prefs, p)
-                    prefs.set(IslandPrefs.Enabled, enabled)
-                }
-            }
-        }
-        SettingsSection(R.string.settings_sec_widget) { com.valora.music.feature.widget.WidgetPinRow() }
-        Spacer(Modifier.height(12.dp))
     }
+
     picker?.let { (pref, allowAuto) ->
         ColorPicker(stringResource(pickerTitle(pref)), prefs.now(pref), allowAuto, onDismiss = { picker = null }) { v ->
             prefs.put(pref, v)
             picker = null
         }
     }
-    if (placing) PlaceEditor(cfg, onDismiss = { placing = false }) { x, d ->
-        co.launch {
-            prefs.set(IslandPrefs.X, x)
-            if (!cfg.attached) prefs.set(IslandPrefs.Distance, d)
-            prefs.set(IslandPrefs.Shift, 0f)
+
+    if (placing) {
+        PlaceEditor(cfg, onDismiss = { placing = false }) { x, d ->
+            co.launch {
+                prefs.set(IslandPrefs.X, x)
+                if (!cfg.attached) prefs.set(IslandPrefs.Distance, d)
+                prefs.set(IslandPrefs.Shift, 0f)
+            }
+            placing = false
         }
-        placing = false
     }
 }
+
+// ---- Reusable Matte UI Building Blocks ---------------------------------------------------------------------------
+
+@Composable
+private fun MatteCard(content: @Composable ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(22.dp)
+    Column(
+        modifier =
+            Modifier.fillMaxWidth()
+                .clip(shape)
+                .background(CardBg)
+                .border(1.dp, CardBorder, shape),
+        content = content,
+    )
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(
+        text = text,
+        style = Au.type.small.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
+        color = Au.colors.muted,
+        modifier = Modifier.padding(start = 6.dp),
+    )
+}
+
+@Composable
+private fun SubGroupLabel(text: String) {
+    Text(
+        text = text,
+        style = Au.type.small.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
+        color = Au.colors.muted.copy(alpha = 0.85f),
+    )
+}
+
+@Composable
+private fun IconBadge(icon: ImageVector) {
+    Box(
+        modifier =
+            Modifier.size(36.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(IconBadgeBg),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.88f),
+            modifier = Modifier.size(19.dp),
+        )
+    }
+}
+
+@Composable
+private fun AturRow(
+    icon: ImageVector,
+    title: String,
+    value: String?,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier.fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconBadge(icon)
+        Spacer(Modifier.width(14.dp))
+        Text(
+            text = title,
+            style = Au.type.body.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
+            color = Au.colors.text,
+            modifier = Modifier.weight(1f),
+        )
+        if (!value.isNullOrEmpty()) {
+            Text(
+                text = value,
+                style = Au.type.small.copy(fontSize = 13.sp),
+                color = Au.colors.muted,
+            )
+            Spacer(Modifier.width(4.dp))
+        }
+        Icon(
+            imageVector = AuIcons.ChevronRight,
+            contentDescription = null,
+            tint = Au.colors.muted.copy(alpha = 0.7f),
+            modifier = Modifier.size(16.dp),
+        )
+    }
+}
+
+@Composable
+private fun RadioIndicator(selected: Boolean) {
+    if (selected) {
+        Box(
+            modifier =
+                Modifier.size(20.dp)
+                    .clip(CircleShape)
+                    .background(Color.White),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = AuIcons.Check,
+                contentDescription = null,
+                tint = Color(0xFF0E1014),
+                modifier = Modifier.size(13.dp),
+            )
+        }
+    } else {
+        Box(
+            modifier =
+                Modifier.size(20.dp)
+                    .border(1.5.dp, Color.White.copy(alpha = 0.28f), CircleShape),
+        )
+    }
+}
+
+// ---- Visual Style Card (Polos / Kaca / Warna) -------------------------------------------------------------------
+
+@Composable
+private fun StyleChoiceTile(
+    label: String,
+    style: IslandStyle,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = modifier.clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        val shape = RoundedCornerShape(16.dp)
+        Box(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .height(74.dp)
+                    .clip(shape)
+                    .background(TileBg)
+                    .border(
+                        width = if (selected) 2.dp else 1.dp,
+                        color = if (selected) Color.White else TileBorderIdle,
+                        shape = shape,
+                    ),
+            contentAlignment = Alignment.Center,
+        ) {
+            MiniPillThumbnail(style = style, compact = false)
+        }
+
+        Text(
+            text = label,
+            style = Au.type.small.copy(fontSize = 12.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal),
+            color = if (selected) Color.White else Au.colors.muted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+
+        RadioIndicator(selected)
+    }
+}
+
+// ---- Visual Preset Card (Siap pakai: Malam / Siang / Embun / Kristal / Senja) ----------------------------------
+
+@Composable
+private fun PresetVisualTile(
+    preset: IslandPreset,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val style =
+        when (preset) {
+            IslandPreset.MALAM -> IslandStyle.CLASSIC
+            IslandPreset.SIANG -> IslandStyle.LIGHT
+            IslandPreset.EMBUN -> IslandStyle.GLASS
+            IslandPreset.KRISTAL -> IslandStyle.LIQUID
+            IslandPreset.SENJA -> IslandStyle.CUSTOM
+        }
+    Column(
+        modifier = modifier.clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        val shape = RoundedCornerShape(14.dp)
+        Box(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .height(58.dp)
+                    .clip(shape)
+                    .background(TileBg)
+                    .border(
+                        width = if (selected) 2.dp else 1.dp,
+                        color = if (selected) Color.White else TileBorderIdle,
+                        shape = shape,
+                    ),
+            contentAlignment = Alignment.Center,
+        ) {
+            MiniPillThumbnail(style = style, compact = true, sunset = preset == IslandPreset.SENJA)
+        }
+
+        Text(
+            text = preset.label,
+            style = Au.type.small.copy(fontSize = 11.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal),
+            color = if (selected) Color.White else Au.colors.muted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+
+        RadioIndicator(selected)
+    }
+}
+
+/** Crisp miniature Dynamic Island pill preview drawn inside each Style & Preset tile. */
+@Composable
+private fun MiniPillThumbnail(
+    style: IslandStyle,
+    compact: Boolean,
+    sunset: Boolean = false,
+) {
+    val pillW = if (compact) 46.dp else 72.dp
+    val pillH = if (compact) 16.dp else 24.dp
+    Canvas(modifier = Modifier.size(width = pillW, height = pillH)) {
+        val r = CornerRadius(size.height / 2f, size.height / 2f)
+
+        // Subtle ambient backdrop glow for Kaca / Warna / Senja
+        when {
+            sunset -> {
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(listOf(Color(0xFF4A2545), Color(0xFF281A2E), Color(0xFF1A1424))),
+                    cornerRadius = r,
+                )
+            }
+            style == IslandStyle.CLASSIC -> {
+                drawRoundRect(color = Color(0xFF050608), cornerRadius = r)
+            }
+            style == IslandStyle.LIGHT -> {
+                drawRoundRect(color = Color(0xFFF3F4F7), cornerRadius = r)
+            }
+            style == IslandStyle.AUTO -> {
+                // Split dark-left / light-right capsule
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(
+                        0.0f to Color(0xFF0A0C10),
+                        0.48f to Color(0xFF0A0C10),
+                        0.52f to Color(0xFFF3F4F7),
+                        1.0f to Color(0xFFF3F4F7),
+                    ),
+                    cornerRadius = r,
+                )
+            }
+            style == IslandStyle.GLASS -> {
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(listOf(Color(0xFF253240), Color(0xFF1C2632), Color(0xFF1A222B))),
+                    cornerRadius = r,
+                )
+            }
+            style == IslandStyle.LIQUID -> {
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(listOf(Color(0xFF2E4960), Color(0xFF1D3548), Color(0xFF223C4C))),
+                    cornerRadius = r,
+                )
+            }
+            style == IslandStyle.COVER -> {
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(listOf(Color(0xFF203A4A), Color(0xFF152836), Color(0xFF11202B))),
+                    cornerRadius = r,
+                )
+            }
+            style == IslandStyle.CUSTOM -> {
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(listOf(Color(0xFF1F3C5A), Color(0xFF2B2246), Color(0xFF182A38))),
+                    cornerRadius = r,
+                )
+            }
+        }
+
+        // Hairline capsule border
+        val borderColor =
+            when (style) {
+                IslandStyle.LIGHT -> Color(0x22000000)
+                IslandStyle.LIQUID, IslandStyle.GLASS -> Color(0x44FFFFFF)
+                else -> Color(0x28FFFFFF)
+            }
+        drawRoundRect(
+            color = borderColor,
+            cornerRadius = r,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()),
+        )
+
+        // Left tiny album art square
+        val pad = size.height * 0.22f
+        val artSide = size.height - pad * 2f
+        drawRoundRect(
+            brush = Brush.linearGradient(listOf(Color(0xFF3FA9F5), Color(0xFF1C4E78))),
+            topLeft = Offset(pad * 1.1f, pad),
+            size = Size(artSide, artSide),
+            cornerRadius = CornerRadius(artSide * 0.26f, artSide * 0.26f),
+        )
+
+        // Right 4 tiny EQ bars
+        val eqColor =
+            when {
+                sunset -> Color(0xFFFF9F43)
+                style == IslandStyle.LIGHT -> Color(0xFFDE8B3A)
+                style == IslandStyle.AUTO -> Color(0xFFDE8B3A)
+                else -> Color(0xFFF39C4F)
+            }
+        val barCount = 4
+        val barW = max(1.2f, size.height * 0.085f)
+        val barGap = max(1.2f, size.height * 0.075f)
+        val totalEqW = barCount * barW + (barCount - 1) * barGap
+        val startX = size.width - pad * 1.25f - totalEqW
+        val heights = floatArrayOf(0.32f, 0.54f, 0.42f, 0.26f)
+        for (i in 0 until barCount) {
+            val bh = size.height * heights[i]
+            val bx = startX + i * (barW + barGap)
+            val by = (size.height - bh) / 2f
+            drawRoundRect(
+                color = eqColor,
+                topLeft = Offset(bx, by),
+                size = Size(barW, bh),
+                cornerRadius = CornerRadius(barW / 2f, barW / 2f),
+            )
+        }
+    }
+}
+
+// ---- Pinned Interactive Live Preview Stage ----------------------------------------------------------------------
+
+@Composable
+private fun PinnedIslandPreview(
+    cfg: IslandConfig,
+    open: Boolean,
+    onToggleOpen: () -> Unit,
+    showHint: Boolean,
+) {
+    val density = LocalDensity.current.density
+    val renderer = remember(density) { IslandRenderer(density) }
+    val cover = remember { sampleCover() }
+    val palette = remember(cover) { CoverPalette.of(cover) }
+    val (sw, sh) = IslandController.screenSize().let { if (it.first == 0) 1080 to 2400 else it }
+    val status = IslandController.statusBarHeight().takeIf { it > 0 } ?: (24 * density).toInt()
+    val dark = Au.colors.dark
+    val appAccent = Au.colors.accent.toArgb()
+
+    var playing by remember { mutableStateOf(true) }
+    var positionMs by remember { mutableLongStateOf(42_000L) }
+    var liquidLight by remember { mutableStateOf<Boolean?>(null) }
+    val morph = remember { Spring.morph() }
+    val page = remember { Spring.page() }
+    val since = remember { android.os.SystemClock.uptimeMillis() }
+    val tick by produceState(0L) { while (true) withFrameMillis { value = it } }
+
+    LaunchedEffect(open) { morph.animateTo(if (open) 1f else 0f) }
+    LaunchedEffect(open, cfg.autoClose) {
+        if (open) {
+            delay(((cfg.autoClose + 3) * 1000).toLong())
+            onToggleOpen()
+        }
+    }
+
+    val title = stringResource(R.string.island_sample_title)
+    val artist = stringResource(R.string.island_sample_artist)
+    val lyric = stringResource(R.string.island_sample_lyric)
+    val frame = remember { IslandFrame() }
+    val previewGeo =
+        remember(cfg, density, sw, sh, status) {
+            IslandGeometry(cfg, density, sw, sh, status, false, centerX = sw / 2f, topOverride = 18f * density)
+        }
+
+    LaunchedEffect(cfg, dark) {
+        if (cfg.style != IslandStyle.LIQUID) {
+            frame.liquidPill = null
+            frame.liquidCard = null
+            liquidLight = null
+            return@LaunchedEffect
+        }
+        delay(80)
+        val r = withContext(Dispatchers.Default) { runCatching { LiquidGlass.make(cover, previewGeo, cfg, dark) }.getOrNull() } ?: return@LaunchedEffect
+        frame.liquidPill = r.pill
+        frame.liquidCard = r.card
+        frame.liquidMix = 1f
+        liquidLight = r.light
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val scale = min(1f, (constraints.maxWidth / sw.toFloat()) * 1.04f)
+            val collapsedDp = 112f
+            val expandedDp = max(172f, ((previewGeo.card.height() * scale) / density) + 46f)
+            val animHeight by animateFloatAsState(
+                targetValue = if (open) expandedDp else collapsedDp,
+                animationSpec = spring(dampingRatio = 0.88f, stiffness = 220f),
+                label = "pinnedPreviewHeight",
+            )
+            val geoNow by rememberUpdatedState(previewGeo)
+            val scaleNow by rememberUpdatedState(scale)
+            val openNow by rememberUpdatedState(open)
+
+            val boxShape = RoundedCornerShape(24.dp)
+            Box(
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .height(animHeight.dp)
+                        .clip(boxShape)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color(0xFF1D2733), Color(0xFF121820), Color(0xFF0D1117)),
+                            ),
+                        )
+                        .border(1.dp, Color(0x16FFFFFF), boxShape)
+                        .pointerInput(Unit) {
+                            detectTapGestures { o ->
+                                if (!openNow) {
+                                    onToggleOpen()
+                                } else {
+                                    val g = geoNow
+                                    val x = (o.x - size.width / 2f) / scaleNow + g.card.centerX()
+                                    val y = (o.y - 16f * density) / scaleNow + g.card.top
+                                    when {
+                                        renderer.hitLyrics.contains(x, y) || (page.target > 0.5f && g.card.contains(x, y)) -> {
+                                            page.animateTo(if (page.target > 0.5f) 0f else 1f)
+                                        }
+                                        renderer.hitPlay.contains(x, y) -> playing = !playing
+                                        renderer.hitPrev.contains(x, y) || renderer.hitNext.contains(x, y) -> positionMs = 0L
+                                        else -> onToggleOpen()
+                                    }
+                                }
+                            }
+                        },
+            ) {
+                Canvas(Modifier.fillMaxSize()) {
+                    tick
+                    val m = morph.value()
+                    frame.morph = m
+                    frame.now = android.os.SystemClock.uptimeMillis()
+                    frame.playing = playing
+                    frame.eqLevel = if (playing) 1f else 0f
+                    frame.title = title
+                    frame.artist = artist
+                    frame.titleArtist = "$title - $artist"
+                    frame.marqueeFrom = since
+                    frame.cover = cover
+                    frame.colors = IslandColors.resolve(cfg, palette, dark, appAccent, liquidLight)
+                    frame.positionMs = positionMs
+                    frame.durationMs = 200_000
+                    frame.lyric = lyric
+                    frame.lyricFill = lyric.length * 0.45f
+                    frame.lyricsAvailable = true
+                    frame.pageLines[2] = lyric
+                    frame.lyricPage = page.value()
+                    frame.spinDeg = SpinClock.angle()
+                    frame.hasNext = true
+                    frame.holeX = Float.NaN
+
+                    // Decorative subtle status-bar dots on left + mini battery pill on right (fades out when card expands)
+                    val chromeAlpha = (1f - m * 1.4f).coerceIn(0f, 1f) * 0.28f
+                    if (chromeAlpha > 0.01f) {
+                        val barY = 28f * density
+                        for (i in 0..2) {
+                            drawCircle(
+                                color = Color.White.copy(alpha = chromeAlpha),
+                                radius = 2.6f * density,
+                                center = Offset((20f + i * 9f) * density, barY),
+                            )
+                        }
+                        drawRoundRect(
+                            color = Color.White.copy(alpha = chromeAlpha),
+                            topLeft = Offset(size.width - 36f * density, barY - 4.5f * density),
+                            size = Size(18f * density, 9f * density),
+                            cornerRadius = CornerRadius(3f * density, 3f * density),
+                        )
+                    }
+
+                    // Render live Dynamic Island centered horizontally inside preview stage
+                    drawIntoCanvas { c ->
+                        val n = c.nativeCanvas
+                        n.save()
+                        val topMargin = 16f * density
+                        n.translate(size.width / 2f, topMargin)
+                        n.scale(scale, scale)
+                        val anchorX = previewGeo.pill.centerX()
+                        val anchorY = previewGeo.pill.top
+                        renderer.draw(n, previewGeo, frame, anchorX, anchorY, cfg.opacity / 100f)
+                        n.restore()
+                    }
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = showHint,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) {
+            Text(
+                text = "Ketuk kapsul untuk membuka kartu",
+                style = Au.type.small.copy(fontSize = 12.sp),
+                color = Au.colors.muted.copy(alpha = 0.72f),
+                modifier = Modifier.fillMaxWidth().padding(start = 6.dp, top = 8.dp, bottom = 2.dp),
+            )
+        }
+    }
+}
+
+// ---- Helpers & Existing Editors ---------------------------------------------------------------------------------
+
+private fun shortContentName(c: PillContent): String =
+    when (c) {
+        PillContent.COVER_EQ -> "Sampul & EQ"
+        PillContent.COVER -> "Sampul"
+        PillContent.EQ -> "Equalizer"
+        PillContent.COVER_TITLE -> "Judul"
+        PillContent.COVER_LYRIC -> "Lirik"
+        PillContent.LYRIC -> "Lirik"
+    }
 
 /** Centres the island on the camera hole and matches its size (18.12). */
 private fun fitToCamera(context: android.content.Context, prefs: Prefs, cfg: IslandConfig) {
@@ -434,32 +1336,6 @@ private fun fitToCamera(context: android.content.Context, prefs: Prefs, cfg: Isl
 }
 
 @Composable
-private fun styleName(s: IslandStyle): String =
-    stringResource(
-        when (s) {
-            IslandStyle.CLASSIC -> R.string.island_style_classic
-            IslandStyle.GLASS -> R.string.island_style_glass
-            IslandStyle.COVER -> R.string.island_style_cover
-            IslandStyle.LIGHT -> R.string.island_style_light
-            IslandStyle.LIQUID -> R.string.island_style_liquid
-            IslandStyle.CUSTOM -> R.string.island_style_custom
-        },
-    )
-
-@Composable
-private fun styleDesc(s: IslandStyle): String =
-    stringResource(
-        when (s) {
-            IslandStyle.CLASSIC -> R.string.island_style_classic_desc
-            IslandStyle.GLASS -> R.string.island_style_glass_desc
-            IslandStyle.COVER -> R.string.island_style_cover_desc
-            IslandStyle.LIGHT -> R.string.island_style_light_desc
-            IslandStyle.LIQUID -> R.string.island_style_liquid_desc
-            IslandStyle.CUSTOM -> R.string.island_style_custom_desc
-        },
-    )
-
-@Composable
 private fun contentName(c: PillContent): String =
     stringResource(
         when (c) {
@@ -472,14 +1348,11 @@ private fun contentName(c: PillContent): String =
         },
     )
 
-// ---- rows (the app's shared row, switch and slider, so this page looks like every other settings page) -----------
-
 @Composable
 private fun Toggle(title: Int, subtitle: String?, on: Boolean, highlight: Int?, enabled: Boolean = true, icon: ImageVector? = null, onChange: (Boolean) -> Unit) {
     com.valora.music.ui.settings.ToggleRow(stringResource(title), on, { if (enabled) onChange(it) }, subtitle, icon, enabled)
 }
 
-/** The old slider row: icon, title, the value under the title and the slider under that; previews follow while dragged. */
 @Composable
 private fun Slide(title: Int, value: Float, range: ClosedFloatingPointRange<Float>, steps: Int, valueText: String, highlight: Int?, icon: ImageVector?, onDrag: (Float) -> Unit, onDone: (Float) -> Unit) {
     var local by remember { mutableFloatStateOf(value) }
@@ -502,7 +1375,6 @@ private fun Slide(title: Int, value: Float, range: ClosedFloatingPointRange<Floa
     }
 }
 
-/** The old choice row: icon, title, the value as the subtitle, chevron; the chooser has optional descriptions. */
 @Composable
 private fun <T> Choice(title: Int, options: List<T>, value: T, highlight: Int?, icon: ImageVector? = null, enabled: Boolean = true, label: @Composable (T) -> String, desc: (@Composable (T) -> String)? = null, onPick: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
@@ -510,7 +1382,6 @@ private fun <T> Choice(title: Int, options: List<T>, value: T, highlight: Int?, 
     if (open) ChoiceDialog(stringResource(title), options, value, label, onPick = onPick, onDismiss = { open = false }, description = desc)
 }
 
-/** The old colour row: palette icon, "Otomatis" or "#RRGGBB" as the subtitle, a 28 dp swatch while a colour is set. */
 @Composable
 private fun ColorRow(title: Int, color: Int, highlight: Int?, suffix: String? = null, onClick: () -> Unit) {
     val value = if (color == 0) stringResource(R.string.island_auto) else String.format("#%06X", color and 0xFFFFFF)
@@ -533,202 +1404,26 @@ private fun pickerTitle(pref: Pref<Int>): Int =
         else -> R.string.island_border_color
     }
 
-/** A preset chip: a capsule, lighter and bolder when it is the active look. */
-@Composable
-private fun PresetChip(text: String, selected: Boolean, onClick: () -> Unit) {
-    val c = Au.colors
-    Text(
-        text,
-        style = Au.type.chip.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
-        color = if (selected) c.text else c.text.copy(alpha = 0.86f),
-        modifier =
-            Modifier.clip(RoundedCornerShape(50))
-                .background(if (selected) c.surfaceHigher else c.surfaceHigh)
-                .then(if (selected) Modifier.border(1.dp, c.text.copy(alpha = 0.10f), RoundedCornerShape(50)) else Modifier)
-                .clickable(onClick = onClick)
-                .padding(horizontal = 18.dp, vertical = 9.dp),
-    )
-}
-
-// ---- previews ------------------------------------------------------------------------------------------------------
-
-/** A made-up pink, violet and cyan cover for the previews. */
 private fun sampleCover(): Bitmap {
     val b = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
     val c = android.graphics.Canvas(b)
     val p = Paint(Paint.ANTI_ALIAS_FLAG)
-    p.shader = LinearGradient(0f, 0f, 128f, 128f, intArrayOf(0xFFFF5FA2.toInt(), 0xFF8A5CFF.toInt(), 0xFF2FD3E8.toInt()), null, Shader.TileMode.CLAMP)
+    p.shader = LinearGradient(0f, 0f, 128f, 128f, intArrayOf(0xFF42B4FF.toInt(), 0xFF2B6CB0.toInt(), 0xFF1A365D.toInt()), null, Shader.TileMode.CLAMP)
     c.drawRect(0f, 0f, 128f, 128f, p)
-    // a soft light spot so the cover reads as a picture (and its turning can be seen)
     p.shader = android.graphics.RadialGradient(44f, 40f, 46f, 0x66FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)
     c.drawCircle(44f, 40f, 46f, p)
     return b
 }
 
-/** The dark phone-screen box both previews sit in. */
 @Composable
 private fun PreviewBox(modifier: Modifier, content: @Composable () -> Unit) {
     val shape = RoundedCornerShape(24.dp)
     Box(
         modifier.clip(shape)
             .background(Brush.verticalGradient(listOf(Color(0xFF363F54), Color(0xFF1C2230), Color(0xFF10141A))))
-            .border(1.dp, Color.White.copy(alpha = 0.32f), shape),
+            .border(1.dp, Color.White.copy(alpha = 0.24f), shape),
     ) { content() }
 }
-
-@Composable
-private fun PreviewHeading(text: Int) {
-    Text(stringResource(text), style = Au.type.body.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = Au.colors.muted, modifier = Modifier.padding(start = 32.dp, top = 12.dp, bottom = 6.dp))
-}
-
-@Composable
-private fun Previews(cfg: IslandConfig) {
-    val density = LocalDensity.current.density
-    val screenRenderer = remember(density) { IslandRenderer(density) }
-    val cardRenderer = remember(density) { IslandRenderer(density) }
-    val cover = remember { sampleCover() }
-    val palette = remember(cover) { CoverPalette.of(cover) }
-    val (sw, sh) = IslandController.screenSize().let { if (it.first == 0) 1080 to 2400 else it }
-    val status = IslandController.statusBarHeight().takeIf { it > 0 } ?: (24 * density).toInt()
-    val dark = Au.colors.dark
-    val appAccent = Au.colors.accent.toArgb()
-    var open by remember { mutableStateOf(false) }
-    var playing by remember { mutableStateOf(true) }
-    var positionMs by remember { mutableLongStateOf(42_000L) }
-    var liquidLight by remember { mutableStateOf<Boolean?>(null) }
-    val morph = remember { Spring.morph() }
-    val page = remember { Spring.page() }
-    val since = remember { android.os.SystemClock.uptimeMillis() }
-    val tick by produceState(0L) { while (true) withFrameMillis { value = it } }
-    LaunchedEffect(open) { morph.animateTo(if (open) 1f else 0f) }
-    // the preview closes itself after the auto-close time + 2 s
-    LaunchedEffect(open, cfg.autoClose) {
-        if (open) {
-            delay(((cfg.autoClose + 2) * 1000).toLong())
-            open = false
-        }
-    }
-    val title = stringResource(R.string.island_sample_title)
-    val artist = stringResource(R.string.island_sample_artist)
-    val lyric = stringResource(R.string.island_sample_lyric)
-    val screenFrame = remember { IslandFrame() }
-    val cardFrame = remember { IslandFrame() }
-    val screenGeo = IslandGeometry(cfg, density, sw, sh, status, false)
-    val cardGeo = IslandGeometry(cfg, density, sw, sh, status, false, centerX = sw / 2f, topOverride = 0f)
-    // the liquid glass of the previews is made in the background, like on the real island
-    LaunchedEffect(cfg, dark) {
-        if (cfg.style != IslandStyle.LIQUID) {
-            for (f in arrayOf(screenFrame, cardFrame)) {
-                f.liquidPill = null
-                f.liquidCard = null
-            }
-            liquidLight = null
-            return@LaunchedEffect
-        }
-        delay(90)
-        val r = withContext(Dispatchers.Default) { runCatching { LiquidGlass.make(cover, screenGeo, cfg, dark) }.getOrNull() } ?: return@LaunchedEffect
-        for (f in arrayOf(screenFrame, cardFrame)) {
-            f.liquidPill = r.pill
-            f.liquidCard = r.card
-            f.liquidMix = 1f
-        }
-        liquidLight = r.light
-    }
-    fun fill(f: IslandFrame, m: Float) {
-        f.morph = m
-        f.now = android.os.SystemClock.uptimeMillis()
-        f.playing = playing
-        f.eqLevel = if (playing) 1f else 0f
-        f.title = title
-        f.artist = artist
-        f.titleArtist = "$title - $artist"
-        f.marqueeFrom = since
-        f.cover = cover
-        f.colors = IslandColors.resolve(cfg, palette, dark, appAccent, liquidLight)
-        f.positionMs = positionMs
-        f.durationMs = 200_000
-        f.lyric = lyric
-        f.lyricFill = lyric.length * 0.45f
-        f.lyricsAvailable = true
-        f.pageLines[2] = lyric
-        f.lyricPage = page.value()
-        f.spinDeg = SpinClock.angle()
-        f.hasNext = true
-    }
-
-    // "On screen": the top of a phone with the status bar hint and the island at its place; tap opens the card
-    PreviewHeading(R.string.island_preview_screen)
-    BoxWithConstraints(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth()) {
-        val scale = constraints.maxWidth / sw.toFloat()
-        val closedH = max(screenGeo.pillWindow.bottom + 44f * density, 132f * density)
-        val openH = max(closedH, screenGeo.card.bottom + 22f * density)
-        val shown by animateFloatAsState(if (open) openH else closedH, spring(dampingRatio = 0.92f, stiffness = 200f), label = "previewHeight")
-        PreviewBox(Modifier.fillMaxWidth().height(((shown * scale) / density).dp).pointerInput(Unit) { detectTapGestures { open = !open } }) {
-            Canvas(Modifier.fillMaxSize()) {
-                tick
-                // a status bar hint line
-                drawRect(Color(0x2EFFFFFF), topLeft = Offset(14f * density, status * scale), size = androidx.compose.ui.geometry.Size(size.width - 28f * density, 1f * density))
-                fill(screenFrame, morph.value())
-                // in the preview the camera is taken to be at the pill's centre
-                screenFrame.holeX = screenGeo.pill.centerX()
-                drawIntoCanvas { c ->
-                    val n = c.nativeCanvas
-                    n.save()
-                    n.scale(scale, scale)
-                    screenRenderer.draw(n, screenGeo, screenFrame, 0f, 0f, cfg.opacity / 100f)
-                    n.restore()
-                }
-            }
-        }
-    }
-
-    // "Expanded card": the card alone; play/pause toggles, previous/next jump to 0, the Lyrics button turns the page
-    PreviewHeading(R.string.island_preview_card)
-    BoxWithConstraints(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 10.dp).fillMaxWidth()) {
-        val room = constraints.maxWidth - 28f * density
-        val s = min(1f, room / cardGeo.card.width())
-        val boxH = cardGeo.card.height() * s + 40f * density
-        val geoNow by rememberUpdatedState(cardGeo)
-        val scaleNow by rememberUpdatedState(s)
-        PreviewBox(
-            Modifier.fillMaxWidth().height((boxH / density).dp).pointerInput(Unit) {
-                detectTapGestures { o ->
-                    val g = geoNow
-                    val x = (o.x - size.width / 2f) / scaleNow + g.card.centerX()
-                    val y = (o.y - size.height / 2f) / scaleNow + g.card.centerY()
-                    val r = cardRenderer
-                    when {
-                        r.hitLyrics.contains(x, y) || (page.target > 0.5f && g.card.contains(x, y)) -> {
-                            page.animateTo(if (page.target > 0.5f) 0f else 1f)
-                        }
-                        r.hitPlay.contains(x, y) -> {
-                            playing = !playing
-                        }
-                        r.hitPrev.contains(x, y) || r.hitNext.contains(x, y) -> {
-                            positionMs = 0L
-                        }
-                    }
-                }
-            },
-        ) {
-            Canvas(Modifier.fillMaxSize()) {
-                tick
-                fill(cardFrame, 1f)
-                cardFrame.holeX = Float.NaN
-                drawIntoCanvas { c ->
-                    val n = c.nativeCanvas
-                    n.save()
-                    n.translate(size.width / 2f, size.height / 2f)
-                    n.scale(s, s)
-                    cardRenderer.draw(n, cardGeo, cardFrame, cardGeo.card.centerX(), cardGeo.card.centerY(), cfg.opacity / 100f)
-                    n.restore()
-                }
-            }
-        }
-    }
-}
-
-// ---- colour picker -------------------------------------------------------------------------------------------------
 
 private val SWATCHES =
     listOf(0xFFFFFFFF, 0xFF111114, 0xFF8E8E93, 0xFFFF453A, 0xFFFF9F0A, 0xFFFFD60A, 0xFF30D158, 0xFF22E6FF, 0xFF0A84FF, 0xFF5E5CE6, 0xFFBF5AF2, 0xFFFF375F).map { it.toInt() }
@@ -768,13 +1463,6 @@ private fun Swatch(c: Int, onPick: (Int) -> Unit) {
     Box(Modifier.size(32.dp).clip(CircleShape).background(Color(c)).border(1.dp, Au.colors.line, CircleShape).clickable { onPick(c) })
 }
 
-// ---- place on screen -----------------------------------------------------------------------------------------------
-
-/**
- * A full-screen phone mock: tap or drag puts the pill's centre under the finger; snaps to the centre within 5 % (with a
- * vertical guide line) and to the front camera when the phone reports one; Cancel / OK (OK saves and resets the fine
- * shift); attached, the pill stays at the top.
- */
 @Composable
 private fun PlaceEditor(cfg: IslandConfig, onDismiss: () -> Unit, onSave: (Float, Float) -> Unit) {
     val density = LocalDensity.current.density
@@ -788,16 +1476,13 @@ private fun PlaceEditor(cfg: IslandConfig, onDismiss: () -> Unit, onSave: (Float
     var center by remember { mutableStateOf<Offset?>(null) }
     val frame = remember { IslandFrame() }
     val base = IslandGeometry(cfg.copy(shift = 0f), density, sw, sh, status, false)
-
-    /** The pill centre after snapping: to the camera first, then to the middle of the screen. */
-    fun snapped(c: Offset): Offset {
-        var x = c.x
-        var y = c.y
-        if (hole != null && abs(x - hole.centerX()) < sw * 0.05f) {
-            x = hole.centerX()
-            if (abs(y - hole.centerY()) < 24f * density) y = hole.centerY()
-        } else if (abs(x - sw / 2f) < sw * 0.05f) {
-            x = sw / 2f
+    fun snapped(raw: Offset): Offset {
+        var x = raw.x
+        var y = raw.y
+        if (abs(x - sw / 2f) < sw * 0.05f) x = sw / 2f
+        if (hole != null && abs(x - hole.centerX()) < 26 * density && abs(y - hole.centerY()) < 26 * density) {
+            x = hole.centerX().toFloat()
+            y = hole.centerY().toFloat()
         }
         return Offset(x, y)
     }
@@ -816,8 +1501,7 @@ private fun PlaceEditor(cfg: IslandConfig, onDismiss: () -> Unit, onSave: (Float
                     val top = c?.let { (it.y - base.pillH / 2).coerceAtLeast(0f) }
                     val geo = IslandGeometry(cfg, density, sw, sh, status, false, centerX = c?.x, topOverride = if (cfg.attached) null else top)
                     if (c != null && c.x == sw / 2f) drawLine(Color(0x66FFFFFF), Offset(size.width / 2, 0f), Offset(size.width / 2, size.height), strokeWidth = 1.5f * density)
-                    drawRect(Color(0x2EFFFFFF), topLeft = Offset(0f, status * scale), size = androidx.compose.ui.geometry.Size(size.width, 1f * density))
-                    // the front camera, so the pill can be lined up with it
+                    drawRect(Color(0x2EFFFFFF), topLeft = Offset(0f, status * scale), size = Size(size.width, 1f * density))
                     if (hole != null) drawCircle(Color(0xFF050506), radius = max(3f * density, min(hole.width(), hole.height()) / 2f * scale), center = Offset(hole.centerX() * scale, hole.centerY() * scale))
                     frame.morph = 0f
                     frame.cover = cover

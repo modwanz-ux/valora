@@ -231,8 +231,15 @@ data class IslandColors(
                         val l = CoverPalette.luminance(mid) > 0.45f
                         Five(config.customTop, mid, config.customBottom, if (l) 0xFF111114.toInt() else Color.WHITE, l)
                     }
+                    IslandStyle.AUTO ->
+                        if (appDark) {
+                            Five(Color.BLACK, Color.BLACK, Color.BLACK, Color.WHITE, false)
+                        } else {
+                            Five(Color.WHITE, blend(Color.WHITE, 0xFFF0F1F4.toInt(), 0.5f), 0xFFF0F1F4.toInt(), 0xFF121216.toInt(), true)
+                        }
                 }
-            if (config.style == IslandStyle.LIGHT && config.accentColor == 0 && CoverPalette.luminance(accent) > 0.45f) accent = darken(accent, 0.45f)
+            val isLightSolid = config.style == IslandStyle.LIGHT || (config.style == IslandStyle.AUTO && !appDark)
+            if (isLightSolid && config.accentColor == 0 && CoverPalette.luminance(accent) > 0.45f) accent = darken(accent, 0.45f)
             val text = if (config.textColor != 0) config.textColor else text0
             val autoBorderDp =
                 when (config.style) {
@@ -259,7 +266,7 @@ data class IslandColors(
                     else -> Color.WHITE
                 }
             val eq = if (config.style == IslandStyle.LIQUID) text else if (config.eqTint == EqColor.WHITE) (if (light) text else Color.WHITE) else accent
-            return IslandColors(top, middle, bottom, text, accent, border, borderDp, glow, eq, config.style != IslandStyle.LIGHT, light)
+            return IslandColors(top, middle, bottom, text, accent, border, borderDp, glow, eq, !isLightSolid, light)
         }
 
         fun lerp(a: IslandColors, b: IslandColors, t: Float): IslandColors =

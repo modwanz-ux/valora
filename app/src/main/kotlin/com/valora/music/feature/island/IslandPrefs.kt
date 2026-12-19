@@ -3,7 +3,7 @@ package com.valora.music.feature.island
 import com.valora.music.core.settings.Pref
 import com.valora.music.core.settings.Prefs
 
-enum class IslandStyle { CLASSIC, GLASS, COVER, LIGHT, LIQUID, CUSTOM }
+enum class IslandStyle { CLASSIC, GLASS, COVER, LIGHT, LIQUID, CUSTOM, AUTO }
 
 enum class PillContent { COVER_EQ, COVER, EQ, COVER_TITLE, COVER_LYRIC, LYRIC }
 
