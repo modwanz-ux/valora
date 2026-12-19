@@ -82,7 +82,6 @@ import com.valora.music.feature.appearance.ShadeLevels
 import com.valora.music.feature.appearance.StartTab
 import com.valora.music.playback.PlayerConnection
 import com.valora.music.ui.components.ItemActions
-import com.valora.music.ui.components.Splash
 import com.valora.music.ui.components.ToastHost
 import com.valora.music.ui.nav.Entry
 import com.valora.music.ui.nav.FlatTabBar
@@ -461,7 +460,6 @@ fun AppRoot(graph: AppGraph, player: PlayerConnection, onExit: () -> Unit) {
         // splash, first-launch welcome and incoming links (section 2), above everything
         com.valora.music.ui.screens.start.StartHost(scopeOf(nav.current))
         com.valora.music.ui.video.ValoraModeTransitionOverlay()
-        Splash.Overlay()
     }
 }
 

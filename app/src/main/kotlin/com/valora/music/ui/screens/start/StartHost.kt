@@ -76,10 +76,7 @@ fun StartHost(scope: ScreenScope) {
     }
 
     val pending by IncomingLinks.pending.collectAsState()
-    // links and the welcome wait until the splash has gone: the page is built under its last hold, unseen
-    val shown = com.valora.music.ui.components.Splash.gone
-    LaunchedEffect(pending, shown) {
-        if (!shown) return@LaunchedEffect
+    LaunchedEffect(pending) {
         val intent = pending ?: return@LaunchedEffect
         IncomingLinks.pending.value = null
         handle(intent, scope)
@@ -110,7 +107,6 @@ fun StartHost(scope: ScreenScope) {
     // the share menu of an own playlist and its "Berhenti bagikan?" question (FEATURES 44)
     com.valora.music.feature.playlists.PlaylistShareHost(scope.graph)
 
-    // the brand splash is drawn once by the theme layer (ui/components/Splash.Overlay in AppRoot), so not here too
 }
 
 private fun handle(intent: Intent, scope: ScreenScope) {

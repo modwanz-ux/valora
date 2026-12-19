@@ -384,7 +384,6 @@ object LastTouch {
 @Composable
 internal fun WarmUpPlayer(state: PlayerSheetState) {
     LaunchedEffect(state) {
-        snapshotFlow { com.valora.music.ui.components.Splash.gone }.first { it }
         delay(2_500)
         while (true) {
             val quiet = android.os.SystemClock.uptimeMillis() - LastTouch.at
