@@ -160,7 +160,7 @@ internal fun PublicProfileCustomizeScreen(scope: ScreenScope) {
 
             // | Hadiah recap
             item(key = "recap_rewards") {
-                val claimedCount = (streak.level).coerceIn(0, 5)
+                val claimedCount = (streak?.level ?: 0).coerceIn(0, 5)
                 Column(Modifier.padding(horizontal = 20.dp)) {
                     ProfileSectionHeading("Hadiah recap")
                     Spacer(Modifier.height(10.dp))
@@ -634,7 +634,7 @@ private fun PublicProfileLivePreviewCard(
     username: String,
     avatarPath: String?,
     initial: String,
-    streak: StreakState,
+    streak: StreakState?,
     likedSongs: List<SongEntity>,
     artists: List<String>,
     weeklyMinutes: Long,
@@ -769,7 +769,7 @@ private fun PublicProfileLivePreviewCard(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        PreviewStatPill("${streak.count} hari", Modifier.weight(1f))
+                        PreviewStatPill("${streak?.count ?: 0} hari", Modifier.weight(1f))
                         PreviewStatPill("${likedSongs.size} lagu disukai", Modifier.weight(1f))
                         PreviewStatPill("$weeklyMinutes mnt minggu ini", Modifier.weight(1f))
                     }
@@ -777,8 +777,10 @@ private fun PublicProfileLivePreviewCard(
 
                 // Streak mini-card
                 if (custom.showStreak) {
-                    val flameName = stringResource(Flames.NAMES[streak.level.coerceIn(0, Flames.NAMES.lastIndex)])
-                    val flameColor = Color(Flames.COLORS[streak.level.coerceIn(0, Flames.COLORS.lastIndex)].outer)
+                    val streakLevel = streak?.level ?: 0
+                    val streakCount = streak?.count ?: 0
+                    val flameName = stringResource(Flames.NAMES[streakLevel.coerceIn(0, Flames.NAMES.lastIndex)])
+                    val flameColor = Color(Flames.COLORS[streakLevel.coerceIn(0, Flames.COLORS.lastIndex)].outer)
                     Spacer(Modifier.height(10.dp))
                     Row(
                         modifier = Modifier
@@ -798,7 +800,7 @@ private fun PublicProfileLivePreviewCard(
                             modifier = Modifier.weight(1f),
                         )
                         Text(
-                            text = "${streak.count} hari beruntun",
+                            text = "$streakCount hari beruntun",
                             style = Ts.caption,
                             color = flameColor,
                         )
