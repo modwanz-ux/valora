@@ -34,7 +34,7 @@ data class SavedVideoItem(
     fun toTrack(): Track = Track(
         videoId = videoId,
         title = title,
-        artists = if (channel.isNotBlank()) listOf(ArtistRef(name = channel, browseId = null)) else emptyList(),
+        artists = if (channel.isNotBlank()) listOf(ArtistRef(name = channel, id = null)) else emptyList(),
         album = null,
         durationSec = durationSec,
         thumbnails = thumbnailUrl?.let { listOf(Thumbnail(it, 640, 360)) } ?: emptyList(),
