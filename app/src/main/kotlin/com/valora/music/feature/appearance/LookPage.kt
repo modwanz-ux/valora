@@ -157,6 +157,7 @@ internal object LookPage {
                 com.valora.music.feature.performance.PerfLinkRow { scope.screen.open(Route.Settings("performance")) }
                 SettingsRow(stringResource(R.string.look_density), icon = AuIcons.Scale, onClick = { densityDialog = true }, value = stringResource(densityLabel(density)))
             }
+            AppBackgroundSettingsSection(prefs)
             SettingsSection(R.string.settings_sec_app_icon) {
                 SettingsRow(stringResource(R.string.look_app_icon), icon = AuIcons.Apps, onClick = { iconDialog = true }, value = stringResource(LauncherIcons.labelOf(launcher)))
                 SwitchRow(prefs, LookPrefs.DynamicIconColors, R.string.look_dynamic_icon_colors, R.string.look_dynamic_icon_colors_desc, icon = AuIcons.Palette)

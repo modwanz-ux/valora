@@ -171,11 +171,12 @@ fun GroupTitle(title: String) {
 /** The flat card of the settings: charcoal surface, 20 dp corners, subtle border and 1 dp separators. */
 @Composable
 fun SettingsCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val customBg = com.valora.music.feature.appearance.LocalAppBackgroundActive.current
     DividedColumn(
         modifier
             .fillMaxWidth()
             .clip(SettingsCardShape)
-            .background(Au.colors.surface)
+            .background(if (customBg) Au.colors.surface.copy(alpha = 0.78f) else Au.colors.surface)
             .border(1.dp, Color.White.copy(alpha = 0.08f), SettingsCardShape),
         thickness = 1.dp,
         spaced = true,

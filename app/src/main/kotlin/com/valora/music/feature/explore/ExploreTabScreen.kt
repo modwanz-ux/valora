@@ -73,7 +73,7 @@ fun ExploreTabScreen(scope: ScreenScope, actions: ItemActions) {
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize().background(c.background),
+        modifier = Modifier.fillMaxSize().background(if (com.valora.music.feature.appearance.LocalAppBackgroundActive.current) Color.Transparent else c.background),
         contentPadding = PaddingValues(bottom = scope.bottomPadding.calculateBottomPadding() + 24.dp),
     ) {
         item(key = "header") { ValoraBrandHeader(scope) }

@@ -171,10 +171,11 @@ private fun RefSubPageContainer(
     content: @Composable () -> Unit,
 ) {
     val c = Au.colors
+    val customBg = com.valora.music.feature.appearance.LocalAppBackgroundActive.current
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(c.background),
+            .background(if (customBg) Color.Transparent else c.background),
     ) {
         ValoraBrandHeader(scope, onBack = scope.back)
         Column(
@@ -203,10 +204,11 @@ fun AppIconSettingsPage(scope: ScreenScope) {
     var selectedId by remember(activeId) { mutableStateOf(activeId) }
     val isApplied = selectedId == activeId
 
+    val customBg = com.valora.music.feature.appearance.LocalAppBackgroundActive.current
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(c.background),
+            .background(if (customBg) Color.Transparent else c.background),
     ) {
         ValoraBrandHeader(scope, onBack = scope.back)
         Column(

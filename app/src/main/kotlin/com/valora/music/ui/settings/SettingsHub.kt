@@ -213,7 +213,8 @@ fun SettingsHub(scope: ScreenScope, route: Route.Settings) {
     }
 
     val c = Au.colors
-    Box(Modifier.fillMaxSize().background(c.background)) {
+    val customBg = com.valora.music.feature.appearance.LocalAppBackgroundActive.current
+    Box(Modifier.fillMaxSize().background(if (customBg) Color.Transparent else c.background)) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = scope.bottomPadding.calculateBottomPadding() + 28.dp),
@@ -396,8 +397,9 @@ private fun SettingsBentoGrid(scope: ScreenScope) {
     val keepPlaying by prefs.state(PlaybackPrefs.KeepPlayingNextToGames)
     val user = LocalAuthManager.currentUser
 
+    val customBg = com.valora.music.feature.appearance.LocalAppBackgroundActive.current
     val cardShape = RoundedCornerShape(22.dp)
-    val cardBg = Color(0xFF17181C)
+    val cardBg = if (customBg) Color(0xFF17181C).copy(alpha = 0.78f) else Color(0xFF17181C)
     val borderCol = Color.White.copy(alpha = 0.08f)
 
     Column(
@@ -503,11 +505,12 @@ private fun SettingsBentoTile(
     onClick: () -> Unit,
 ) {
     val c = Au.colors
+    val customBg = com.valora.music.feature.appearance.LocalAppBackgroundActive.current
     val shape = RoundedCornerShape(22.dp)
     Column(
         modifier = modifier
             .clip(shape)
-            .background(Color(0xFF17181C))
+            .background(if (customBg) Color(0xFF17181C).copy(alpha = 0.78f) else Color(0xFF17181C))
             .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
             .clickable(onClick = onClick)
             .padding(18.dp),
@@ -537,11 +540,12 @@ private fun BrandedSettingsPageScaffold(
     content: @Composable () -> Unit,
 ) {
     val c = Au.colors
+    val customBg = com.valora.music.feature.appearance.LocalAppBackgroundActive.current
     val first = remember { FirstSection() }
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(c.background),
+            .background(if (customBg) Color.Transparent else c.background),
     ) {
         ValoraBrandHeader(scope, onBack = onBack)
         if (title.isNotBlank()) {

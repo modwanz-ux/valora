@@ -76,6 +76,9 @@ import com.valora.music.core.feature.ItemMenus
 import com.valora.music.core.feature.ScreenScope
 import com.valora.music.feature.appearance.ContentPrefs
 import com.valora.music.feature.appearance.DisplayStyle
+import com.valora.music.feature.appearance.AppBackgroundLayer
+import com.valora.music.feature.appearance.AppBgMode
+import com.valora.music.feature.appearance.LocalAppBackgroundActive
 import com.valora.music.feature.appearance.LookPrefs
 import com.valora.music.feature.appearance.Shade
 import com.valora.music.feature.appearance.ShadeLevels
@@ -210,6 +213,8 @@ fun AppRoot(graph: AppGraph, player: PlayerConnection, onExit: () -> Unit) {
     val slim by prefs.state(LookPrefs.SlimBar)
     val collapseBar by prefs.state(LookPrefs.CollapseNavBar)
     val shade by prefs.state(LookPrefs.ShadeEffect)
+    val appBgMode by prefs.state(LookPrefs.AppBg)
+    val hasCustomBg = appBgMode != AppBgMode.SOLID
     val highRefresh = com.valora.music.feature.performance.PerfMode.current.highRefresh
     val glassStyle = style == DisplayStyle.GLASS
     val powerSave = rememberPowerSave()
@@ -347,7 +352,7 @@ fun AppRoot(graph: AppGraph, player: PlayerConnection, onExit: () -> Unit) {
         androidx.compose.runtime.snapshotFlow { nav.tab }.collect { if (sheet.progress.value > 0.001f) sheet.collapse() }
     }
 
-    CompositionLocalProvider(LocalNavigator provides nav) {
+    CompositionLocalProvider(LocalNavigator provides nav, LocalAppBackgroundActive provides hasCustomBg) {
         // (the touch watcher only notes the time of the last touch: the player is built ahead while nobody touches)
         // an open sheet no longer sinks the app behind it (owner, 29 Nov 2026: "jangan dibikin ngecil"); it only dims it
         // pop-ups' simple motion: the performance mode's simple motion, or the phone's animations turned off
@@ -385,6 +390,7 @@ fun AppRoot(graph: AppGraph, player: PlayerConnection, onExit: () -> Unit) {
                             .then(if (sampling) Modifier.layerBackdrop(backdrop) else Modifier)
                             .nestedScroll(fold.connection),
                     ) {
+                        AppBackgroundLayer(prefs = prefs, powerSave = powerSave)
                         Box(Modifier.fillMaxSize().drawBehind { shadeColor.draw(this) })
                         CompositionLocalProvider(
                             com.valora.music.ui.player.LocalPagesHidden provides fullyOpenState,
@@ -393,7 +399,7 @@ fun AppRoot(graph: AppGraph, player: PlayerConnection, onExit: () -> Unit) {
                         Box(Modifier.fillMaxSize().padding(end = pagesEnd)) {
                         PageHost(nav, ios = look.iosMotion, enabled = notExpanded) { entry ->
                             // every page is opaque, so a page can slide over the one below; the shade shows through
-                            Box(Modifier.fillMaxSize().background(if (shadeColor.active) Color.Transparent else c.background)) {
+                            Box(Modifier.fillMaxSize().background(if (shadeColor.active || hasCustomBg) Color.Transparent else c.background)) {
                                 saveable.SaveableStateProvider(entry.key) {
                                     when (val r = entry.route) {
                                         Route.Home -> HomeScreen(entry, yt, radioActions, nav::open, bottom, scopeOf(entry, forActions = radioActions))

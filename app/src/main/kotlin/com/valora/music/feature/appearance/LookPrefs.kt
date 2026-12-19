@@ -16,6 +16,19 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK, BLACK }
 /** "Shaded effect": the cover colour washing every page from the top. */
 enum class Shade { OFF, SOFT, STRONG }
 
+/** App-wide custom background mode shown under "| Latar belakang" in Tampilan & animasi. */
+enum class AppBgMode { SOLID, IMAGE, ABSTRACT }
+
+/** Procedural abstract background patterns matching reference video. */
+enum class AbstractBgStyle(val label: String) {
+    BLOBS("Gumpalan"),
+    RIBBONS("Pita"),
+    RINGS("Cincin"),
+    WAVES("Gelombang"),
+    DOTS("Titik"),
+    MIST("Kabut"),
+}
+
 enum class MiniPlayerBackground { THEME, TRANSPARENT, BLUR, GRADIENT, BLACK }
 
 enum class PlayerBackground { THEME, GRADIENT, BLUR }
@@ -77,6 +90,17 @@ object LookPrefs {
 
     /** -3..+3: every text style moves by 100 weight units per step. */
     val FontWeightShift = Pref.int("look_font_weight", 0)
+
+    // app background (| Latar belakang)
+    val AppBg = Pref.enum("look_app_bg_mode", AppBgMode.SOLID)
+    val AppBgImagePath = Pref.string("look_app_bg_image_path", "")
+    val AppBgImageVersion = Pref.int("look_app_bg_image_ver", 0)
+    val AppBgDarkness = Pref.int("look_app_bg_darkness", 50)
+    val AppBgOpacity = Pref.int("look_app_bg_opacity", 100)
+    val AppBgBlur = Pref.int("look_app_bg_blur", 0)
+    val AppBgAbstractStyle = Pref.enum("look_app_bg_abstract_style", AbstractBgStyle.BLOBS)
+    /** 0 = Otomatis (dynamic), 1..7 = fixed accent colour swatches. */
+    val AppBgAbstractColor = Pref.int("look_app_bg_abstract_color", 0)
 
     // mini player
     val MiniBackground = Pref.enum("look_mini_background", MiniPlayerBackground.THEME)
