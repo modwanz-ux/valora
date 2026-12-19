@@ -365,6 +365,9 @@ class IslandRenderer(private val density: Float) {
             drawGlass(canvas, cardGlass, m * mix)
         } else {
             drawGradientBody(canvas, col, 1f)
+            if (cfg.premiumTheme != IslandPremiumTheme.NONE) {
+                premiumPainter.drawBackgroundEffects(canvas, path, rect, lerp(geo.pillRadius, geo.cardRadius, m), cfg.premiumTheme, f, m)
+            }
         }
         val k = shineK(cfg)
         if ((cfg.style == IslandStyle.GLASS || cfg.style == IslandStyle.LIQUID) && k > 0f) {
@@ -395,6 +398,7 @@ class IslandRenderer(private val density: Float) {
     /** "Glass shine" 0-100 as a factor (1 at the default 70). */
     private fun shineK(cfg: IslandConfig): Float = (cfg.shine.coerceIn(0f, 100f) / 70f)
 
+    private val premiumPainter = IslandPremiumPainter(density)
     private var sheenGradient: LinearGradient? = null
     private var sheenFor = -1f
 
@@ -481,6 +485,9 @@ class IslandRenderer(private val density: Float) {
             stroke.strokeWidth = dp(w)
             stroke.color = f.colors.border
             canvas.drawPath(path, stroke)
+        }
+        if (cfg.premiumTheme != IslandPremiumTheme.NONE) {
+            premiumPainter.drawBorderEffects(canvas, path, rect, radius, cfg.premiumTheme, f, m)
         }
     }
 

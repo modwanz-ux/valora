@@ -31,6 +31,7 @@ object IslandPrefs {
 
     // appearance
     val Style = Pref.enum("island_style", IslandStyle.CLASSIC)
+    val PremiumTheme = Pref.enum("island_premium_theme", IslandPremiumTheme.NONE)
     val Roundness = Pref.float("island_roundness", 100f)
     val Opacity = Pref.float("island_opacity", 100f)
     val CoverBlur = Pref.float("island_cover_blur", 60f)
@@ -93,7 +94,7 @@ object IslandPrefs {
     /** Every island option (for "Reset all"). */
     val all: List<Pref<*>> =
         listOf(
-            Style, Roundness, Opacity, CoverBlur, Shine, CustomTop, CustomBottom, TextColor, AccentColor, BorderWidth, BorderColor, Glow, GlowIntensity,
+            Style, PremiumTheme, Roundness, Opacity, CoverBlur, Shine, CustomTop, CustomBottom, TextColor, AccentColor, BorderWidth, BorderColor, Glow, GlowIntensity,
             GlowTint, Shape, Spin, PillWidth, PillHeight, Mode, Content, FitCamera, CameraGap, Equalizer, EqTint, Layout, CardWidth, SameRoundness,
             CardRoundness, CoverSize, TextSize, ShowArtist, ShowProgress, ShowLyrics, ShowButtons, Buttons, AutoClose, Tap, LongPress, Haptics, X, Shift,
             Distance, LandX, LandDistance, Size,
@@ -106,6 +107,7 @@ object IslandPrefs {
 data class IslandConfig(
     val enabled: Boolean = false,
     val style: IslandStyle = IslandStyle.CLASSIC,
+    val premiumTheme: IslandPremiumTheme = IslandPremiumTheme.NONE,
     val roundness: Float = 100f,
     val opacity: Float = 100f,
     val coverBlur: Float = 60f,
@@ -159,6 +161,7 @@ data class IslandConfig(
             IslandConfig(
                 enabled = prefs.now(IslandPrefs.Enabled),
                 style = prefs.now(IslandPrefs.Style),
+                premiumTheme = prefs.now(IslandPrefs.PremiumTheme),
                 roundness = prefs.now(IslandPrefs.Roundness),
                 opacity = prefs.now(IslandPrefs.Opacity),
                 coverBlur = prefs.now(IslandPrefs.CoverBlur),

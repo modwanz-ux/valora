@@ -244,6 +244,7 @@ private fun Page(scope: SettingsScope) {
     var picker by remember { mutableStateOf<Pair<Pref<Int>, Boolean>?>(null) }
     var placing by remember { mutableStateOf(false) }
     var activeSheet by remember { mutableStateOf<AturSheet?>(null) }
+    var showPremiumSheet by remember { mutableStateOf(false) }
 
     val scrollState = rememberScrollState()
 
@@ -356,23 +357,32 @@ private fun Page(scope: SettingsScope) {
                                 StyleChoiceTile(
                                     label = "Hitam",
                                     style = IslandStyle.CLASSIC,
-                                    selected = cfg.style == IslandStyle.CLASSIC,
+                                    selected = cfg.premiumTheme == IslandPremiumTheme.NONE && cfg.style == IslandStyle.CLASSIC,
                                     modifier = Modifier.weight(1f),
-                                ) { put(IslandPrefs.Style, IslandStyle.CLASSIC) }
+                                ) {
+                                    put(IslandPrefs.PremiumTheme, IslandPremiumTheme.NONE)
+                                    put(IslandPrefs.Style, IslandStyle.CLASSIC)
+                                }
 
                                 StyleChoiceTile(
                                     label = "Putih",
                                     style = IslandStyle.LIGHT,
-                                    selected = cfg.style == IslandStyle.LIGHT,
+                                    selected = cfg.premiumTheme == IslandPremiumTheme.NONE && cfg.style == IslandStyle.LIGHT,
                                     modifier = Modifier.weight(1f),
-                                ) { put(IslandPrefs.Style, IslandStyle.LIGHT) }
+                                ) {
+                                    put(IslandPrefs.PremiumTheme, IslandPremiumTheme.NONE)
+                                    put(IslandPrefs.Style, IslandStyle.LIGHT)
+                                }
 
                                 StyleChoiceTile(
                                     label = "Otomatis",
                                     style = IslandStyle.AUTO,
-                                    selected = cfg.style == IslandStyle.AUTO,
+                                    selected = cfg.premiumTheme == IslandPremiumTheme.NONE && cfg.style == IslandStyle.AUTO,
                                     modifier = Modifier.weight(1f),
-                                ) { put(IslandPrefs.Style, IslandStyle.AUTO) }
+                                ) {
+                                    put(IslandPrefs.PremiumTheme, IslandPremiumTheme.NONE)
+                                    put(IslandPrefs.Style, IslandStyle.AUTO)
+                                }
                             }
                         }
 
@@ -386,16 +396,22 @@ private fun Page(scope: SettingsScope) {
                                 StyleChoiceTile(
                                     label = "Buram",
                                     style = IslandStyle.GLASS,
-                                    selected = cfg.style == IslandStyle.GLASS,
+                                    selected = cfg.premiumTheme == IslandPremiumTheme.NONE && cfg.style == IslandStyle.GLASS,
                                     modifier = Modifier.weight(1f),
-                                ) { put(IslandPrefs.Style, IslandStyle.GLASS) }
+                                ) {
+                                    put(IslandPrefs.PremiumTheme, IslandPremiumTheme.NONE)
+                                    put(IslandPrefs.Style, IslandStyle.GLASS)
+                                }
 
                                 StyleChoiceTile(
                                     label = "Bening",
                                     style = IslandStyle.LIQUID,
-                                    selected = cfg.style == IslandStyle.LIQUID,
+                                    selected = cfg.premiumTheme == IslandPremiumTheme.NONE && cfg.style == IslandStyle.LIQUID,
                                     modifier = Modifier.weight(1f),
-                                ) { put(IslandPrefs.Style, IslandStyle.LIQUID) }
+                                ) {
+                                    put(IslandPrefs.PremiumTheme, IslandPremiumTheme.NONE)
+                                    put(IslandPrefs.Style, IslandStyle.LIQUID)
+                                }
 
                                 Spacer(Modifier.weight(1f))
                             }
@@ -411,16 +427,22 @@ private fun Page(scope: SettingsScope) {
                                 StyleChoiceTile(
                                     label = "Sampul",
                                     style = IslandStyle.COVER,
-                                    selected = cfg.style == IslandStyle.COVER,
+                                    selected = cfg.premiumTheme == IslandPremiumTheme.NONE && cfg.style == IslandStyle.COVER,
                                     modifier = Modifier.weight(1f),
-                                ) { put(IslandPrefs.Style, IslandStyle.COVER) }
+                                ) {
+                                    put(IslandPrefs.PremiumTheme, IslandPremiumTheme.NONE)
+                                    put(IslandPrefs.Style, IslandStyle.COVER)
+                                }
 
                                 StyleChoiceTile(
                                     label = "Gradasi",
                                     style = IslandStyle.CUSTOM,
-                                    selected = cfg.style == IslandStyle.CUSTOM,
+                                    selected = cfg.premiumTheme == IslandPremiumTheme.NONE && cfg.style == IslandStyle.CUSTOM,
                                     modifier = Modifier.weight(1f),
-                                ) { put(IslandPrefs.Style, IslandStyle.CUSTOM) }
+                                ) {
+                                    put(IslandPrefs.PremiumTheme, IslandPremiumTheme.NONE)
+                                    put(IslandPrefs.Style, IslandStyle.CUSTOM)
+                                }
 
                                 Spacer(Modifier.weight(1f))
                             }
@@ -429,11 +451,65 @@ private fun Page(scope: SettingsScope) {
                 }
             }
 
+            // Section 2B: Gaya Premium (25 Gaya dalam 5 Kategori)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionLabel("Gaya Premium · 25 Tema")
+                MatteCard {
+                    Row(
+                        modifier =
+                            Modifier.fillMaxWidth()
+                                .clickable { showPremiumSheet = true }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconBadge(AuIcons.Sparkles)
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = if (cfg.premiumTheme != IslandPremiumTheme.NONE) cfg.premiumTheme.label else "Koleksi Gaya Premium",
+                                style = Au.type.body.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+                                color = Au.colors.text,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text =
+                                    if (cfg.premiumTheme != IslandPremiumTheme.NONE) {
+                                        "${cfg.premiumTheme.category.title} · Ketuk untuk ganti"
+                                    } else {
+                                        "25 gaya eksklusif dalam 5 kategori"
+                                    },
+                                style = Au.type.small.copy(fontSize = 12.sp),
+                                color = Au.colors.muted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (cfg.premiumTheme != IslandPremiumTheme.NONE) {
+                            Spacer(Modifier.width(8.dp))
+                            PremiumPillThumbnail(theme = cfg.premiumTheme, compact = true)
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        Icon(
+                            imageVector = AuIcons.ChevronRight,
+                            contentDescription = null,
+                            tint = Au.colors.muted.copy(alpha = 0.7f),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+            }
+
             // Section 3: Siap pakai (5 visual presets)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionLabel("Siap pakai")
                 MatteCard {
-                    val activePreset = IslandPreset.entries.firstOrNull { presetConfig(it, cfg) == cfg }
+                    val activePreset =
+                        if (cfg.premiumTheme == IslandPremiumTheme.NONE) {
+                            IslandPreset.entries.firstOrNull { presetConfig(it, cfg) == cfg }
+                        } else {
+                            null
+                        }
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 14.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -444,7 +520,10 @@ private fun Page(scope: SettingsScope) {
                                 selected = preset == activePreset,
                                 modifier = Modifier.weight(1f),
                             ) {
-                                co.launch { applyPreset(prefs, presetConfig(preset, IslandConfig.read(prefs))) }
+                                co.launch {
+                                    prefs.set(IslandPrefs.PremiumTheme, IslandPremiumTheme.NONE)
+                                    applyPreset(prefs, presetConfig(preset, IslandConfig.read(prefs)))
+                                }
                             }
                         }
                     }
@@ -765,6 +844,16 @@ private fun Page(scope: SettingsScope) {
                 }
             }
         }
+    }
+
+    if (showPremiumSheet) {
+        PremiumStylesSheet(
+            selected = cfg.premiumTheme,
+            onSelect = { theme ->
+                put(IslandPrefs.PremiumTheme, theme)
+            },
+            onDismiss = { showPremiumSheet = false },
+        )
     }
 
     picker?.let { (pref, allowAuto) ->
@@ -1530,6 +1619,225 @@ private fun PlaceEditor(cfg: IslandConfig, onDismiss: () -> Unit, onSave: (Float
                     },
                 ) { Text(stringResource(R.string.island_ok), color = Au.colors.text) }
             }
+        }
+    }
+}
+
+// ---- 25 Premium Dynamic Island Styles Modal Picker (5 Categories) ----------------------------------------------
+
+@Composable
+private fun PremiumStylesSheet(
+    selected: IslandPremiumTheme,
+    onSelect: (IslandPremiumTheme) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AuSheet(onDismiss = onDismiss, fullHeight = true) {
+        Column(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .heightIn(max = 640.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp)
+                    .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "Gaya Dynamic Island Premium",
+                        style = Au.type.title.copy(fontSize = 19.sp, fontWeight = FontWeight.Bold),
+                        color = Au.colors.text,
+                    )
+                    Text(
+                        text = "25 desain eksklusif dalam 5 kategori · tersimpan permanen",
+                        style = Au.type.small.copy(fontSize = 12.sp),
+                        color = Au.colors.muted,
+                    )
+                }
+                if (selected != IslandPremiumTheme.NONE) {
+                    Text(
+                        text = "Standar",
+                        style = Au.type.small.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+                        color = Au.colors.text,
+                        modifier =
+                            Modifier.clip(RoundedCornerShape(50))
+                                .background(Color(0xFF232730))
+                                .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(50))
+                                .clickable { onSelect(IslandPremiumTheme.NONE) }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
+            }
+
+            IslandPremiumCategory.entries.forEachIndexed { catIdx, category ->
+                val themes = remember(category) { IslandPremiumTheme.byCategory(category) }
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "${catIdx + 1}. ${category.title}",
+                        style = Au.type.body.copy(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold),
+                        color = Color.White.copy(alpha = 0.92f),
+                    )
+                    val rows = themes.chunked(2)
+                    for (pair in rows) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            for (theme in pair) {
+                                PremiumStyleCard(
+                                    theme = theme,
+                                    selected = theme == selected,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { onSelect(theme) },
+                                )
+                            }
+                            if (pair.size == 1) {
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PremiumStyleCard(
+    theme: IslandPremiumTheme,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier =
+            modifier
+                .clip(shape)
+                .background(TileBg)
+                .border(
+                    width = if (selected) 2.dp else 1.dp,
+                    color = if (selected) Color.White else TileBorderIdle,
+                    shape = shape,
+                )
+                .clickable(onClick = onClick)
+                .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            PremiumPillThumbnail(theme = theme, compact = false)
+            RadioIndicator(selected)
+        }
+        Text(
+            text = theme.label,
+            style = Au.type.body.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = theme.desc,
+            style = Au.type.small.copy(fontSize = 11.sp, lineHeight = 14.sp),
+            color = Au.colors.muted,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun PremiumPillThumbnail(
+    theme: IslandPremiumTheme,
+    compact: Boolean,
+) {
+    val pillW = if (compact) 48.dp else 76.dp
+    val pillH = if (compact) 18.dp else 25.dp
+    val palette = remember(theme) { resolvePremiumColors(theme, IslandConfig(), null, 0xFF38BDF8.toInt()) }
+    Canvas(modifier = Modifier.size(width = pillW, height = pillH)) {
+        val r = CornerRadius(size.height / 2f, size.height / 2f)
+        drawRoundRect(
+            brush = Brush.verticalGradient(listOf(Color(palette.top), Color(palette.middle), Color(palette.bottom))),
+            cornerRadius = r,
+        )
+
+        // Signature accent shimmer / glow hint per theme family
+        when (theme) {
+            IslandPremiumTheme.HOLOGRAPHIC_PRISM -> {
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(listOf(Color(0xFFFF5FD2), Color(0xFF5CE1FF), Color(0xFF8BFF85), Color(0xFFA855F7))),
+                    cornerRadius = r,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx()),
+                )
+            }
+            IslandPremiumTheme.SOLAR_ECLIPSE -> {
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(listOf(Color(0x22FFFFFF), Color(0x22FFFFFF), Color(0xFFFFD166))),
+                    cornerRadius = r,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.6.dp.toPx()),
+                )
+            }
+            IslandPremiumTheme.SYNTHWAVE_HORIZON -> {
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(listOf(Color(0xFFFF4FD8), Color(0xFF22D3EE))),
+                    cornerRadius = r,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.3.dp.toPx()),
+                )
+            }
+            IslandPremiumTheme.AURORA_BOREALIS -> {
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(listOf(Color(0x5534D399), Color(0x4438BDF8), Color(0x55A855F7))),
+                    cornerRadius = r,
+                )
+                drawRoundRect(
+                    color = Color(palette.border),
+                    cornerRadius = r,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.1.dp.toPx()),
+                )
+            }
+            else -> {
+                drawRoundRect(
+                    color = Color(palette.border),
+                    cornerRadius = r,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.2.dp.toPx()),
+                )
+            }
+        }
+
+        // Mini album square
+        val pad = size.height * 0.22f
+        val artSide = size.height - pad * 2f
+        drawRoundRect(
+            brush = Brush.linearGradient(listOf(Color(palette.accent), Color(palette.glow).copy(alpha = 0.7f))),
+            topLeft = Offset(pad * 1.1f, pad),
+            size = Size(artSide, artSide),
+            cornerRadius = CornerRadius(artSide * 0.28f, artSide * 0.28f),
+        )
+
+        // Mini EQ bars
+        val barCount = 4
+        val barW = max(1.2f, size.height * 0.085f)
+        val barGap = max(1.2f, size.height * 0.075f)
+        val totalEqW = barCount * barW + (barCount - 1) * barGap
+        val startX = size.width - pad * 1.25f - totalEqW
+        val heights = floatArrayOf(0.30f, 0.56f, 0.42f, 0.28f)
+        val eqCol = Color(palette.eq)
+        for (i in 0 until barCount) {
+            val bh = size.height * heights[i]
+            val bx = startX + i * (barW + barGap)
+            val by = (size.height - bh) / 2f
+            drawRoundRect(
+                color = eqCol,
+                topLeft = Offset(bx, by),
+                size = Size(barW, bh),
+                cornerRadius = CornerRadius(barW / 2f, barW / 2f),
+            )
         }
     }
 }

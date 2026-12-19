@@ -205,6 +205,9 @@ data class IslandColors(
         }
 
         fun resolve(config: IslandConfig, palette: CoverPalette?, appDark: Boolean, appAccent: Int, liquidLight: Boolean? = null): IslandColors {
+            if (config.premiumTheme != IslandPremiumTheme.NONE) {
+                return resolvePremiumColors(config.premiumTheme, config, palette, appAccent)
+            }
             var accent = if (config.accentColor != 0) config.accentColor else coverAccent(palette)
             val (top, middle, bottom, text0, light) =
                 when (config.style) {
