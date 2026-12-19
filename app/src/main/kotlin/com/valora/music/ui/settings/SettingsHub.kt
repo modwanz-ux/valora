@@ -21,9 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -138,16 +136,16 @@ object HubRules {
 
     fun icon(id: String): ImageVector =
         when (id) {
-            "general" -> AuIcons.Tune
-            "sound_playback" -> AuIcons.Speaker
-            "look" -> AuIcons.Sparkles
+            "general" -> RefSettingsIcons.SlidersHorizontal
+            "sound_playback" -> RefSettingsIcons.Headphones
+            "look" -> RefSettingsIcons.Sparkle
             "performance" -> AuIcons.Speed
-            "lyrics" -> AuIcons.Lyrics
-            "island" -> AuIcons.Island
-            "data" -> AuIcons.Storage
-            "about" -> AuIcons.Info
+            "lyrics" -> RefSettingsIcons.LyricsBubble
+            "island" -> RefSettingsIcons.DynamicPill
+            "data" -> RefSettingsIcons.HardDrive
+            "about" -> RefSettingsIcons.InfoCircle
             PC_SYNC -> AuIcons.Qr
-            else -> AuIcons.Tune
+            else -> RefSettingsIcons.SlidersHorizontal
         }
 
     fun pageDisplayTitle(id: String, fallback: String): String =
@@ -244,56 +242,56 @@ fun SettingsHub(scope: ScreenScope, route: Route.Settings) {
                         SettingsRow(
                             title = "Tampilan",
                             subtitle = "Animasi, cover berputar, getaran",
-                            icon = AuIcons.Sparkles,
+                            leading = { RefIconBadge(RefSettingsIcons.Sparkle) },
                             subtitleMaxLines = 1,
                             onClick = { scope.open(Route.Settings("look")) },
                         )
                         SettingsRow(
                             title = "Pemutaran & audio",
                             subtitle = "Telepon, headset, kualitas, waktu tidur",
-                            icon = AuIcons.Speaker,
+                            leading = { RefIconBadge(RefSettingsIcons.Headphones) },
                             subtitleMaxLines = 1,
                             onClick = { scope.open(Route.Settings("sound_playback")) },
                         )
                         SettingsRow(
                             title = "Lirik",
                             subtitle = "Kartu kaca, sorot kata, ukuran, waktu",
-                            icon = AuIcons.Lyrics,
+                            leading = { RefIconBadge(RefSettingsIcons.LyricsBubble) },
                             subtitleMaxLines = 1,
                             onClick = { scope.open(Route.Settings("lyrics")) },
                         )
                         SettingsRow(
                             title = "Ikon aplikasi",
                             subtitle = "Ganti warna dan bentuk ikon di layar utama",
-                            icon = AuIcons.Apps,
+                            leading = { RefIconBadge(RefSettingsIcons.Sparkle) },
                             subtitleMaxLines = 1,
                             onClick = { scope.open(Route.Settings(HubRules.APP_ICON)) },
                         )
                         SettingsRow(
                             title = "Streak & pengingat recap",
                             subtitle = "Jam notifikasi harian, recap mingguan",
-                            icon = AuIcons.Flame,
+                            leading = { RefIconBadge(RefSettingsIcons.Flame) },
                             subtitleMaxLines = 1,
                             onClick = { scope.open(Route.Settings(HubRules.RECAP_REMINDER)) },
                         )
                         SettingsRow(
                             title = "Dynamic Island",
                             subtitle = "Pil musik melayang di atas aplikasi lain",
-                            icon = AuIcons.Island,
+                            leading = { RefIconBadge(RefSettingsIcons.DynamicPill) },
                             subtitleMaxLines = 1,
                             onClick = { scope.open(Route.Settings("island")) },
                         )
                         SettingsRow(
                             title = "Widget",
                             subtitle = "Kontrol musik di layar utama, tampilannya bisa diatur",
-                            icon = AuIcons.Tune,
+                            leading = { RefIconBadge(RefSettingsIcons.SlidersHorizontal) },
                             subtitleMaxLines = 2,
                             onClick = { scope.open(Route.Settings(HubRules.WIDGET_SETTINGS)) },
                         )
                         SettingsRow(
                             title = "Ekualiser",
                             subtitle = "Preset, pita frekuensi, bass boost",
-                            icon = AuIcons.Equalizer,
+                            leading = { RefIconBadge(RefSettingsIcons.SlidersVertical) },
                             subtitleMaxLines = 1,
                             onClick = { scope.open(Route.Feature(YtScreens.EQUALIZER)) },
                         )
@@ -310,28 +308,28 @@ fun SettingsHub(scope: ScreenScope, route: Route.Settings) {
                         SettingsRow(
                             title = "Akun & keamanan",
                             subtitle = "Foto profil, password, keluar",
-                            icon = AuIcons.Lock,
+                            leading = { RefIconBadge(RefSettingsIcons.Lock) },
                             subtitleMaxLines = 1,
                             onClick = { scope.open(Route.Settings(HubRules.ACCOUNT_SECURITY)) },
                         )
                         SettingsRow(
                             title = "Profil publik",
                             subtitle = "Layout, cincin, hadiah recap",
-                            icon = AuIcons.User,
+                            leading = { RefIconBadge(RefSettingsIcons.User) },
                             subtitleMaxLines = 1,
                             onClick = { scope.open(Route.Feature(PUBLIC_PROFILE_SCREEN)) },
                         )
                         SettingsRow(
                             title = "Sinkronisasi",
                             subtitle = "Tersinkron dengan akun",
-                            icon = AuIcons.Sync,
+                            leading = { RefIconBadge(RefSettingsIcons.SyncArrows) },
                             subtitleMaxLines = 1,
                             onClick = { scope.open(Route.Settings(HubRules.VALORA_SYNC)) },
                         )
                         SettingsRow(
                             title = "Pencadangan & pemulihan",
                             subtitle = "Ekspor atau impor library ke file",
-                            icon = AuIcons.Download,
+                            leading = { RefIconBadge(RefSettingsIcons.DownloadTray) },
                             subtitleMaxLines = 1,
                             onClick = { scope.open(Route.Settings(HubRules.BACKUP)) },
                         )
@@ -348,14 +346,14 @@ fun SettingsHub(scope: ScreenScope, route: Route.Settings) {
                         SettingsRow(
                             title = "Privasi",
                             subtitle = "Riwayat putar dan pencarian",
-                            icon = AuIcons.Privacy,
+                            leading = { RefIconBadge(RefSettingsIcons.PrivacyShield) },
                             subtitleMaxLines = 1,
                             onClick = { scope.open(Route.Settings(HubRules.PRIVACY)) },
                         )
                         SettingsRow(
                             title = "Penyimpanan",
                             subtitle = "Cache gambar dan ukuran data",
-                            icon = AuIcons.Storage,
+                            leading = { RefIconBadge(RefSettingsIcons.HardDrive) },
                             subtitleMaxLines = 1,
                             onClick = { scope.open(Route.Settings(HubRules.STORAGE)) },
                         )
@@ -372,14 +370,14 @@ fun SettingsHub(scope: ScreenScope, route: Route.Settings) {
                         SettingsRow(
                             title = "Notifikasi & latar belakang",
                             subtitle = "Izin notifikasi dan penghemat baterai",
-                            icon = AuIcons.Bell,
+                            leading = { RefIconBadge(RefSettingsIcons.Bell) },
                             subtitleMaxLines = 1,
                             onClick = { scope.open(Route.Settings(HubRules.NOTIFICATIONS)) },
                         )
                         SettingsRow(
                             title = "Tentang",
                             subtitle = "Versi, lisensi, kode sumber",
-                            icon = AuIcons.Info,
+                            leading = { RefIconBadge(RefSettingsIcons.InfoCircle) },
                             subtitleMaxLines = 1,
                             onClick = { scope.open(Route.Settings("about")) },
                         )
@@ -436,7 +434,7 @@ private fun SettingsBentoGrid(scope: ScreenScope) {
             }
         }
 
-        // Card 2: Full-width Tampilan Card (circular icon badge + title + subtitle)
+        // Card 2: Full-width Tampilan Card (rounded-square icon badge + title + subtitle)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -447,16 +445,7 @@ private fun SettingsBentoGrid(scope: ScreenScope) {
                 .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFF23252B))
-                    .border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(AuIcons.Sparkles, contentDescription = "Tampilan", tint = c.text, modifier = Modifier.size(20.dp))
-            }
+            RefIconBadge(icon = RefSettingsIcons.Sparkle, contentDescription = "Tampilan")
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("Tampilan", style = Ts.rowTitle.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold), color = c.text)
                 Text("Animasi, cover, getaran", style = Ts.caption, color = c.muted)
@@ -466,14 +455,14 @@ private fun SettingsBentoGrid(scope: ScreenScope) {
         // Card 3 & 4: 2-Column Row (Pemutaran | Ekualiser)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             SettingsBentoTile(
-                icon = AuIcons.Speaker,
+                icon = RefSettingsIcons.Headphones,
                 title = "Pemutaran",
                 subtitle = if (keepPlaying) "Putar saat telepon" else "Kualitas otomatis",
                 modifier = Modifier.weight(1f),
                 onClick = { scope.open(Route.Settings("sound_playback")) },
             )
             SettingsBentoTile(
-                icon = AuIcons.Equalizer,
+                icon = RefSettingsIcons.SlidersVertical,
                 title = "Ekualiser",
                 subtitle = if (eqEnabled) "Aktif" else "Mati",
                 modifier = Modifier.weight(1f),
@@ -490,9 +479,9 @@ private fun SettingsBentoGrid(scope: ScreenScope) {
                 .border(1.dp, borderCol, cardShape)
                 .clickable { scope.open(Route.Settings(HubRules.ACCOUNT_SECURITY)) }
                 .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Icon(AuIcons.Lock, contentDescription = "Akun & keamanan", tint = c.text, modifier = Modifier.size(20.dp))
+            RefIconBadge(icon = RefSettingsIcons.Lock, contentDescription = "Akun & keamanan")
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("Akun & keamanan", style = Ts.rowTitle.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold), color = c.text)
                 Text(
@@ -522,9 +511,9 @@ private fun SettingsBentoTile(
             .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
             .clickable(onClick = onClick)
             .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Icon(icon, contentDescription = title, tint = c.text, modifier = Modifier.size(21.dp))
+        RefIconBadge(icon = icon, contentDescription = title)
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(title, style = Ts.rowTitleSmall.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold), color = c.text, maxLines = 1)
             Text(subtitle, style = Ts.caption, color = c.muted, maxLines = 1)

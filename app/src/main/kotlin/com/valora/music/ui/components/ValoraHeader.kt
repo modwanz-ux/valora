@@ -53,11 +53,12 @@ import com.valora.music.ui.nav.LocalNavigator
 import com.valora.music.ui.nav.Navigator
 import com.valora.music.ui.nav.Route
 import com.valora.music.ui.screens.common.YtScreens
+import com.valora.music.ui.settings.RefSettingsIcons
 import com.valora.music.ui.theme.Au
 
 /**
  * Shared top header matching reference:
- * Left: optional circular back button, glossy V logo box + VALORA / Music.
+ * Left: optional clean minimalist back chevron, glossy V logo box + VALORA / Music.
  * Right: segmented [Equalizer | Play] pill, circular Search button, circular Profile Avatar (with ring, opens quick menu).
  */
 @Composable
@@ -88,16 +89,13 @@ fun ValoraBrandHeader(
             val backInteractions = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(pillBg)
-                    .border(1.dp, borderCol, CircleShape)
+                    .size(34.dp)
                     .clickable(backInteractions, null, onClick = onBack),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(AuIcons.Back, contentDescription = "Kembali", tint = c.text, modifier = Modifier.size(18.dp))
+                Icon(AuIcons.Back, contentDescription = "Kembali", tint = c.text, modifier = Modifier.size(20.dp))
             }
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(8.dp))
         }
 
         // Brand Logo Box + Title
@@ -148,7 +146,7 @@ fun ValoraBrandHeader(
                     .clickable(eqInteractions, null) { scope.open(Route.Feature(YtScreens.EQUALIZER)) },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(AuIcons.Equalizer, contentDescription = "Equalizer", tint = c.background, modifier = Modifier.size(18.dp))
+                Icon(RefSettingsIcons.SlidersVertical, contentDescription = "Equalizer", tint = c.background, modifier = Modifier.size(18.dp))
             }
             val videoInteractions = remember { MutableInteractionSource() }
             Box(
@@ -356,7 +354,7 @@ private fun ValoraProfileQuickDialog(
                     .padding(horizontal = 16.dp, vertical = 15.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(AuIcons.Tune, contentDescription = null, tint = c.text, modifier = Modifier.size(22.dp))
+                Icon(RefSettingsIcons.SlidersHorizontal, contentDescription = null, tint = c.text, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(14.dp))
                 Text("Pengaturan", style = Ts.rowTitle, color = c.text, modifier = Modifier.weight(1f))
                 Icon(AuIcons.ChevronRight, contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))
