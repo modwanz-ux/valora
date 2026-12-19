@@ -45,6 +45,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -60,9 +61,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -70,16 +72,12 @@ import com.valora.engine.model.SearchFilter
 import com.valora.engine.model.Track
 import com.valora.engine.model.pick
 import com.valora.engine.model.sized
-import androidx.compose.runtime.collectAsState
-import androidx.compose.ui.text.style.TextAlign
 import com.valora.music.AppGraph
 import com.valora.music.core.feature.Features
 import com.valora.music.core.feature.ScreenScope
 import com.valora.music.feature.account.YtSession
+import com.valora.music.feature.appearance.LocalAppBackgroundActive
 import com.valora.music.playback.PlayerConnection
-import com.valora.music.ui.nav.Entry
-import com.valora.music.ui.screens.common.YtScreens
-import com.valora.music.ui.settings.RefSettingsIcons
 import com.valora.music.ui.components.ItemActions
 import com.valora.music.ui.components.SpecCover
 import com.valora.music.ui.components.Ts
@@ -87,9 +85,12 @@ import com.valora.music.ui.components.ValoraWaveformGlyph
 import com.valora.music.ui.components.formatDuration
 import com.valora.music.ui.components.joinArtists
 import com.valora.music.ui.icons.AuIcons
+import com.valora.music.ui.nav.Entry
 import com.valora.music.ui.nav.Route
 import com.valora.music.ui.player.PlayerSheetState
 import com.valora.music.ui.player.VideoMode
+import com.valora.music.ui.screens.common.YtScreens
+import com.valora.music.ui.settings.RefSettingsIcons
 import com.valora.music.ui.theme.Au
 import kotlinx.coroutines.delay
 
@@ -145,7 +146,12 @@ fun ValoraVideoModeScreen(
     actions: ItemActions,
     open: (Route) -> Unit,
 ) {
-    val c = Au.colors
+    val ctx = LocalContext.current
+    LaunchedEffect(Unit) { VideoModeStore.init(ctx) }
+
+    val palette = VideoModeStore.palette(appIsDark = Au.colors.dark)
+    val customBg = LocalAppBackgroundActive.current
+
     var selectedChip by remember { mutableIntStateOf(0) }
     var selectedTab by remember { mutableIntStateOf(0) }
     var searching by remember { mutableStateOf(false) }
@@ -153,6 +159,7 @@ fun ValoraVideoModeScreen(
     var submittedQuery by remember { mutableStateOf<String?>(null) }
     var showNotifications by remember { mutableStateOf(false) }
     var showSignIn by remember { mutableStateOf(false) }
+    var activeSubPage by remember { mutableStateOf(VideoSubPage.NONE) }
 
     var videos by remember { mutableStateOf<List<Track>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
@@ -162,29 +169,26 @@ fun ValoraVideoModeScreen(
         when {
             showSignIn -> showSignIn = false
             showNotifications -> showNotifications = false
+            activeSubPage != VideoSubPage.NONE -> activeSubPage = VideoSubPage.NONE
             searching -> {
                 searching = false
                 searchQuery = ""
                 submittedQuery = null
             }
+            selectedTab != 0 -> selectedTab = 0
             else -> ValoraMode.switchToMusic()
         }
     }
 
-    val activeQuery = remember(selectedChip, selectedTab, submittedQuery) {
-        when {
-            !submittedQuery.isNullOrBlank() -> submittedQuery!!
-            selectedTab == 1 -> "shorts viral indonesia lucu musik"
-            selectedTab == 2 -> "official music video indonesia populer terbaru"
-            else -> VideoCategories[selectedChip].query
-        }
+    val activeQuery = remember(selectedChip, submittedQuery) {
+        if (!submittedQuery.isNullOrBlank()) submittedQuery!! else VideoCategories[selectedChip].query
     }
 
     LaunchedEffect(activeQuery) {
         loading = true
         errorMsg = null
         val loaded = runCatching {
-            val page = graph.youtube.search(activeQuery, SearchFilter.VIDEOS, withLogin = false)
+            val page = graph.youtube.search(activeQuery, SearchFilter.VIDEOS, withLogin = YtSession.signedIn)
             page.shelves.flatMap { it.items }.filterIsInstance<Track>().distinctBy { it.videoId }
         }
         loaded.onSuccess { list ->
@@ -196,167 +200,220 @@ fun ValoraVideoModeScreen(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(Color(0xFF0E0E0E))) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0xFF0E0E0E)),
-    ) {
-        // Top Header: VALORA Video + [Music | Red Video Pill] + Search + Bell
-        VideoTopHeader(
-            searching = searching,
-            query = searchQuery,
-            onQueryChange = { searchQuery = it },
-            onSearchSubmit = {
-                if (searchQuery.isNotBlank()) submittedQuery = searchQuery.trim()
-            },
-            onToggleSearch = {
-                searching = !searching
-                if (!searching) {
-                    searchQuery = ""
-                    submittedQuery = null
-                }
-            },
-            onSwitchToMusic = { ValoraMode.switchToMusic() },
-            onOpenNotifications = {
-                showNotifications = true
-            },
-        )
+    val playInVideoPlayer: (Track, List<Track>) -> Unit = { track, list ->
+        VideoModeStore.recordWatch(ctx, track)
+        VideoMode.requestOnce(track.videoId)
+        actions.onPlay(track, list)
+        sheet.expand()
+    }
 
-        // Category Filter Chips (Beranda, Subscription, Musik, Live, Podcast)
-        if (!searching) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                VideoCategories.forEachIndexed { idx, cat ->
-                    val active = selectedTab == 0 && selectedChip == idx && submittedQuery == null
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(if (active) Color.White else Color(0xFF1A1A1A))
-                            .border(1.dp, if (active) Color.White else Color.White.copy(alpha = 0.12f), CircleShape)
-                            .clickable {
-                                selectedTab = 0
-                                selectedChip = idx
-                                submittedQuery = null
-                            }
-                            .padding(horizontal = 18.dp, vertical = 9.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = cat.label,
-                            style = Ts.chip.copy(fontWeight = if (active) FontWeight.Bold else FontWeight.Medium),
-                            color = if (active) Color(0xFF101010) else Color.White,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
-        }
+    val letCustomBgShow = customBg && palette.isDark && (selectedTab == 2 || selectedTab == 3)
+    val rootBg = if (letCustomBgShow) Color.Black.copy(alpha = 0.52f) else palette.bg
 
-        // Video Feed
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            when {
-                loading -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = VideoRed, strokeWidth = 2.5.dp)
+    Box(modifier = Modifier.fillMaxSize().background(rootBg)) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Top Header: VALORA Video + [SlidersVertical | Red Video Pill] + Search + Bell
+            VideoTopHeader(
+                palette = palette,
+                searching = searching,
+                query = searchQuery,
+                onQueryChange = { searchQuery = it },
+                onSearchSubmit = {
+                    val q = searchQuery.trim()
+                    if (q.isNotBlank()) {
+                        VideoModeStore.recordSearch(ctx, q)
+                        submittedQuery = q
+                        selectedTab = 0
                     }
-                }
-                errorMsg != null && videos.isEmpty() -> {
-                    Column(
-                        modifier = Modifier.fillMaxSize().padding(32.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Text("Tidak dapat memuat video", style = Ts.rowTitle, color = c.text)
-                        Spacer(Modifier.height(6.dp))
-                        Text(errorMsg ?: "", style = Ts.caption, color = c.muted)
+                },
+                onToggleSearch = {
+                    searching = !searching
+                    if (!searching) {
+                        searchQuery = ""
+                        submittedQuery = null
                     }
-                }
-                else -> {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(top = 6.dp, bottom = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(20.dp),
-                    ) {
-                        items(videos, key = { it.videoId }) { video ->
-                            VideoFeedCard(
-                                video = video,
-                                onClick = {
-                                    VideoMode.requestOnce(video.videoId)
-                                    actions.onPlay(video, videos)
-                                    sheet.expand()
-                                },
+                },
+                onSwitchToMusic = { ValoraMode.switchToMusic() },
+                onOpenNotifications = { showNotifications = true },
+            )
+
+            // Category Filter Chips ONLY on Beranda tab when not searching
+            if (selectedTab == 0 && !searching) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    VideoCategories.forEachIndexed { idx, cat ->
+                        val active = selectedChip == idx && submittedQuery == null
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (active) palette.chipActiveBg else palette.surface)
+                                .border(1.dp, if (active) palette.chipActiveBg else palette.border, CircleShape)
+                                .clickable {
+                                    selectedChip = idx
+                                    submittedQuery = null
+                                }
+                                .padding(horizontal = 18.dp, vertical = 9.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = cat.label,
+                                style = Ts.chip.copy(fontWeight = if (active) FontWeight.Bold else FontWeight.Medium),
+                                color = if (active) palette.chipActiveText else palette.text,
+                                maxLines = 1,
                             )
                         }
                     }
                 }
             }
-        }
 
-        // Video Mode Bottom Navigation Bar: Beranda | Shorts | Subscription | Kamu
-        VideoBottomNav(
-            selected = selectedTab,
-            onSelect = { tab ->
-                if (tab == 3) {
-                    ValoraMode.switchToMusic()
-                    open(Route.You)
-                } else {
+            // Tab Content Body
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                when (selectedTab) {
+                    1 -> {
+                        ShortsVerticalFeed(
+                            graph = graph,
+                            player = player,
+                            onOpenSearch = {
+                                searching = true
+                                selectedTab = 0
+                            },
+                        )
+                    }
+                    2 -> {
+                        VideoSubscriptionTab(
+                            graph = graph,
+                            palette = palette,
+                            onSignIn = { showSignIn = true },
+                            onPlayVideo = playInVideoPlayer,
+                        )
+                    }
+                    3 -> {
+                        VideoYouTab(
+                            palette = palette,
+                            onSignIn = { showSignIn = true },
+                            onOpenSubPage = { activeSubPage = it },
+                        )
+                    }
+                    else -> {
+                        when {
+                            loading -> {
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    CircularProgressIndicator(color = VideoRed, strokeWidth = 2.5.dp)
+                                }
+                            }
+                            errorMsg != null && videos.isEmpty() -> {
+                                Column(
+                                    modifier = Modifier.fillMaxSize().padding(32.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                ) {
+                                    Text("Tidak dapat memuat video", style = Ts.rowTitle, color = palette.text)
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(errorMsg ?: "", style = Ts.caption, color = palette.muted)
+                                }
+                            }
+                            else -> {
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(top = 6.dp, bottom = 16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                                ) {
+                                    items(videos, key = { it.videoId }) { video ->
+                                        VideoFeedCard(
+                                            video = video,
+                                            palette = palette,
+                                            onClick = { playInVideoPlayer(video, videos) },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Video Mode Bottom Navigation Bar: Beranda | Shorts | Subscription | Kamu
+            VideoBottomNav(
+                selected = selectedTab,
+                palette = palette,
+                onSelect = { tab ->
                     submittedQuery = null
                     searching = false
                     selectedTab = tab
-                }
-            },
-        )
-    }
-
-    if (showNotifications) {
-        VideoNotificationsScreen(
-            graph = graph,
-            onBack = { showNotifications = false },
-            onSignIn = { showSignIn = true },
-            onPlayVideo = { track ->
-                showNotifications = false
-                VideoMode.enabled = true
-                actions.onPlay(track, listOf(track))
-                sheet.expand()
-            },
-        )
-    }
-
-    if (showSignIn) {
-        val signInEntry = remember { Entry(Route.Feature(YtScreens.SIGN_IN)) }
-        val signInScope = remember(graph, player, actions, open) {
-            ScreenScope(
-                graph = graph,
-                player = player,
-                actions = actions,
-                args = emptyMap(),
-                open = open,
-                back = { showSignIn = false },
-                entry = signInEntry,
-                bottomPadding = PaddingValues(0.dp),
+                },
             )
         }
-        Box(modifier = Modifier.fillMaxSize().background(Color(0xFF0E0E0E))) {
-            Features.screen(YtScreens.SIGN_IN)?.Content(signInScope)
+
+        // Sub-pages from Kamu tab (Histori, Tonton nanti, Playlist saya, Video yang disukai, Download, Pengaturan video)
+        if (activeSubPage == VideoSubPage.SETTINGS) {
+            VideoSettingsSubPage(
+                graph = graph,
+                palette = palette,
+                onBack = { activeSubPage = VideoSubPage.NONE },
+                onOpenDownloads = { activeSubPage = VideoSubPage.DOWNLOADS },
+                onSignIn = { showSignIn = true },
+            )
+        } else if (activeSubPage != VideoSubPage.NONE) {
+            VideoCollectionSubPage(
+                subPage = activeSubPage,
+                palette = palette,
+                onBack = { activeSubPage = VideoSubPage.NONE },
+                onPlayVideo = { track, list ->
+                    activeSubPage = VideoSubPage.NONE
+                    playInVideoPlayer(track, list)
+                },
+            )
         }
-    }
+
+        // Notifications Overlay (< Notifikasi)
+        if (showNotifications) {
+            VideoNotificationsScreen(
+                graph = graph,
+                palette = palette,
+                onBack = { showNotifications = false },
+                onSignIn = { showSignIn = true },
+                onPlayVideo = { track ->
+                    showNotifications = false
+                    playInVideoPlayer(track, listOf(track))
+                },
+            )
+        }
+
+        // Official YouTube Music / Google Sign-In Overlay
+        if (showSignIn) {
+            val signInEntry = remember { Entry(Route.Feature(YtScreens.SIGN_IN)) }
+            val signInScope = remember(graph, player, actions, open) {
+                ScreenScope(
+                    graph = graph,
+                    player = player,
+                    actions = actions,
+                    args = emptyMap(),
+                    open = open,
+                    back = { showSignIn = false },
+                    entry = signInEntry,
+                    bottomPadding = PaddingValues(0.dp),
+                )
+            }
+            Box(modifier = Modifier.fillMaxSize().background(Color(0xFF0E0E0E))) {
+                Features.screen(YtScreens.SIGN_IN)?.Content(signInScope)
+            }
+        }
     }
 }
 
 @Composable
 private fun VideoNotificationsScreen(
     graph: AppGraph,
+    palette: VideoPalette,
     onBack: () -> Unit,
     onSignIn: () -> Unit,
     onPlayVideo: (Track) -> Unit,
 ) {
-    val c = Au.colors
     val session by YtSession.state.collectAsState()
     var items by remember { mutableStateOf<List<Track>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
@@ -379,35 +436,11 @@ private fun VideoNotificationsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0E0E0E)),
+            .background(palette.bg),
     ) {
-        // Minimalist "<  Notifikasi" top bar matching reference video 2
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val backInteractions = remember { MutableInteractionSource() }
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clickable(backInteractions, null, onClick = onBack),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(AuIcons.Back, contentDescription = "Kembali", tint = Color.White, modifier = Modifier.size(22.dp))
-            }
-            Spacer(Modifier.width(12.dp))
-            Text(
-                text = "Notifikasi",
-                style = Ts.largeTitle.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold),
-                color = Color.White,
-            )
-        }
+        VideoSubPageTopBar(title = "Notifikasi", palette = palette, onBack = onBack)
 
         if (session?.signedIn != true) {
-            // Exact reference video 2 signed-out prompt
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -417,7 +450,7 @@ private fun VideoNotificationsScreen(
                 Text(
                     text = "Masuk dengan akun Google untuk melihat notifikasi.",
                     style = Au.type.small.copy(fontSize = 14.sp, lineHeight = 20.sp),
-                    color = c.muted,
+                    color = palette.muted,
                     textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(18.dp))
@@ -451,7 +484,7 @@ private fun VideoNotificationsScreen(
                 Text(
                     text = "Belum ada notifikasi baru.",
                     style = Au.type.small.copy(fontSize = 14.sp),
-                    color = c.muted,
+                    color = palette.muted,
                     textAlign = TextAlign.Center,
                 )
             }
@@ -475,13 +508,13 @@ private fun VideoNotificationsScreen(
                             modifier = Modifier
                                 .size(38.dp)
                                 .clip(CircleShape)
-                                .background(Color(0xFF1F1F1F)),
+                                .background(palette.surfaceVariant),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = channel.firstOrNull()?.uppercaseChar()?.toString() ?: "Y",
                                 style = Ts.rowTitleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = Color.White,
+                                color = palette.text,
                             )
                         }
                         Spacer(Modifier.width(12.dp))
@@ -489,7 +522,7 @@ private fun VideoNotificationsScreen(
                             Text(
                                 text = video.title,
                                 style = Ts.rowTitleSmall.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, lineHeight = 19.sp),
-                                color = Color.White,
+                                color = palette.text,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -497,7 +530,7 @@ private fun VideoNotificationsScreen(
                             Text(
                                 text = channel,
                                 style = Ts.caption,
-                                color = c.muted,
+                                color = palette.muted,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -508,7 +541,7 @@ private fun VideoNotificationsScreen(
                                 .width(78.dp)
                                 .aspectRatio(16f / 9f)
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0xFF1A1A1A)),
+                                .background(palette.surface),
                         ) {
                             SpecCover(video.thumbnails.pick(320)?.sized(320), Modifier.fillMaxSize(), radius = 8.dp)
                         }
@@ -521,6 +554,7 @@ private fun VideoNotificationsScreen(
 
 @Composable
 private fun VideoTopHeader(
+    palette: VideoPalette,
     searching: Boolean,
     query: String,
     onQueryChange: (String) -> Unit,
@@ -529,49 +563,40 @@ private fun VideoTopHeader(
     onSwitchToMusic: () -> Unit,
     onOpenNotifications: () -> Unit,
 ) {
-    val c = Au.colors
-    val pillBg = Color(0xFF171717)
-    val borderCol = Color.White.copy(alpha = 0.14f)
-
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (searching) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(pillBg)
-                    .border(1.dp, borderCol, CircleShape)
-                    .clickable(onClick = onToggleSearch),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(AuIcons.Back, contentDescription = "Kembali", tint = c.text, modifier = Modifier.size(18.dp))
-            }
-            Spacer(Modifier.width(10.dp))
             Row(
                 modifier = Modifier
                     .weight(1f)
                     .height(42.dp)
                     .clip(CircleShape)
-                    .background(pillBg)
-                    .border(1.dp, borderCol, CircleShape)
-                    .padding(horizontal = 16.dp),
+                    .background(palette.surface)
+                    .border(1.dp, palette.border, CircleShape)
+                    .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                Icon(
+                    AuIcons.Back,
+                    contentDescription = "Tutup",
+                    tint = palette.text,
+                    modifier = Modifier.size(19.dp).clickable(onClick = onToggleSearch),
+                )
+                Spacer(Modifier.width(10.dp))
                 Box(Modifier.weight(1f)) {
                     if (query.isEmpty()) {
-                        Text("Cari video di YouTube...", style = Ts.secondary, color = c.muted)
+                        Text("Cari video YouTube...", style = Ts.rowTitleSmall, color = palette.muted)
                     }
                     BasicTextField(
                         value = query,
                         onValueChange = onQueryChange,
                         singleLine = true,
-                        textStyle = Ts.rowTitleSmall.copy(color = Color.White),
+                        textStyle = Ts.rowTitleSmall.copy(color = palette.text),
                         cursorBrush = SolidColor(VideoRed),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { onSearchSubmit() }),
@@ -581,7 +606,7 @@ private fun VideoTopHeader(
                 Icon(
                     AuIcons.Search,
                     contentDescription = "Cari",
-                    tint = Color.White,
+                    tint = palette.text,
                     modifier = Modifier.size(19.dp).clickable(onClick = onSearchSubmit),
                 )
             }
@@ -593,37 +618,37 @@ private fun VideoTopHeader(
             modifier = Modifier
                 .size(40.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(pillBg)
-                .border(1.dp, borderCol, RoundedCornerShape(12.dp)),
+                .background(palette.surface)
+                .border(1.dp, palette.border, RoundedCornerShape(12.dp)),
             contentAlignment = Alignment.Center,
         ) {
-            ValoraWaveformGlyph(color = c.text, modifier = Modifier.size(22.dp))
+            ValoraWaveformGlyph(color = palette.text, modifier = Modifier.size(22.dp))
         }
         Spacer(Modifier.width(10.dp))
         Column {
             Text(
                 text = "VALORA",
                 style = Ts.rowTitle.copy(fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.8.sp),
-                color = c.text,
+                color = palette.text,
                 maxLines = 1,
             )
             Text(
                 text = "Video",
                 style = Ts.caption.copy(fontSize = 11.sp),
-                color = c.muted,
+                color = palette.muted,
                 maxLines = 1,
             )
         }
 
         Spacer(Modifier.weight(1f))
 
-        // Segmented [Music | Video(RED active)] pill
+        // Segmented [Music (SlidersVertical) | Video (RED active)] pill
         Row(
             modifier = Modifier
                 .height(40.dp)
                 .clip(CircleShape)
-                .background(pillBg)
-                .border(1.dp, borderCol, CircleShape)
+                .background(palette.surface)
+                .border(1.dp, palette.border, CircleShape)
                 .padding(3.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -635,7 +660,7 @@ private fun VideoTopHeader(
                     .clickable(musicInteractions, null, onClick = onSwitchToMusic),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(RefSettingsIcons.SlidersVertical, contentDescription = "Mode Musik", tint = c.muted, modifier = Modifier.size(18.dp))
+                Icon(RefSettingsIcons.SlidersVertical, contentDescription = "Mode Musik", tint = palette.muted, modifier = Modifier.size(18.dp))
             }
             Box(
                 modifier = Modifier
@@ -655,34 +680,33 @@ private fun VideoTopHeader(
             modifier = Modifier
                 .size(40.dp)
                 .clip(CircleShape)
-                .background(pillBg)
-                .border(1.dp, borderCol, CircleShape)
+                .background(palette.surface)
+                .border(1.dp, palette.border, CircleShape)
                 .clickable(onClick = onToggleSearch),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(AuIcons.Search, contentDescription = "Cari Video", tint = c.text, modifier = Modifier.size(19.dp))
+            Icon(AuIcons.Search, contentDescription = "Cari Video", tint = palette.text, modifier = Modifier.size(19.dp))
         }
 
         Spacer(Modifier.width(8.dp))
 
-        // Notifications / Profile button
+        // Notifications Bell Button
         Box(
             modifier = Modifier
                 .size(40.dp)
                 .clip(CircleShape)
-                .background(pillBg)
-                .border(1.dp, borderCol, CircleShape)
+                .background(palette.surface)
+                .border(1.dp, palette.border, CircleShape)
                 .clickable(onClick = onOpenNotifications),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(AuIcons.Bell, contentDescription = "Notifikasi", tint = c.text, modifier = Modifier.size(19.dp))
+            Icon(AuIcons.Bell, contentDescription = "Notifikasi", tint = palette.text, modifier = Modifier.size(19.dp))
         }
     }
 }
 
 @Composable
-private fun VideoFeedCard(video: Track, onClick: () -> Unit) {
-    val c = Au.colors
+private fun VideoFeedCard(video: Track, palette: VideoPalette, onClick: () -> Unit) {
     val channel = joinArtists(video.artists.map { it.name }).ifBlank { "YouTube" }
     val dur = formatDuration(video.durationSec)
 
@@ -697,7 +721,7 @@ private fun VideoFeedCard(video: Track, onClick: () -> Unit) {
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
                 .clip(RoundedCornerShape(14.dp))
-                .background(Color(0xFF1A1A1A)),
+                .background(palette.surface),
         ) {
             SpecCover(video.thumbnails.pick(640)?.sized(960), Modifier.fillMaxSize(), radius = 14.dp)
             if (dur.isNotBlank()) {
@@ -724,14 +748,14 @@ private fun VideoFeedCard(video: Track, onClick: () -> Unit) {
                 modifier = Modifier
                     .size(36.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF232323))
-                    .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape),
+                    .background(palette.surfaceVariant)
+                    .border(1.dp, palette.border, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = channel.firstOrNull()?.uppercaseChar()?.toString() ?: "V",
                     style = Ts.rowTitleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = Color.White,
+                    color = palette.text,
                 )
             }
             Spacer(Modifier.width(12.dp))
@@ -739,7 +763,7 @@ private fun VideoFeedCard(video: Track, onClick: () -> Unit) {
                 Text(
                     text = video.title,
                     style = Ts.rowTitleSmall.copy(fontWeight = FontWeight.Bold, lineHeight = 20.sp),
-                    color = Color.White,
+                    color = palette.text,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -747,7 +771,7 @@ private fun VideoFeedCard(video: Track, onClick: () -> Unit) {
                 Text(
                     text = if (dur.isNotBlank()) "$channel · $dur" else channel,
                     style = Ts.caption,
-                    color = c.muted,
+                    color = palette.muted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -757,18 +781,18 @@ private fun VideoFeedCard(video: Track, onClick: () -> Unit) {
 }
 
 @Composable
-private fun VideoBottomNav(selected: Int, onSelect: (Int) -> Unit) {
+private fun VideoBottomNav(selected: Int, palette: VideoPalette, onSelect: (Int) -> Unit) {
     val items = listOf(
         Triple("Beranda", AuIcons.Home, 0),
         Triple("Shorts", AuIcons.Video, 1),
         Triple("Subscription", AuIcons.PlaylistPlay, 2),
-        Triple("Kamu", AuIcons.Artist, 3),
+        Triple("Kamu", RefSettingsIcons.User, 3),
     )
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color(0xFF0E0E0E))
-            .border(0.5.dp, Color.White.copy(alpha = 0.08f))
+            .background(palette.bg)
+            .border(0.5.dp, palette.border)
             .navigationBarsPadding()
             .height(60.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -786,14 +810,14 @@ private fun VideoBottomNav(selected: Int, onSelect: (Int) -> Unit) {
                 Icon(
                     imageVector = icon,
                     contentDescription = label,
-                    tint = if (active) Color.White else Color(0xFF8C8C8C),
+                    tint = if (active) palette.text else palette.muted,
                     modifier = Modifier.size(22.dp),
                 )
                 Spacer(Modifier.height(3.dp))
                 Text(
                     text = label,
                     style = Ts.caption.copy(fontSize = 10.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal),
-                    color = if (active) Color.White else Color(0xFF8C8C8C),
+                    color = if (active) palette.text else palette.muted,
                     maxLines = 1,
                 )
             }
@@ -802,7 +826,7 @@ private fun VideoBottomNav(selected: Int, onSelect: (Int) -> Unit) {
 }
 
 /**
- * Full-screen animated transition overlay matching reference video 1000918459.mp4:
+ * Full-screen animated transition overlay:
  * - TO_VIDEO: crimson radial glow + rotating dashed red ring + "Menyiapkan Video"
  * - TO_MUSIC: monochrome charcoal radial glow + rotating dashed white ring + "Kembali ke Musik"
  */
