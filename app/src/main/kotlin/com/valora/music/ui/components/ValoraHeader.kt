@@ -72,7 +72,8 @@ fun ValoraBrandHeader(
     val borderCol = Color.White.copy(alpha = 0.14f)
     var showProfileMenu by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) { ProfileCustomizationStore.init(ctx) }
+    val activeUsername = LocalAuthManager.currentUser?.username
+    LaunchedEffect(activeUsername) { ProfileCustomizationStore.reloadForUser(ctx, activeUsername) }
     val ringId = ProfileCustomizationStore.state.ringId
 
     Row(

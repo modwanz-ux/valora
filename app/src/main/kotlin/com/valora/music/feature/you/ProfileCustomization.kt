@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.valora.music.feature.account.local.LocalAuthManager
 import java.io.ByteArrayOutputStream
 import java.io.File
 
@@ -130,18 +131,34 @@ data class ProfileCustomizationState(
         get() = PROFILE_ACCENT_SWATCHES.getOrElse(accentColorIndex) { PROFILE_ACCENT_SWATCHES.first() }
 }
 
+/**
+ * Per-account profile customization store.
+ * Every VALORA username gets its own isolated SharedPreferences file and banner files so
+ * switching from User A to User B never leaks User A's banner, ring, theme song, or background.
+ */
 object ProfileCustomizationStore {
-    private const val PREF_NAME = "valora_profile_custom_v1"
+    private const val PREF_PREFIX = "valora_profile_custom_v2_"
 
-    var initialized by mutableStateOf(false)
-        private set
+    private var loadedUserKey: String? = null
 
     var state by mutableStateOf(ProfileCustomizationState())
         private set
 
+    private fun userKeyFor(username: String?): String {
+        val clean = username?.trim()?.lowercase()?.replace(Regex("[^a-z0-9._]"), "_").orEmpty()
+        return if (clean.isEmpty()) "guest" else "u_$clean"
+    }
+
+    private fun currentUserKey(): String = userKeyFor(LocalAuthManager.currentUser?.username)
+
     fun init(context: Context) {
-        if (initialized) return
-        val prefs = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        reloadForUser(context, LocalAuthManager.currentUser?.username)
+    }
+
+    fun reloadForUser(context: Context, username: String?) {
+        val key = userKeyFor(username)
+        if (loadedUserKey == key) return
+        val prefs = context.applicationContext.getSharedPreferences("$PREF_PREFIX$key", Context.MODE_PRIVATE)
         val rawBanner = prefs.getString("banner_path", null)?.takeIf { it.isNotBlank() && File(it).exists() }
         state = ProfileCustomizationState(
             bannerPath = rawBanner,
@@ -163,14 +180,20 @@ object ProfileCustomizationStore {
             showArtists = prefs.getBoolean("show_artists", true),
             publicVisible = prefs.getBoolean("public_visible", true),
         )
-        initialized = true
+        loadedUserKey = key
+    }
+
+    fun clearActiveInMemory() {
+        loadedUserKey = null
+        state = ProfileCustomizationState()
     }
 
     fun update(context: Context, transform: (ProfileCustomizationState) -> ProfileCustomizationState) {
         init(context)
+        val key = currentUserKey()
         val next = transform(state)
         state = next
-        val prefs = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val prefs = context.applicationContext.getSharedPreferences("$PREF_PREFIX$key", Context.MODE_PRIVATE)
         prefs.edit()
             .putString("banner_path", next.bannerPath)
             .putString("ring_id", next.ringId)
@@ -194,10 +217,12 @@ object ProfileCustomizationStore {
     }
 
     fun saveBannerFromUri(context: Context, uri: Uri): String? {
+        init(context)
         val appCtx = context.applicationContext
+        val key = currentUserKey()
         val bytes = decodeAndCompressBanner(appCtx, uri) ?: return null
         val dir = File(appCtx.filesDir, "valora_banners").apply { mkdirs() }
-        val dest = File(dir, "banner_${System.currentTimeMillis()}.jpg")
+        val dest = File(dir, "banner_${key}_${System.currentTimeMillis()}.jpg")
         val ok = runCatching {
             dest.writeBytes(bytes)
             dest.exists() && dest.length() > 0L
@@ -209,6 +234,7 @@ object ProfileCustomizationStore {
     }
 
     fun removeBanner(context: Context) {
+        init(context)
         val appCtx = context.applicationContext
         state.bannerPath?.let { old -> runCatching { File(old).delete() } }
         update(appCtx) { it.copy(bannerPath = null) }

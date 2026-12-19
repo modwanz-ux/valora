@@ -58,7 +58,9 @@ object LocalAuthManager {
         val cachedJson = prefs.getString(KEY_USER_JSON, null)
         if (token.isNotEmpty() && !cachedJson.isNullOrBlank()) {
             runCatching { JSONObject(cachedJson) }.getOrNull()?.let { obj ->
-                currentUser = obj.toCachedAccount()
+                val acc = obj.toCachedAccount()
+                currentUser = acc
+                com.valora.music.feature.you.ProfileCustomizationStore.reloadForUser(appCtx, acc.username)
             }
             // Refresh profile silently in background without blocking app startup
             Thread {
@@ -222,6 +224,7 @@ object LocalAuthManager {
         val prefs = appCtx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
         prefs.edit().remove(KEY_TOKEN).remove(KEY_USER_JSON).apply()
         currentUser = null
+        com.valora.music.feature.you.ProfileCustomizationStore.clearActiveInMemory()
     }
 
     private fun parseAndPersistAccount(appCtx: Context, token: String, accObj: JSONObject): LocalAccount {
@@ -234,6 +237,7 @@ object LocalAuthManager {
         val prefs = appCtx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
         prefs.edit().putString(KEY_TOKEN, token).apply()
         saveCachedUser(prefs, account)
+        com.valora.music.feature.you.ProfileCustomizationStore.reloadForUser(appCtx, account.username)
         return account
     }
 

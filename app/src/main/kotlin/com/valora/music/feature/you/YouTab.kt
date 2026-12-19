@@ -83,9 +83,9 @@ internal fun YouTab(scope: ScreenScope) {
     val c = Au.colors
     val uiScope = rememberCoroutineScope()
 
-    LaunchedEffect(Unit) { ProfileCustomizationStore.init(ctx) }
-    val custom = ProfileCustomizationStore.state
     val user = LocalAuthManager.currentUser
+    LaunchedEffect(user?.username) { ProfileCustomizationStore.reloadForUser(ctx, user?.username) }
+    val custom = ProfileCustomizationStore.state
 
     val likedSongs by remember(scope.graph) { scope.graph.db.songs().liked() }.collectAsState(emptyList())
     val playlists by remember(scope.graph) { scope.graph.db.playlists().all() }.collectAsState(emptyList())

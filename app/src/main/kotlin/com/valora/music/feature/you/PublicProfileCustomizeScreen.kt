@@ -76,9 +76,9 @@ import kotlin.math.sin
 internal fun PublicProfileCustomizeScreen(scope: ScreenScope) {
     val ctx = LocalContext.current
     val c = Au.colors
-    LaunchedEffect(Unit) { ProfileCustomizationStore.init(ctx) }
-    val custom = ProfileCustomizationStore.state
     val user = LocalAuthManager.currentUser
+    LaunchedEffect(user?.username) { ProfileCustomizationStore.reloadForUser(ctx, user?.username) }
+    val custom = ProfileCustomizationStore.state
     val streak by Streak.state.collectAsState()
     val likedSongs by remember(scope.graph) { scope.graph.db.songs().liked() }.collectAsState(emptyList())
     val artists by remember(scope.graph) { scope.graph.db.artists().followed() }.collectAsState(emptyList())
