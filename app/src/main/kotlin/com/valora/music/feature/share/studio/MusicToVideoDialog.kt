@@ -715,6 +715,30 @@ fun MusicToVideoDialog(
                         )
                     }
 
+                    // LIRIK APPLE PLAYING (when Apple Playing)
+                    if (config.visualStyle == VideoVisualStyle.APPLE_PLAYING) {
+                        StudioSectionCard("LIRIK APPLE PLAYING") {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                StudioPillButton("Aktif", config.showAppleLyrics, Modifier.weight(1f)) {
+                                    config = config.copy(showAppleLyrics = true)
+                                }
+                                StudioPillButton("Nonaktif", !config.showAppleLyrics, Modifier.weight(1f)) {
+                                    config = config.copy(showAppleLyrics = false)
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                if (config.showAppleLyrics) {
+                                    "Lirik sinkron tampil rapi di bawah nama penyanyi pada kartu Apple Playing."
+                                } else {
+                                    "Kartu Apple Playing hanya menampilkan sampul, judul, artis, progres & kontrol."
+                                },
+                                color = Color(0x80FFFFFF),
+                                fontSize = 12.sp,
+                            )
+                        }
+                    }
+
                     // EFEK VISUAL (RIAK & TETES HUJAN)
                     StudioSectionCard("EFEK VISUAL (RIAK & HUJAN)") {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -735,21 +759,22 @@ fun MusicToVideoDialog(
                         Text(
                             when {
                                 config.enableRipple && config.enableRaindrops ->
-                                    "Riak air + tetesan hujan kaca aktif bersamaan pada bunga & teks."
+                                    "Riak air + animasi hujan realistis aktif bersamaan."
                                 config.enableRipple ->
                                     "Efek riak air halus aktif pada tampilan video."
                                 config.enableRaindrops ->
-                                    "Tetesan hujan mengalir di kaca dengan refraksi cahaya."
+                                    config.rainStyle.desc
                                 else ->
                                     "Efek riak & tetes hujan dimatikan."
                             },
                             color = Color(0x80FFFFFF),
                             fontSize = 12.sp,
                         )
-                        if (config.enableRipple || config.enableRaindrops || (config.visualStyle != VideoVisualStyle.APPLE_PLAYING && config.editMotion == VideoEditMotion.WAVE)) {
-                            Spacer(Modifier.height(8.dp))
+
+                        if (config.enableRipple || (config.visualStyle != VideoVisualStyle.APPLE_PLAYING && config.editMotion == VideoEditMotion.WAVE)) {
+                            Spacer(Modifier.height(10.dp))
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Intensitas efek", color = Color(0xCCFFFFFF), fontSize = 12.sp)
+                                Text("Intensitas riak & gelombang", color = Color(0xCCFFFFFF), fontSize = 12.sp)
                                 Text("${(config.effectIntensity * 100).roundToInt()} / 100", color = Color(0x99FFFFFF), fontSize = 12.sp)
                             }
                             Slider(
@@ -757,6 +782,102 @@ fun MusicToVideoDialog(
                                 onValueChange = { config = config.copy(effectIntensity = it) },
                                 valueRange = 0.10f..1f,
                                 colors = studioSliderColors(),
+                            )
+                        }
+
+                        if (config.enableRaindrops) {
+                            Spacer(Modifier.height(12.dp))
+                            Text("ANIMATION STYLE", color = Color(0x99FFFFFF), fontSize = 11.sp, letterSpacing = 0.8.sp)
+                            Spacer(Modifier.height(6.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                RainAnimationStyle.entries.chunked(2).forEach { pair ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        pair.forEach { st ->
+                                            StudioPillButton(
+                                                text = st.label,
+                                                selected = config.rainStyle == st,
+                                                modifier = Modifier.weight(1f),
+                                                onClick = { config = config.copy(rainStyle = st) },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(config.rainStyle.desc, color = Color(0x75FFFFFF), fontSize = 11.sp)
+
+                            Spacer(Modifier.height(10.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Speed", color = Color(0xCCFFFFFF), fontSize = 12.sp)
+                                Text("${"%.2f".format(config.rainSpeed)}x", color = Color(0x99FFFFFF), fontSize = 12.sp)
+                            }
+                            Slider(
+                                value = config.rainSpeed,
+                                onValueChange = { config = config.copy(rainSpeed = it) },
+                                valueRange = 0.2f..2.5f,
+                                colors = studioSliderColors(),
+                            )
+
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Blur", color = Color(0xCCFFFFFF), fontSize = 12.sp)
+                                Text("${(config.rainBlur * 100).roundToInt()} / 100", color = Color(0x99FFFFFF), fontSize = 12.sp)
+                            }
+                            Slider(
+                                value = config.rainBlur,
+                                onValueChange = { config = config.copy(rainBlur = it) },
+                                valueRange = 0f..1f,
+                                colors = studioSliderColors(),
+                            )
+
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Motion Blur", color = Color(0xCCFFFFFF), fontSize = 12.sp)
+                                Text("${(config.rainMotionBlur * 100).roundToInt()} / 100", color = Color(0x99FFFFFF), fontSize = 12.sp)
+                            }
+                            Slider(
+                                value = config.rainMotionBlur,
+                                onValueChange = { config = config.copy(rainMotionBlur = it) },
+                                valueRange = 0f..1f,
+                                colors = studioSliderColors(),
+                            )
+
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Opacity", color = Color(0xCCFFFFFF), fontSize = 12.sp)
+                                Text("${(config.rainOpacity * 100).roundToInt()} / 100", color = Color(0x99FFFFFF), fontSize = 12.sp)
+                            }
+                            Slider(
+                                value = config.rainOpacity,
+                                onValueChange = { config = config.copy(rainOpacity = it) },
+                                valueRange = 0f..1f,
+                                colors = studioSliderColors(),
+                            )
+
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Glow", color = Color(0xCCFFFFFF), fontSize = 12.sp)
+                                Text("${(config.rainGlow * 100).roundToInt()} / 100", color = Color(0x99FFFFFF), fontSize = 12.sp)
+                            }
+                            Slider(
+                                value = config.rainGlow,
+                                onValueChange = { config = config.copy(rainGlow = it) },
+                                valueRange = 0f..1f,
+                                colors = studioSliderColors(),
+                            )
+
+                            Spacer(Modifier.height(6.dp))
+                            Text("LOOP", color = Color(0x99FFFFFF), fontSize = 11.sp, letterSpacing = 0.8.sp)
+                            Spacer(Modifier.height(6.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                StudioPillButton("Aktif", config.rainLoop, Modifier.weight(1f)) {
+                                    config = config.copy(rainLoop = true)
+                                }
+                                StudioPillButton("Nonaktif", !config.rainLoop, Modifier.weight(1f)) {
+                                    config = config.copy(rainLoop = false)
+                                }
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                if (config.rainLoop) "Loop mulus otomatis menyesuaikan durasi klip." else "Aliran hujan kontinu bebas.",
+                                color = Color(0x75FFFFFF),
+                                fontSize = 11.sp,
                             )
                         }
                     }

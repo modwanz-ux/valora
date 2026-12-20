@@ -3,6 +3,7 @@ package com.valora.music.feature.share.studio
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Rect
 import android.graphics.Color
@@ -375,24 +376,24 @@ object ShareRenderers {
         private val dropDstRect = RectF()
         private val dropBmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
-        // Deterministic raindrop tracks (xFrac, speed, phase, radiusScale, driftFreq, trailLen)
-        private val slidingDrops = Array(14) { i ->
+        // Deterministic sliding glass raindrop tracks (xFrac, speed, phase, radiusScale, driftFreq, trailLen)
+        private val slidingDrops = Array(18) { i ->
             fun hash(s: Double): Float {
                 val v = sin(s) * 43758.5453
                 return (v - floor(v)).toFloat()
             }
             floatArrayOf(
-                0.05f + hash(i * 17.31 + 1.7) * 0.90f,
-                0.048f + hash(i * 29.73 + 4.3) * 0.072f,
+                0.04f + hash(i * 17.31 + 1.7) * 0.92f,
+                0.052f + hash(i * 29.73 + 4.3) * 0.088f,
                 hash(i * 41.19 + 9.1),
-                0.75f + hash(i * 53.47 + 2.9) * 0.85f,
-                3.5f + hash(i * 67.83 + 7.4) * 5.0f,
-                0.14f + hash(i * 79.13 + 5.2) * 0.24f,
+                0.72f + hash(i * 53.47 + 2.9) * 0.92f,
+                3.2f + hash(i * 67.83 + 7.4) * 5.2f,
+                0.14f + hash(i * 79.13 + 5.2) * 0.28f,
             )
         }
 
         // Deterministic static glass condensation droplets (xFrac, yFrac, rScale, alpha)
-        private val staticDrops = Array(26) { i ->
+        private val staticDrops = Array(32) { i ->
             fun hash(s: Double): Float {
                 val v = sin(s) * 28461.9123
                 return (v - floor(v)).toFloat()
@@ -400,8 +401,40 @@ object ShareRenderers {
             floatArrayOf(
                 0.03f + hash(i * 19.13 + 11.2) * 0.94f,
                 0.04f + hash(i * 37.91 + 23.4) * 0.92f,
-                0.45f + hash(i * 59.37 + 31.8) * 0.95f,
-                0.38f + hash(i * 83.29 + 17.5) * 0.45f,
+                0.40f + hash(i * 59.37 + 31.8) * 1.05f,
+                0.35f + hash(i * 83.29 + 17.5) * 0.50f,
+            )
+        }
+
+        // Deterministic falling rain streaks across 3 parallax depth planes (xFrac, phase, speed, depth, lengthFactor)
+        private val fallingStreaks = Array(68) { i ->
+            fun hash(s: Double): Float {
+                val v = sin(s) * 51823.7311
+                return (v - floor(v)).toFloat()
+            }
+            val depth = hash(i * 11.73 + 3.1) // 0=far, 1=near
+            floatArrayOf(
+                hash(i * 23.41 + 6.7) * 1.18f - 0.09f,
+                hash(i * 31.89 + 2.4),
+                0.55f + depth * 1.15f + hash(i * 47.13 + 8.9) * 0.25f,
+                depth,
+                0.70f + depth * 0.90f + hash(i * 59.27 + 4.5) * 0.45f,
+            )
+        }
+
+        // Deterministic atmospheric bokeh rain orbs (xFrac, phase, speed, rScale, alpha, driftPhase)
+        private val bokehOrbs = Array(20) { i ->
+            fun hash(s: Double): Float {
+                val v = sin(s) * 63149.2817
+                return (v - floor(v)).toFloat()
+            }
+            floatArrayOf(
+                0.04f + hash(i * 13.57 + 4.8) * 0.92f,
+                hash(i * 29.13 + 7.2),
+                0.045f + hash(i * 43.71 + 1.9) * 0.075f,
+                0.55f + hash(i * 61.39 + 5.6) * 1.25f,
+                0.18f + hash(i * 73.81 + 3.4) * 0.28f,
+                hash(i * 89.23 + 9.5) * 6.28f,
             )
         }
 
@@ -455,7 +488,7 @@ object ShareRenderers {
                 canvas.drawBitmap(buf, 0f, 0f, null)
             }
 
-            if (config.enableRaindrops) {
+            if (config.enableRaindrops && config.rainOpacity > 0.01f) {
                 drawRaindropsOverlay(canvas, buf, w, h, tSec)
             }
         }
@@ -467,7 +500,6 @@ object ShareRenderers {
             val strength = (0.35f + 0.65f * config.effectIntensity).coerceIn(0.15f, 1.0f)
             val maxAmp = min(wf, hf) * 0.0115f * strength
 
-            // Compute displaced mesh vertices for real optical water ripple
             var idx = 0
             for (row in 0..meshRows) {
                 val ny = row.toFloat() / meshRows
@@ -475,7 +507,6 @@ object ShareRenderers {
                 for (col in 0..meshCols) {
                     val nx = col.toFloat() / meshCols
                     val baseX = nx * wf
-                    // Keep outer border pinned so there are never black edge gaps
                     val edgeWeight = sin(nx * PI).toFloat() * sin(ny * PI).toFloat()
                     var dx = 0f
                     var dy = 0f
@@ -497,7 +528,6 @@ object ShareRenderers {
                             dx += (vx / dist) * push
                             dy += (vy / dist) * push
                         }
-                        // Gentle continuous ambient water shimmer
                         dx += sin(ny * 10f + tSec * 1.9f) * maxAmp * 0.24f * edgeWeight
                         dy += cos(nx * 9f + tSec * 1.6f) * maxAmp * 0.24f * edgeWeight
                     }
@@ -508,7 +538,6 @@ object ShareRenderers {
 
             canvas.drawBitmapMesh(src, meshCols, meshRows, meshVerts, 0, null, 0, meshPaint)
 
-            // Subtle translucent concentric water caustic rings
             val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
             }
@@ -533,12 +562,204 @@ object ShareRenderers {
             }
         }
 
+        private fun rainAccentColor(): Int =
+            if (config.visualStyle == VideoVisualStyle.FLOWER_PNG) config.flower.glowColor else coverAccent
+
+        /** Seamless time progression supporting exact Loop mode or continuous natural flow. */
+        private fun rainProgress(phase: Float, speed: Float, tSec: Float, span: Float): Float {
+            return if (config.rainLoop) {
+                val clipSec = (config.clipLengthMs(songDurationMs) / 1000f).coerceAtLeast(5f)
+                val cycles = max(1, (clipSec * speed / span).roundToInt())
+                val u = (phase + (tSec / clipSec) * cycles) % 1f
+                if (u < 0f) u + 1f else u
+            } else {
+                val u = (phase + tSec * speed / span) % 1f
+                if (u < 0f) u + 1f else u
+            }
+        }
+
         private fun drawRaindropsOverlay(canvas: Canvas, src: Bitmap, w: Int, h: Int, tSec: Float) {
             val wf = w.toFloat()
             val hf = h.toFloat()
             val unit = min(wf, hf)
-            val strength = (0.35f + 0.65f * config.effectIntensity).coerceIn(0.15f, 1.0f)
+            val intensity = (0.35f + 0.65f * config.effectIntensity).coerceIn(0.15f, 1.0f)
+            val speed = config.rainSpeed.coerceIn(0.2f, 2.5f)
+            val blurAmt = config.rainBlur.coerceIn(0f, 1f)
+            val motionBlurAmt = config.rainMotionBlur.coerceIn(0f, 1f)
+            val opacity = (config.rainOpacity.coerceIn(0f, 1f) * intensity).coerceIn(0f, 1f)
+            val glowAmt = config.rainGlow.coerceIn(0f, 1f)
+            val accent = rainAccentColor()
 
+            val drawGlass = config.rainStyle == RainAnimationStyle.GLASS_SLIDE || config.rainStyle == RainAnimationStyle.CINEMATIC_STORM
+            val drawStreaks = config.rainStyle == RainAnimationStyle.FALLING_RAIN || config.rainStyle == RainAnimationStyle.CINEMATIC_STORM
+            val drawBokeh = config.rainStyle == RainAnimationStyle.BOKEH_DRIZZLE || config.rainStyle == RainAnimationStyle.CINEMATIC_STORM
+
+            // Soft out-of-focus bokeh droplets layer
+            if (drawBokeh) {
+                drawBokehRainLayer(canvas, wf, hf, unit, tSec, speed, blurAmt, opacity, glowAmt, accent)
+            }
+
+            // Wind-driven falling rain streaks with directional motion blur & splash ripples
+            if (drawStreaks) {
+                val streakOpacity = if (config.rainStyle == RainAnimationStyle.CINEMATIC_STORM) opacity * 0.85f else opacity
+                drawFallingStreaksLayer(canvas, wf, hf, unit, tSec, speed, blurAmt, motionBlurAmt, streakOpacity, glowAmt, accent)
+            }
+
+            // Realistic glass condensation + sinuous sliding refracting Hero raindrops
+            if (drawGlass) {
+                val glassOpacity = if (config.rainStyle == RainAnimationStyle.CINEMATIC_STORM) opacity * 0.90f else opacity
+                drawGlassDropsLayer(canvas, src, w, h, wf, hf, unit, tSec, speed, blurAmt, motionBlurAmt, glassOpacity, glowAmt, accent)
+            }
+        }
+
+        private fun drawBokehRainLayer(
+            canvas: Canvas,
+            wf: Float,
+            hf: Float,
+            unit: Float,
+            tSec: Float,
+            speed: Float,
+            blurAmt: Float,
+            opacity: Float,
+            glowAmt: Float,
+            accent: Int,
+        ) {
+            val orbPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+            val blurRadius = unit * (0.004f + blurAmt * 0.022f)
+            if (blurRadius > 0.8f) {
+                orbPaint.maskFilter = BlurMaskFilter(blurRadius, BlurMaskFilter.Blur.NORMAL)
+            }
+            val count = (bokehOrbs.size * (0.55f + 0.45f * opacity)).roundToInt().coerceIn(8, bokehOrbs.size)
+            for (i in 0 until count) {
+                val d = bokehOrbs[i]
+                val u = rainProgress(d[1], speed * d[2] * 14f, tSec, 12f)
+                val cy = (u * 1.24f - 0.12f) * hf
+                val cx = d[0] * wf + sin(u * 2f * PI.toFloat() + d[5]) * unit * 0.025f
+                val r = unit * (0.012f + d[3] * 0.026f) * (0.75f + 0.70f * blurAmt)
+                val fade = sin(u * PI).toFloat().coerceIn(0f, 1f)
+                val alpha = d[4] * opacity * fade * (0.65f + 0.90f * glowAmt)
+                if (alpha <= 0.01f) continue
+
+                orbPaint.shader = RadialGradient(
+                    cx,
+                    cy,
+                    r,
+                    intArrayOf(
+                        Gfx.withAlpha(Color.WHITE, (alpha * 0.80f).coerceIn(0f, 0.9f)),
+                        Gfx.withAlpha(accent, (alpha * 0.42f).coerceIn(0f, 0.7f)),
+                        Color.TRANSPARENT,
+                    ),
+                    floatArrayOf(0f, 0.55f, 1f),
+                    Shader.TileMode.CLAMP,
+                )
+                canvas.drawCircle(cx, cy, r, orbPaint)
+            }
+            orbPaint.shader = null
+            orbPaint.maskFilter = null
+        }
+
+        private fun drawFallingStreaksLayer(
+            canvas: Canvas,
+            wf: Float,
+            hf: Float,
+            unit: Float,
+            tSec: Float,
+            speed: Float,
+            blurAmt: Float,
+            motionBlurAmt: Float,
+            opacity: Float,
+            glowAmt: Float,
+            accent: Int,
+        ) {
+            val windSlope = 0.18f // subtle wind tilt (~10 degrees)
+            val streakPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeCap = Paint.Cap.ROUND
+            }
+            val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeCap = Paint.Cap.ROUND
+            }
+            val blurPx = unit * blurAmt * 0.009f
+            if (blurPx > 0.7f) {
+                streakPaint.maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
+            }
+            if (glowAmt > 0.05f) {
+                glowPaint.maskFilter = BlurMaskFilter(max(1.5f, unit * (0.005f + glowAmt * 0.014f)), BlurMaskFilter.Blur.NORMAL)
+            }
+
+            val splashPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+            }
+
+            for (i in fallingStreaks.indices) {
+                val d = fallingStreaks[i]
+                val depth = d[3] // 0=far, 1=near
+                val u = rainProgress(d[1], speed * d[2], tSec, 1.35f)
+                val headY = (u * 1.28f - 0.14f) * hf
+                val headX = d[0] * wf + headY * windSlope
+
+                val baseLen = hf * (0.032f + depth * 0.070f) * d[4]
+                val len = baseLen * (0.45f + motionBlurAmt * 1.85f)
+                val tailY = headY - len
+                val tailX = headX - len * windSlope
+
+                val alpha = ((0.18f + depth * 0.46f) * opacity).coerceIn(0f, 0.92f)
+                val strokeW = max(1f, unit * (0.0011f + depth * 0.0026f) * (1f + blurAmt * 0.45f))
+
+                if (glowAmt > 0.05f && depth > 0.45f) {
+                    glowPaint.strokeWidth = strokeW * (2.6f + glowAmt * 2.2f)
+                    glowPaint.shader = LinearGradient(
+                        headX, headY, tailX, tailY,
+                        Gfx.withAlpha(accent, (alpha * glowAmt * 0.55f).coerceIn(0f, 0.65f)),
+                        Color.TRANSPARENT,
+                        Shader.TileMode.CLAMP,
+                    )
+                    canvas.drawLine(headX, headY, tailX, tailY, glowPaint)
+                }
+
+                streakPaint.strokeWidth = strokeW
+                streakPaint.shader = LinearGradient(
+                    headX, headY, tailX, tailY,
+                    Gfx.withAlpha(Color.WHITE, alpha),
+                    Gfx.withAlpha(Color.WHITE, 0f),
+                    Shader.TileMode.CLAMP,
+                )
+                canvas.drawLine(headX, headY, tailX, tailY, streakPaint)
+
+                // Micro-splash ring when near-plane streaks reach the bottom edge
+                if (depth > 0.72f && u in 0.84f..0.98f) {
+                    val sf = ((u - 0.84f) / 0.14f).coerceIn(0f, 1f)
+                    val sr = unit * (0.006f + sf * 0.026f)
+                    val sx = (d[0] * wf + hf * 0.96f * windSlope).coerceIn(0f, wf)
+                    val sy = hf * (0.88f + (i % 5) * 0.02f)
+                    splashPaint.strokeWidth = max(1f, unit * 0.0015f)
+                    splashPaint.color = Gfx.withAlpha(Color.WHITE, (1f - sf) * opacity * 0.38f)
+                    canvas.drawOval(RectF(sx - sr, sy - sr * 0.32f, sx + sr, sy + sr * 0.32f), splashPaint)
+                }
+            }
+            streakPaint.shader = null
+            streakPaint.maskFilter = null
+            glowPaint.shader = null
+            glowPaint.maskFilter = null
+        }
+
+        private fun drawGlassDropsLayer(
+            canvas: Canvas,
+            src: Bitmap,
+            w: Int,
+            h: Int,
+            wf: Float,
+            hf: Float,
+            unit: Float,
+            tSec: Float,
+            speed: Float,
+            blurAmt: Float,
+            motionBlurAmt: Float,
+            opacity: Float,
+            glowAmt: Float,
+            accent: Int,
+        ) {
             val trailBrightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
                 strokeCap = Paint.Cap.ROUND
@@ -547,19 +768,26 @@ object ShareRenderers {
                 style = Paint.Style.STROKE
                 strokeCap = Paint.Cap.ROUND
             }
+            val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+            if (glowAmt > 0.04f) {
+                glowPaint.maskFilter = BlurMaskFilter(max(2f, unit * (0.006f + glowAmt * 0.018f)), BlurMaskFilter.Blur.NORMAL)
+            }
             val highlightPaint = Paint(Paint.ANTI_ALIAS_FLAG)
             val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
             }
+            val blurMask = if (blurAmt > 0.08f) {
+                BlurMaskFilter(max(0.8f, unit * blurAmt * 0.007f), BlurMaskFilter.Blur.NORMAL)
+            } else null
 
             // 1. Static clinging micro-droplets on glass
-            val staticCount = (staticDrops.size * (0.45f + 0.55f * strength)).roundToInt().coerceIn(8, staticDrops.size)
+            val staticCount = (staticDrops.size * (0.45f + 0.55f * opacity)).roundToInt().coerceIn(8, staticDrops.size)
             for (i in 0 until staticCount) {
                 val d = staticDrops[i]
                 val dx = d[0] * wf
                 val dy = d[1] * hf
-                val dr = unit * 0.0038f * d[2] * (0.85f + 0.35f * strength)
-                val alpha = d[3] * strength
+                val dr = unit * 0.0038f * d[2] * (0.85f + 0.30f * opacity)
+                val alpha = d[3] * opacity
                 drawRefractedDroplet(
                     canvas = canvas,
                     src = src,
@@ -568,73 +796,77 @@ object ShareRenderers {
                     cx = dx,
                     cy = dy,
                     rx = dr,
-                    ry = dr * 1.12f,
+                    ry = dr * 1.14f,
                     alpha = alpha,
+                    glowAmt = glowAmt * 0.6f,
+                    accent = accent,
+                    blurMask = blurMask,
+                    glowPaint = glowPaint,
                     highlightPaint = highlightPaint,
                     rimPaint = rimPaint,
                 )
             }
 
-            // 2. Sliding hero raindrops with sinuous wet trails (matching reference video)
-            val activeCount = (slidingDrops.size * (0.50f + 0.50f * strength)).roundToInt().coerceIn(6, slidingDrops.size)
+            // 2. Sliding hero raindrops with sinuous wet trails & motion blur smear
+            val activeCount = (slidingDrops.size * (0.50f + 0.50f * opacity)).roundToInt().coerceIn(6, slidingDrops.size)
             val trailPath = Path()
             for (i in 0 until activeCount) {
                 val d = slidingDrops[i]
                 val baseX = d[0] * wf
-                val speed = d[1]
+                val dropSpeed = d[1]
                 val phase = d[2]
                 val rScale = d[3]
                 val driftFreq = d[4]
                 val trailFrac = d[5]
 
-                // Slight stick-slip gravity progression so drops feel organic on glass
-                val rawP = (phase + tSec * speed) % 1.24f
-                val stutter = 0.012f * sin(rawP * 22f + i * 2.1f)
-                val yNorm = (rawP + stutter) - 0.12f
+                val u = rainProgress(phase, speed * dropSpeed * 12f, tSec, 11f)
+                val stutter = 0.011f * sin(u * 22f + i * 2.1f)
+                val yNorm = (u * 1.24f + stutter) - 0.12f
                 val cy = yNorm * hf
-                val wobbleAmp = unit * 0.010f
+                val wobbleAmp = unit * 0.011f
                 val cx = baseX + sin(yNorm * driftFreq * 2f * PI.toFloat() + i * 1.9f) * wobbleAmp
 
-                val rx = unit * 0.0068f * rScale * (0.85f + 0.30f * strength)
-                val ry = rx * 1.48f
+                val rx = unit * 0.0072f * rScale * (0.85f + 0.25f * opacity)
+                val ry = rx * (1.42f + motionBlurAmt * 0.42f)
 
-                // Sinuous wet streak trail behind the sliding raindrop
-                val trailLen = hf * trailFrac
+                // Sinuous wet streak trail scaled by Motion Blur
+                val trailLen = hf * trailFrac * (0.45f + motionBlurAmt * 1.35f)
                 val steps = 16
                 trailPath.reset()
                 for (s in 0..steps) {
                     val f = s.toFloat() / steps
-                    val ty = cy - ry * 0.6f - f * trailLen
-                    val tyNorm = ty / hf
-                    val tx = baseX + sin(tyNorm * driftFreq * 2f * PI.toFloat() + i * 1.9f) * wobbleAmp
+                    val ty = cy - ry * 0.55f - f * trailLen
+                    val tx = baseX + sin((ty / hf) * driftFreq * 2f * PI.toFloat() + i * 1.9f) * wobbleAmp
                     if (s == 0) trailPath.moveTo(tx, ty) else trailPath.lineTo(tx, ty)
                 }
 
-                val trailW = max(1.2f, rx * 0.42f)
-                trailDarkPaint.strokeWidth = trailW * 1.6f
+                val trailW = max(1.2f, rx * (0.36f + motionBlurAmt * 0.20f))
+                trailDarkPaint.maskFilter = blurMask
+                trailDarkPaint.strokeWidth = trailW * 1.7f
                 trailDarkPaint.shader = LinearGradient(
                     cx, cy - ry, cx, cy - ry - trailLen,
-                    Gfx.withAlpha(0xFF000000.toInt(), 0.36f * strength),
+                    Gfx.withAlpha(0xFF000000.toInt(), 0.36f * opacity),
                     Color.TRANSPARENT,
                     Shader.TileMode.CLAMP,
                 )
                 canvas.drawPath(trailPath, trailDarkPaint)
 
-                trailBrightPaint.strokeWidth = trailW * 0.72f
+                trailBrightPaint.maskFilter = blurMask
+                trailBrightPaint.strokeWidth = trailW * 0.78f
                 trailBrightPaint.shader = LinearGradient(
                     cx, cy - ry, cx, cy - ry - trailLen,
-                    Gfx.withAlpha(Color.WHITE, 0.42f * strength),
+                    Gfx.withAlpha(Color.WHITE, 0.46f * opacity),
                     Color.TRANSPARENT,
                     Shader.TileMode.CLAMP,
                 )
                 canvas.save()
-                canvas.translate(-trailW * 0.25f, 0f)
+                canvas.translate(-trailW * 0.24f, 0f)
                 canvas.drawPath(trailPath, trailBrightPaint)
                 canvas.restore()
 
-                // Tiny lingering droplets left along the trail
+                // Lingering micro-beads along the wet trail
                 for (b in 1..3) {
-                    val bf = b * 0.27f
+                    val bf = b * 0.26f
                     val by = cy - ry - bf * trailLen
                     if (by in 0f..hf) {
                         val bx = baseX + sin((by / hf) * driftFreq * 2f * PI.toFloat() + i * 1.9f) * wobbleAmp
@@ -648,7 +880,11 @@ object ShareRenderers {
                             cy = by,
                             rx = br,
                             ry = br * 1.18f,
-                            alpha = (0.72f - b * 0.16f) * strength,
+                            alpha = (0.76f - b * 0.16f) * opacity,
+                            glowAmt = glowAmt * 0.45f,
+                            accent = accent,
+                            blurMask = blurMask,
+                            glowPaint = glowPaint,
                             highlightPaint = highlightPaint,
                             rimPaint = rimPaint,
                         )
@@ -666,12 +902,21 @@ object ShareRenderers {
                         cy = cy,
                         rx = rx,
                         ry = ry,
-                        alpha = 0.92f * strength,
+                        alpha = 0.94f * opacity,
+                        glowAmt = glowAmt,
+                        accent = accent,
+                        blurMask = blurMask,
+                        glowPaint = glowPaint,
                         highlightPaint = highlightPaint,
                         rimPaint = rimPaint,
                     )
                 }
             }
+            trailDarkPaint.shader = null
+            trailDarkPaint.maskFilter = null
+            trailBrightPaint.shader = null
+            trailBrightPaint.maskFilter = null
+            glowPaint.maskFilter = null
         }
 
         private fun drawRefractedDroplet(
@@ -684,12 +929,22 @@ object ShareRenderers {
             rx: Float,
             ry: Float,
             alpha: Float,
+            glowAmt: Float,
+            accent: Int,
+            blurMask: BlurMaskFilter?,
+            glowPaint: Paint,
             highlightPaint: Paint,
             rimPaint: Paint,
         ) {
             if (rx < 1.2f || alpha <= 0.02f) return
 
-            // Organic teardrop contour (slightly tapered top, plump gravity-weighted bottom)
+            // Soft backlit glow halo tinted by flower/cover accent
+            if (glowAmt > 0.04f) {
+                glowPaint.color = Gfx.withAlpha(accent, (0.34f * glowAmt * alpha).coerceIn(0f, 0.72f))
+                canvas.drawCircle(cx, cy, max(rx, ry) * (1.28f + glowAmt * 0.45f), glowPaint)
+            }
+
+            // Organic teardrop contour
             dropClipPath.reset()
             dropClipPath.moveTo(cx, cy - ry)
             dropClipPath.cubicTo(
@@ -704,7 +959,7 @@ object ShareRenderers {
             )
             dropClipPath.close()
 
-            // Optical lens refraction: sample a slightly offset & zoomed patch of the underlying scene
+            // Optical lens refraction sampling
             val sampleRx = (rx * 1.75f).roundToInt().coerceAtLeast(2)
             val sampleRy = (ry * 1.75f).roundToInt().coerceAtLeast(2)
             val offY = (ry * 0.55f).roundToInt()
@@ -720,14 +975,13 @@ object ShareRenderers {
             dropBmpPaint.alpha = (255 * alpha.coerceIn(0f, 1f)).roundToInt()
             canvas.drawBitmap(src, dropSrcRect, dropDstRect, dropBmpPaint)
 
-            // Internal caustic brightening near bottom of droplet
             highlightPaint.shader = RadialGradient(
                 cx,
                 cy + ry * 0.42f,
                 max(rx, ry) * 0.95f,
                 intArrayOf(
-                    Gfx.withAlpha(Color.WHITE, 0.36f * alpha),
-                    Gfx.withAlpha(0xFF000000.toInt(), 0.22f * alpha),
+                    Gfx.withAlpha(Color.WHITE, 0.38f * alpha),
+                    Gfx.withAlpha(0xFF000000.toInt(), 0.24f * alpha),
                 ),
                 floatArrayOf(0.0f, 1.0f),
                 Shader.TileMode.CLAMP,
@@ -736,20 +990,22 @@ object ShareRenderers {
             highlightPaint.shader = null
             canvas.restore()
 
-            // Crisp dark refraction edge + specular white rim
+            // Crisp dark refraction edge + bright white specular rim
+            rimPaint.maskFilter = blurMask
             rimPaint.strokeWidth = max(1f, rx * 0.16f)
             rimPaint.color = Gfx.withAlpha(0xFF000000.toInt(), 0.48f * alpha)
             canvas.drawPath(dropClipPath, rimPaint)
 
             rimPaint.strokeWidth = max(0.8f, rx * 0.10f)
-            rimPaint.color = Gfx.withAlpha(Color.WHITE, 0.38f * alpha)
+            rimPaint.color = Gfx.withAlpha(Color.WHITE, (0.40f + 0.28f * glowAmt) * alpha)
             canvas.save()
             canvas.translate(-rx * 0.06f, -ry * 0.06f)
             canvas.drawPath(dropClipPath, rimPaint)
             canvas.restore()
+            rimPaint.maskFilter = null
 
-            // Tiny crisp specular highlight glint on top-left
-            highlightPaint.color = Gfx.withAlpha(Color.WHITE, 0.78f * alpha)
+            // Specular highlight glint on upper-left curve
+            highlightPaint.color = Gfx.withAlpha(Color.WHITE, (0.80f + 0.16f * glowAmt).coerceAtMost(1f) * alpha)
             canvas.drawCircle(cx - rx * 0.28f, cy - ry * 0.22f, max(1f, rx * 0.22f), highlightPaint)
         }
 
@@ -1011,16 +1267,17 @@ object ShareRenderers {
             val darkPaint = Paint().apply { color = Gfx.withAlpha(Color.BLACK, config.appleBgDarken.coerceIn(0f, 0.85f)) }
             canvas.drawRect(rect, darkPaint)
 
-            // Subtle smooth breathing drift (Apple Playing uses smooth motion only)
-            val driftY = sin(tSec * 0.7f) * hf * 0.005f
+            // Subtle smooth breathing drift
+            val driftY = sin(tSec * 0.7f) * hf * 0.004f
+            val showLyrics = config.showAppleLyrics && syncedLines.isNotEmpty()
 
-            // 2. Frosted liquid glass player card (centered 9:16)
-            val cardW = wf * 0.80f
-            val cardH = hf * 0.67f
+            // 2. Frosted liquid glass player card (9:16) with balanced room for synced lyrics
+            val cardW = wf * 0.82f
+            val cardH = if (showLyrics) hf * 0.75f else hf * 0.67f
             val cardL = (wf - cardW) * 0.5f
-            val cardT = (hf - cardH) * 0.49f + driftY
+            val cardT = (hf - cardH) * (if (showLyrics) 0.46f else 0.49f) + driftY
             val cardRect = RectF(cardL, cardT, cardL + cardW, cardT + cardH)
-            val cardCorner = wf * 0.065f
+            val cardCorner = wf * 0.068f
 
             val frostAlpha = (0.14f + config.appleCardBlur * 0.28f).coerceIn(0.10f, 0.48f)
             val cardFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1030,8 +1287,8 @@ object ShareRenderers {
                     cardL,
                     cardT + cardH,
                     intArrayOf(
-                        Gfx.withAlpha(Color.WHITE, frostAlpha * 1.15f),
-                        Gfx.withAlpha(Color.WHITE, frostAlpha * 0.65f),
+                        Gfx.withAlpha(Color.WHITE, frostAlpha * 1.18f),
+                        Gfx.withAlpha(Color.WHITE, frostAlpha * 0.62f),
                     ),
                     floatArrayOf(0f, 1f),
                     Shader.TileMode.CLAMP,
@@ -1042,25 +1299,25 @@ object ShareRenderers {
             val cardStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
                 strokeWidth = max(1.5f, wf * 0.0025f)
-                color = 0x45FFFFFF
+                color = 0x4AFFFFFF
             }
             canvas.drawRoundRect(cardRect, cardCorner, cardCorner, cardStroke)
 
             // Top micro label inside card
             val microPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = 0xCCFFFFFF.toInt()
+                color = 0xD0FFFFFF.toInt()
                 typeface = uiBold
-                textSize = wf * 0.025f
+                textSize = wf * 0.024f
                 textAlign = Paint.Align.CENTER
-                letterSpacing = 0.16f
+                letterSpacing = 0.18f
             }
-            canvas.drawText("VALORA", wf * 0.5f, cardT + cardH * 0.062f, microPaint)
+            canvas.drawText("VALORA", wf * 0.5f, cardT + cardH * 0.052f, microPaint)
 
-            // Large rounded square album art
-            val artPad = cardW * 0.085f
+            // Rounded square album art
+            val artPad = cardW * (if (showLyrics) 0.105f else 0.085f)
             val artSize = cardW - artPad * 2f
             val artL = cardL + artPad
-            val artT = cardT + cardH * 0.095f
+            val artT = cardT + cardH * (if (showLyrics) 0.078f else 0.095f)
             val artRect = RectF(artL, artT, artL + artSize, artT + artSize)
             val artCorner = artSize * 0.075f
             val artClip = Path().apply { addRoundRect(artRect, artCorner, artCorner, Path.Direction.CW) }
@@ -1073,20 +1330,20 @@ object ShareRenderers {
             }
             canvas.restore()
 
-            // Title & artist
+            // Title & artist + blue verified badge
             val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.WHITE
                 typeface = uiBold
-                textSize = wf * 0.044f
+                textSize = wf * 0.043f
             }
             val artistPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = 0xC8FFFFFF.toInt()
+                color = 0xCCFFFFFF.toInt()
                 typeface = uiMed
-                textSize = wf * 0.032f
+                textSize = wf * 0.031f
             }
-            val infoY = artRect.bottom + cardH * 0.068f
+            val infoY = artRect.bottom + cardH * (if (showLyrics) 0.052f else 0.068f)
             canvas.drawText(ellipsize(title.ifBlank { "VALORA" }, titlePaint, artSize), artL, infoY, titlePaint)
-            val appleArtistY = infoY + wf * 0.045f
+            val appleArtistY = infoY + wf * 0.042f
             val badgeR = artistPaint.textSize * 0.40f
             val badgeGap = artistPaint.textSize * 0.30f
             val maxArtW = if (config.showVerifiedBadge) (artSize - badgeR * 2f - badgeGap).coerceAtLeast(80f) else artSize
@@ -1098,10 +1355,65 @@ object ShareRenderers {
                 drawVerifiedBadge(canvas, bx, by, badgeR)
             }
 
-            // Live advancing progress bar & timestamps
+            // Current song timestamp
             val songPosMs = ((if (config.fullSong) 0L else config.startMs) + tMs.toLong()).coerceAtMost(songDurationMs.coerceAtLeast(1000L))
+
+            // Professional synced lyrics block right below the artist name
+            var nextSectionTop = infoY + cardH * 0.095f
+            if (showLyrics) {
+                val divY = appleArtistY + cardH * 0.022f
+                val divPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = 0x26FFFFFF
+                    strokeWidth = max(1f, wf * 0.0018f)
+                }
+                canvas.drawLine(artL, divY, artL + artSize, divY, divPaint)
+
+                val lyricTop = divY + cardH * 0.020f
+                val lyricBoxH = cardH * 0.125f
+                val activeIdx = findActiveLineIndex(songPosMs)
+                val activeText = syncedLines.getOrNull(activeIdx)?.text.orEmpty()
+                val nextText = syncedLines.getOrNull(activeIdx + 1)?.text.orEmpty()
+
+                val activeLyricPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    typeface = lyricFace
+                    textSize = wf * 0.041f
+                    setShadowLayer(10f, 0f, 2f, 0x55000000)
+                }
+                val nextLyricPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = 0x76FFFFFF
+                    typeface = lyricFace
+                    textSize = wf * 0.030f
+                }
+
+                canvas.save()
+                canvas.clipRect(artL - 4f, lyricTop - 6f, artL + artSize + 4f, lyricTop + lyricBoxH)
+                if (activeText.isNotBlank()) {
+                    val activeLayout = buildStaticLayout(activeText, activeLyricPaint, artSize.toInt(), Layout.Alignment.ALIGN_NORMAL)
+                    canvas.save()
+                    canvas.translate(artL, lyricTop)
+                    activeLayout.draw(canvas)
+                    canvas.restore()
+
+                    if (nextText.isNotBlank()) {
+                        val nextTop = lyricTop + activeLayout.height + cardH * 0.012f
+                        if (nextTop < lyricTop + lyricBoxH - wf * 0.020f) {
+                            val nextLayout = buildStaticLayout(nextText, nextLyricPaint, artSize.toInt(), Layout.Alignment.ALIGN_NORMAL)
+                            canvas.save()
+                            canvas.translate(artL, nextTop)
+                            nextLayout.draw(canvas)
+                            canvas.restore()
+                        }
+                    }
+                }
+                canvas.restore()
+
+                nextSectionTop = lyricTop + lyricBoxH + cardH * 0.018f
+            }
+
+            // Live advancing progress bar & timestamps
             val frac = (songPosMs.toFloat() / songDurationMs.coerceAtLeast(1000L).toFloat()).coerceIn(0f, 1f)
-            val barY = infoY + cardH * 0.095f
+            val barY = nextSectionTop
             val barH = max(4f, wf * 0.0085f)
             val barTrack = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x45FFFFFF }
             val barFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
@@ -1113,28 +1425,26 @@ object ShareRenderers {
                 typeface = uiMed
                 textSize = wf * 0.024f
             }
-            val timeY = barY + barH + wf * 0.034f
+            val timeY = barY + barH + wf * 0.032f
             canvas.drawText(formatTimeMs(songPosMs), artL, timeY, timePaint)
             timePaint.textAlign = Paint.Align.RIGHT
             val remainMs = (songDurationMs - songPosMs).coerceAtLeast(0L)
             canvas.drawText("-${formatTimeMs(remainMs)}", artL + artSize, timeY, timePaint)
 
             // Transport controls (Prev, Pause, Next)
-            val ctrlY = timeY + cardH * 0.085f
+            val ctrlY = timeY + cardH * (if (showLyrics) 0.064f else 0.085f)
             val ctrlPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
-            val btnR = wf * 0.030f
-            // Pause bars in center
+            val btnR = wf * 0.029f
             val barW = btnR * 0.42f
             val pauseH = btnR * 1.45f
             canvas.drawRoundRect(RectF(wf * 0.5f - barW * 1.55f, ctrlY - pauseH * 0.5f, wf * 0.5f - barW * 0.55f, ctrlY + pauseH * 0.5f), barW * 0.35f, barW * 0.35f, ctrlPaint)
             canvas.drawRoundRect(RectF(wf * 0.5f + barW * 0.55f, ctrlY - pauseH * 0.5f, wf * 0.5f + barW * 1.55f, ctrlY + pauseH * 0.5f), barW * 0.35f, barW * 0.35f, ctrlPaint)
 
-            // Previous & Next triangles
             drawSkipIcon(canvas, wf * 0.5f - cardW * 0.25f, ctrlY, btnR * 0.85f, forward = false, ctrlPaint)
             drawSkipIcon(canvas, wf * 0.5f + cardW * 0.25f, ctrlY, btnR * 0.85f, forward = true, ctrlPaint)
 
             // Volume bar at bottom of card
-            val volY = ctrlY + cardH * 0.095f
+            val volY = ctrlY + cardH * (if (showLyrics) 0.064f else 0.095f)
             val volPad = artSize * 0.08f
             val volW = artSize - volPad * 2f
             val volL = artL + volPad

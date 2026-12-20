@@ -103,7 +103,7 @@ enum class VideoVisualStyle(
     ),
     APPLE_PLAYING(
         "Apple Playing",
-        "Hanya player: sampul, progres, kontrol & volume, jalan sesuai lagu. Tanpa lirik. Format 9:16.",
+        "Player kaca liquid: sampul, lirik sinkron di bawah artis, progres, kontrol & volume. Format 9:16.",
         1080,
         1920,
         "9:16",
@@ -118,6 +118,25 @@ enum class VideoTextSide(val label: String) {
 enum class VideoEditMotion(val label: String) {
     WAVE("Gelombang"),
     SMOOTH("Halus"),
+}
+
+enum class RainAnimationStyle(val label: String, val desc: String) {
+    GLASS_SLIDE(
+        "Kaca Mengalir",
+        "Tetesan hujan realistis menempel & mengalir pelan di kaca dengan refraksi cahaya.",
+    ),
+    FALLING_RAIN(
+        "Hujan Miring",
+        "Rintik hujan jatuh miring tertiup angin dalam 3 kedalaman dengan motion blur.",
+    ),
+    BOKEH_DRIZZLE(
+        "Gerimis Bokeh",
+        "Gerimis halus disertai pendaran tetesan bokeh lembut berwarna senada.",
+    ),
+    CINEMATIC_STORM(
+        "Badai Sinematik",
+        "Kombinasi lengkap rintik miring, tetesan kaca mengalir, & kilau bokeh.",
+    ),
 }
 
 enum class AppleBgMode(val label: String) {
@@ -153,6 +172,7 @@ data class SyncedLyricLine(
 data class MusicVideoConfig(
     val username: String = "",
     val showVerifiedBadge: Boolean = true,
+    val showAppleLyrics: Boolean = true,
     val textSide: VideoTextSide = VideoTextSide.RIGHT,
     val font: StudioFont = StudioFont.JAKARTA,
     val visualStyle: VideoVisualStyle = VideoVisualStyle.FLOWER_PNG,
@@ -161,6 +181,13 @@ data class MusicVideoConfig(
     val editMotion: VideoEditMotion = VideoEditMotion.WAVE,
     val enableRipple: Boolean = true,
     val enableRaindrops: Boolean = true,
+    val rainStyle: RainAnimationStyle = RainAnimationStyle.GLASS_SLIDE,
+    val rainSpeed: Float = 1.0f,
+    val rainBlur: Float = 0.22f,
+    val rainMotionBlur: Float = 0.48f,
+    val rainOpacity: Float = 0.85f,
+    val rainGlow: Float = 0.35f,
+    val rainLoop: Boolean = true,
     val effectIntensity: Float = 0.55f,
     val appleBgMode: AppleBgMode = AppleBgMode.PRESET,
     val applePreset: SharePreset = SharePreset.OLIVE_SMOKE,
