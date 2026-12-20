@@ -118,7 +118,7 @@ fun MusicToVideoDialog(
     val artist = activeItem.mediaMetadata.artist?.toString().orEmpty()
     val coverUrl = activeItem.mediaMetadata.artworkUri?.toString()
     val songDurationMs = remember(activeItem.mediaId, player.durationMs) {
-        val fromExtra = activeItem.mediaMetadata.extras?.getLong(EXTRA_DURATION, 0L) ?: 0L
+        val fromExtra = (activeItem.mediaMetadata.extras?.getInt(EXTRA_DURATION, 0) ?: 0) * 1000L
         when {
             activeItem.mediaId == player.current?.mediaId && player.durationMs > 5_000L -> player.durationMs
             fromExtra > 5_000L -> fromExtra
@@ -143,7 +143,7 @@ fun MusicToVideoDialog(
     var config by remember(activeItem.mediaId) {
         mutableStateOf(
             MusicVideoConfig(
-                startMs = (player.positionMs.takeIf { activeItem.mediaId == player.current?.mediaId } ?: 0L)
+                startMs = (player.positionMs().takeIf { activeItem.mediaId == player.current?.mediaId } ?: 0L)
                     .coerceIn(0L, (songDurationMs - 30_000L).coerceAtLeast(0L)),
             ),
         )

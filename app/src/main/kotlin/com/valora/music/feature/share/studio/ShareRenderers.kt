@@ -780,8 +780,9 @@ object ShareRenderers {
         }
 
         override fun release() {
-            if (blurredBg != null && blurredBg !== coverBmp && blurredBg !== photoBmp) {
-                runCatching { blurredBg.recycle() }
+            val bg = blurredBg
+            if (bg != null && bg !== coverBmp && bg !== photoBmp) {
+                runCatching { bg.recycle() }
             }
         }
     }

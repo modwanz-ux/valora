@@ -18,7 +18,7 @@ enum class SharePreset(
     OBSIDIAN("Obsidian", 0xFF282D38.toInt(), 0xFF0C0E13.toInt()),
 }
 
-/** 13 lyric fonts mapped directly to VALORA's bundled res/font/*.ttf files (zero new font assets). */
+/** 13 lyric fonts mapped directly to VALORA's bundled res/font TTF files (zero new font assets). */
 enum class StudioFont(
     val label: String,
     val resName: String,
