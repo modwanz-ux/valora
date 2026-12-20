@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -760,33 +761,39 @@ fun MusicToVideoDialog(
                         }
                     }
 
-                    // EFEK VISUAL (RIAK & TETES HUJAN)
-                    StudioSectionCard("EFEK VISUAL (RIAK & HUJAN)") {
+                    // EFEK VISUAL (RIAK, HUJAN & SALJU)
+                    StudioSectionCard("EFEK VISUAL") {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             StudioPillButton(
-                                text = "Riak (Ripple)",
+                                text = "Riak",
                                 selected = config.enableRipple,
                                 modifier = Modifier.weight(1f),
                                 onClick = { config = config.copy(enableRipple = !config.enableRipple) },
                             )
                             StudioPillButton(
-                                text = "Tetes Hujan",
+                                text = "Hujan",
                                 selected = config.enableRaindrops,
                                 modifier = Modifier.weight(1f),
                                 onClick = { config = config.copy(enableRaindrops = !config.enableRaindrops) },
                             )
+                            StudioPillButton(
+                                text = "Salju",
+                                selected = config.enableSnow,
+                                modifier = Modifier.weight(1f),
+                                onClick = { config = config.copy(enableSnow = !config.enableSnow) },
+                            )
                         }
                         Spacer(Modifier.height(8.dp))
+                        val activeFxLabels = buildList {
+                            if (config.enableRipple) add("Riak")
+                            if (config.enableRaindrops) add("Hujan (${config.rainStyle.label})")
+                            if (config.enableSnow) add("Salju (${config.snowStyle.label})")
+                        }
                         Text(
-                            when {
-                                config.enableRipple && config.enableRaindrops ->
-                                    "Riak air + animasi hujan realistis aktif bersamaan."
-                                config.enableRipple ->
-                                    "Efek riak air halus aktif pada tampilan video."
-                                config.enableRaindrops ->
-                                    config.rainStyle.desc
-                                else ->
-                                    "Efek riak & tetes hujan dimatikan."
+                            if (activeFxLabels.isEmpty()) {
+                                "Semua efek visual dimatikan."
+                            } else {
+                                "Aktif: ${activeFxLabels.joinToString(" + ")}"
                             },
                             color = Color(0x80FFFFFF),
                             fontSize = 12.sp,
@@ -808,24 +815,47 @@ fun MusicToVideoDialog(
 
                         if (config.enableRaindrops) {
                             Spacer(Modifier.height(12.dp))
-                            Text("ANIMATION STYLE", color = Color(0x99FFFFFF), fontSize = 11.sp, letterSpacing = 0.8.sp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text("ANIMATION STYLE (25)", color = Color(0x99FFFFFF), fontSize = 11.sp, letterSpacing = 0.8.sp)
+                                Text(
+                                    "${config.rainStyle.number}. ${config.rainStyle.label}",
+                                    color = Color(0xDDFFFFFF),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                             Spacer(Modifier.height(6.dp))
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                RainAnimationStyle.entries.chunked(2).forEach { pair ->
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        pair.forEach { st ->
+                            val rainCols = RainAnimationStyle.entries.chunked(2)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                rainCols.forEach { col ->
+                                    Column(
+                                        modifier = Modifier.width(178.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        col.forEach { st ->
                                             StudioPillButton(
-                                                text = st.label,
+                                                text = "${st.number}. ${st.label}",
                                                 selected = config.rainStyle == st,
-                                                modifier = Modifier.weight(1f),
+                                                modifier = Modifier.fillMaxWidth(),
                                                 onClick = { config = config.copy(rainStyle = st) },
                                             )
                                         }
                                     }
                                 }
                             }
-                            Spacer(Modifier.height(4.dp))
-                            Text(config.rainStyle.desc, color = Color(0x75FFFFFF), fontSize = 11.sp)
+                            Spacer(Modifier.height(6.dp))
+                            Text(config.rainStyle.desc, color = Color(0x80FFFFFF), fontSize = 11.sp, lineHeight = 15.sp)
 
                             Spacer(Modifier.height(10.dp))
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -899,6 +929,107 @@ fun MusicToVideoDialog(
                                 if (config.rainLoop) "Loop mulus otomatis menyesuaikan durasi klip." else "Aliran hujan kontinu bebas.",
                                 color = Color(0x75FFFFFF),
                                 fontSize = 11.sp,
+                            )
+                        }
+
+                        if (config.enableSnow) {
+                            Spacer(Modifier.height(14.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text("EFEK SALJU (25)", color = Color(0x99FFFFFF), fontSize = 11.sp, letterSpacing = 0.8.sp)
+                                Text(
+                                    "${config.snowStyle.number}. ${config.snowStyle.label}",
+                                    color = Color(0xDDFFFFFF),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            val snowCols = SnowStyle.entries.chunked(2)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                snowCols.forEach { col ->
+                                    Column(
+                                        modifier = Modifier.width(196.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        col.forEach { st ->
+                                            StudioPillButton(
+                                                text = "${st.number}. ${st.label}",
+                                                selected = config.snowStyle == st,
+                                                modifier = Modifier.fillMaxWidth(),
+                                                onClick = { config = config.copy(snowStyle = st) },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(config.snowStyle.desc, color = Color(0x80FFFFFF), fontSize = 11.sp, lineHeight = 15.sp)
+
+                            Spacer(Modifier.height(10.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Intensity", color = Color(0xCCFFFFFF), fontSize = 12.sp)
+                                Text("${(config.snowIntensity * 100).roundToInt()} / 100", color = Color(0x99FFFFFF), fontSize = 12.sp)
+                            }
+                            Slider(
+                                value = config.snowIntensity,
+                                onValueChange = { config = config.copy(snowIntensity = it) },
+                                valueRange = 0.10f..1f,
+                                colors = studioSliderColors(),
+                            )
+
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Speed", color = Color(0xCCFFFFFF), fontSize = 12.sp)
+                                Text("${"%.2f".format(config.snowSpeed)}x", color = Color(0x99FFFFFF), fontSize = 12.sp)
+                            }
+                            Slider(
+                                value = config.snowSpeed,
+                                onValueChange = { config = config.copy(snowSpeed = it) },
+                                valueRange = 0.2f..2.5f,
+                                colors = studioSliderColors(),
+                            )
+
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Size", color = Color(0xCCFFFFFF), fontSize = 12.sp)
+                                Text("${"%.2f".format(config.snowSize)}x", color = Color(0x99FFFFFF), fontSize = 12.sp)
+                            }
+                            Slider(
+                                value = config.snowSize,
+                                onValueChange = { config = config.copy(snowSize = it) },
+                                valueRange = 0.4f..2.2f,
+                                colors = studioSliderColors(),
+                            )
+
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Opacity", color = Color(0xCCFFFFFF), fontSize = 12.sp)
+                                Text("${(config.snowOpacity * 100).roundToInt()} / 100", color = Color(0x99FFFFFF), fontSize = 12.sp)
+                            }
+                            Slider(
+                                value = config.snowOpacity,
+                                onValueChange = { config = config.copy(snowOpacity = it) },
+                                valueRange = 0f..1f,
+                                colors = studioSliderColors(),
+                            )
+
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Blur", color = Color(0xCCFFFFFF), fontSize = 12.sp)
+                                Text("${(config.snowBlur * 100).roundToInt()} / 100", color = Color(0x99FFFFFF), fontSize = 12.sp)
+                            }
+                            Slider(
+                                value = config.snowBlur,
+                                onValueChange = { config = config.copy(snowBlur = it) },
+                                valueRange = 0f..1f,
+                                colors = studioSliderColors(),
                             )
                         }
                     }
