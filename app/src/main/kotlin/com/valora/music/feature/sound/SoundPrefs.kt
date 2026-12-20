@@ -2,6 +2,7 @@ package com.valora.music.feature.sound
 
 import com.valora.music.R
 import com.valora.music.core.settings.Pref
+import com.valora.music.feature.sound.dsp.AcousticEnvironment
 
 /** Loudness targets of "Audio normalization" (LUFS). */
 enum class LoudnessLevel(val lufs: Double, val label: Int) {
@@ -12,8 +13,8 @@ enum class LoudnessLevel(val lufs: Double, val label: Int) {
 }
 
 /**
- * Sound styles: speed and pitch move together (like a record played faster or slower), plus a colour stage;
- * [DEEP] lowers vocal & tonal pitch (-3 semitones) at normal speed with warm low-end shaping.
+ * Sound styles: speed and pitch move together (like a record played faster or slower), plus colour and
+ * acoustic environment stages (Deep, Underwater, Bedroom, Bathroom, Cave).
  */
 enum class SoundStyle(
     val speed: Float,
@@ -24,6 +25,7 @@ enum class SoundStyle(
     val description: Int,
     val pitch: Float = speed,
     val deep: Boolean = false,
+    val environment: AcousticEnvironment = AcousticEnvironment.NONE,
 ) {
     NORMAL(1.00f, 0f, false, false, R.string.sound_style_normal, R.string.sound_style_normal_desc),
     SPED_UP(1.25f, 0f, false, false, R.string.sound_style_sped_up, R.string.sound_style_sped_up_desc),
@@ -32,11 +34,57 @@ enum class SoundStyle(
     LOFI(0.94f, 0.45f, true, false, R.string.sound_style_lofi, R.string.sound_style_lofi_desc),
     EIGHT_D(1.00f, 0.35f, false, true, R.string.sound_style_8d, R.string.sound_style_8d_desc),
     CONCERT(1.00f, 0.75f, false, false, R.string.sound_style_concert, R.string.sound_style_concert_desc),
-    DEEP(1.00f, 0.15f, false, false, R.string.sound_style_deep, R.string.sound_style_deep_desc, pitch = 0.84f, deep = true),
+    DEEP(
+        1.00f,
+        0.15f,
+        false,
+        false,
+        R.string.sound_style_deep,
+        R.string.sound_style_deep_desc,
+        pitch = 0.84f,
+        deep = true,
+    ),
+    UNDERWATER(
+        1.00f,
+        0.30f,
+        false,
+        false,
+        R.string.sound_style_underwater,
+        R.string.sound_style_underwater_desc,
+        environment = AcousticEnvironment.UNDERWATER,
+    ),
+    BEDROOM(
+        1.00f,
+        0f,
+        false,
+        false,
+        R.string.sound_style_bedroom,
+        R.string.sound_style_bedroom_desc,
+        environment = AcousticEnvironment.BEDROOM,
+    ),
+    BATHROOM(
+        1.00f,
+        0f,
+        false,
+        false,
+        R.string.sound_style_bathroom,
+        R.string.sound_style_bathroom_desc,
+        environment = AcousticEnvironment.BATHROOM,
+    ),
+    CAVE(
+        1.00f,
+        0.65f,
+        false,
+        false,
+        R.string.sound_style_cave,
+        R.string.sound_style_cave_desc,
+        environment = AcousticEnvironment.CAVE,
+    ),
     ;
 
-    /** Needs the app's own sample processing (reverb, lo-fi, 8D, or Deep). */
-    val colours: Boolean get() = reverb > 0f || lofi || pan8d || deep
+    /** Needs the app's own sample processing (reverb, lo-fi, 8D, Deep, or acoustic environment). */
+    val colours: Boolean
+        get() = reverb > 0f || lofi || pan8d || deep || environment != AcousticEnvironment.NONE
 }
 
 object SoundPrefs {

@@ -22,6 +22,14 @@
     <string name="sound_style_concert_desc">Sounds like a big hall</string>
     <string name="sound_style_deep">Deep</string>
     <string name="sound_style_deep_desc">Deeper, warmer, and fuller sound</string>
+    <string name="sound_style_underwater">Underwater</string>
+    <string name="sound_style_underwater_desc">Muffled and submerged beneath water</string>
+    <string name="sound_style_bedroom">Bedroom</string>
+    <string name="sound_style_bedroom_desc">Warm, cozy small-room acoustics</string>
+    <string name="sound_style_bathroom">Bathroom</string>
+    <string name="sound_style_bathroom_desc">Bright, crisp tiled-room reflections</string>
+    <string name="sound_style_cave">Cave</string>
+    <string name="sound_style_cave_desc">Vast, dark echoing stone cavern</string>
     <string name="sound_normalization">Volume normalization</string>
     <string name="sound_loudness_level">Volume level</string>
     <string name="sound_skip_silence">Skip silence</string>

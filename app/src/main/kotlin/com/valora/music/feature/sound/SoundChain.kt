@@ -6,6 +6,7 @@ import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.common.util.UnstableApi
 import com.valora.music.feature.sound.dsp.ColourStage
 import com.valora.music.feature.sound.dsp.DeepStage
+import com.valora.music.feature.sound.dsp.EnvironmentStage
 import com.valora.music.feature.sound.dsp.EqStage
 import com.valora.music.feature.sound.dsp.LoudnessStage
 import com.valora.music.playback.MoodBook
@@ -16,12 +17,13 @@ import kotlin.math.roundToInt
 
 /**
  * The app's own audio processing, one instance per player (FEATURES 15.0):
- * equalizer -> deep stage -> sound-style colour stage -> normalization with peak limiter.
+ * equalizer -> deep stage -> acoustic environment stage -> sound-style colour stage -> normalization with peak limiter.
  */
 @UnstableApi
 class SoundChain : BaseAudioProcessor() {
     private val eqStage = EqStage()
     private val deepStage = DeepStage()
+    private val envStage = EnvironmentStage()
     private val colour = ColourStage()
     private val loud = LoudnessStage()
 
@@ -66,11 +68,13 @@ class SoundChain : BaseAudioProcessor() {
             configured = true
             eqStage.configure(f.sampleRate, channels)
             deepStage.configure(f.sampleRate, channels)
+            envStage.configure(f.sampleRate, channels)
             colour.configure(f.sampleRate, channels)
             loud.configure(f.sampleRate, channels)
         } else if (!continuing) {
             eqStage.reset()
             deepStage.reset()
+            envStage.reset()
             colour.reset()
             loud.reset()
         }
@@ -117,6 +121,7 @@ class SoundChain : BaseAudioProcessor() {
         }
         eqStage.process(buf, frames)
         deepStage.process(buf, frames)
+        envStage.process(buf, frames)
         colour.process(buf, frames)
         loud.process(buf, buf, frames)
 
@@ -137,6 +142,7 @@ class SoundChain : BaseAudioProcessor() {
         eqStage.update(SoundEngine.eq, SoundEngine.eqVersion)
         val style = SoundEngine.style
         deepStage.setEnabled(style.deep)
+        envStage.setEnvironment(style.environment)
         colour.setTargets(style.reverb, style.lofi, style.pan8d)
         loud.enabled = SoundEngine.normalizationActive()
         if (pendingStreamSet) {

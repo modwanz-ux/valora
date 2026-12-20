@@ -22,6 +22,14 @@
     <string name="sound_style_concert_desc">Seperti di aula besar</string>
     <string name="sound_style_deep">Deep</string>
     <string name="sound_style_deep_desc">Suara lebih berat, dalam, dan hangat</string>
+    <string name="sound_style_underwater">Underwater</string>
+    <string name="sound_style_underwater_desc">Teredam halus seperti di bawah air</string>
+    <string name="sound_style_bedroom">Bedroom</string>
+    <string name="sound_style_bedroom_desc">Hangat dan akrab seperti di kamar tidur</string>
+    <string name="sound_style_bathroom">Bathroom</string>
+    <string name="sound_style_bathroom_desc">Pantulan cerah seperti di kamar mandi</string>
+    <string name="sound_style_cave">Cave</string>
+    <string name="sound_style_cave_desc">Gema luas dan gelap seperti di dalam gua</string>
     <string name="sound_normalization">Normalisasi volume</string>
     <string name="sound_loudness_level">Tingkat volume</string>
     <string name="sound_skip_silence">Lewati bagian hening</string>
