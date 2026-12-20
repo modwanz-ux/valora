@@ -26,7 +26,6 @@ import com.valora.music.BuildConfig
 import com.valora.music.R
 import com.valora.music.feature.playback.PlaybackPrefs
 import com.valora.music.feature.sound.SoundPrefs
-import com.valora.music.feature.sound.InstrumentalSubMode
 import com.valora.music.feature.sound.SoundStyle
 import com.valora.music.graph
 import com.valora.engine.model.Track
@@ -388,7 +387,6 @@ class PlayerConnection(context: Context) {
     fun setSoundStyle(style: SoundStyle) = app.graph.prefs.put(SoundPrefs.Style, style)
 
     /** Instrumental Mode sub-selection (Original, Instrumental, Vocal Focus). */
-    fun setInstrumentalSubMode(mode: InstrumentalSubMode) = app.graph.prefs.put(SoundPrefs.InstrumentalMode, mode)
 
     /** "Tempo and pitch" (pitch ignored with varispeed, where it follows the speed). */
     fun setTempo(tempo: Float, pitchSemitones: Int) {

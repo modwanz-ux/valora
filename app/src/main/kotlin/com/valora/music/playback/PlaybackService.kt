@@ -44,7 +44,6 @@ import com.valora.music.feature.downloads.SongCache
 import com.valora.music.feature.playback.PlaybackPrefs
 import com.valora.music.feature.sound.SoundChain
 import com.valora.music.feature.sound.SoundEngine
-import com.valora.music.feature.sound.stem.StemPlaybackEngine
 import com.valora.music.feature.sound.SoundPrefs
 import com.valora.music.feature.sound.SoundStyle
 import com.valora.music.feature.sound.eq.EqStore
@@ -168,7 +167,6 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private lateinit var mixer: VolumeMixer
-    private var stemEngine: StemPlaybackEngine? = null
     private lateinit var queue: QueueController
     private lateinit var guard: PlaybackGuard
     private lateinit var focus: FocusHandler
@@ -211,17 +209,7 @@ class PlaybackService : MediaLibraryService() {
                 .also { it.setSmallIcon(R.drawable.ic_notification) },
         )
         episodes = EpisodePositions(this)
-        mixer = VolumeMixer {
-            val muting = stemEngine?.isMutingMainPlayer == true
-            if (muting) {
-                runCatching { exo.volume = 0f }
-                stemEngine?.onMasterVolumeChanged()
-            } else if (crossfaderReady) {
-                crossfader.applyGains()
-            } else {
-                runCatching { exo.volume = mixer.base }
-            }
-        }
+        mixer = VolumeMixer { if (crossfaderReady) crossfader.applyGains() else runCatching { exo.volume = mixer.base } }
         // The app has no own volume control since beta 54 (the player's volume row moves the phone volume), so every
         // session starts at full app volume: a value lowered earlier with the old control panel can never get stuck.
         mixer.app = 1f
@@ -239,22 +227,6 @@ class PlaybackService : MediaLibraryService() {
         crossfaderReady = true
         quality = QualityWatch(this, g, scope)
         attach(exo)
-        stemEngine = StemPlaybackEngine(
-            context = this,
-            graph = g,
-            scope = scope,
-            mainPlayer = { exo },
-            masterVolume = { mixer.base },
-            onMuteChanged = {
-                if (stemEngine?.isMutingMainPlayer == true) {
-                    runCatching { exo.volume = 0f }
-                } else if (crossfaderReady) {
-                    crossfader.applyGains()
-                } else {
-                    runCatching { exo.volume = mixer.base }
-                }
-            },
-        )
 
         sessionPlayer = SessionPlayer(exo)
         val openApp =
@@ -511,7 +483,6 @@ class PlaybackService : MediaLibraryService() {
                 }
                 sleep.onTransition()
                 quality.onTransition(mediaItem)
-                stemEngine?.onMediaItemChanged(mediaItem)
                 guard.onTransition(mediaItem, reason)
                 queue.onTransition(mediaItem, reason)
                 episodes.restoreInto(exo)
@@ -534,7 +505,6 @@ class PlaybackService : MediaLibraryService() {
             }
 
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                stemEngine?.onPlayWhenReadyChanged(playWhenReady)
                 if (playWhenReady) {
                     if (!focus.requestFor(true)) {
                         exo.playWhenReady = false
@@ -574,19 +544,6 @@ class PlaybackService : MediaLibraryService() {
                 quality.onTracks(exo, tracks)
             }
 
-            override fun onPositionDiscontinuity(
-                oldPosition: Player.PositionInfo,
-                newPosition: Player.PositionInfo,
-                reason: Int,
-            ) {
-                if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) {
-                    stemEngine?.onSeek(newPosition.positionMs)
-                }
-            }
-
-            override fun onPlaybackParametersChanged(playbackParameters: androidx.media3.common.PlaybackParameters) {
-                stemEngine?.onPlaybackParametersChanged(playbackParameters)
-            }
         }
 
     /** Tells the address cache about the current and next songs; lookups for other songs are cancelled. */
@@ -1151,8 +1108,6 @@ class PlaybackService : MediaLibraryService() {
         for (p in plugins) runCatching { p.onPlayerReleased() }
         PlaybackHub.service = null
         if (activeInstance === this) activeInstance = null
-        runCatching { stemEngine?.release() }
-        stemEngine = null
         runCatching { crossfader.stop() }
         runCatching { systemVolume.stop() }
         runCatching { outputs.stop() }
