@@ -2064,7 +2064,7 @@ private fun KapsulSubPage(
                     }
                     val eqDensity = LocalDensity.current.density
                     val miniEqPainter = remember(eqDensity) { IslandEqualizerPainter(eqDensity) }
-                    val eqAccentArgb = remember(Au.colors.accent) { Au.colors.accent.toArgb() }
+                    val eqAccentArgb = Au.colors.accent.toArgb()
 
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
@@ -2162,7 +2162,7 @@ private fun KapsulSubPage(
                         AuSheet(onDismiss = { showAllEqSheet = false }) {
                             Text(
                                 text = "Bentuk equalizer (${EqStyle.entries.size})",
-                                style = Au.type.heading.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
+                                style = Au.type.body.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
                                 color = Au.colors.text,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                             )
