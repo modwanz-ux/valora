@@ -2,6 +2,11 @@ package com.valora.music.feature.playback
 
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.border
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.unit.sp
@@ -24,6 +29,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -32,14 +38,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.valora.music.R
 import com.valora.music.feature.sound.SoundPrefs
+import com.valora.music.feature.sound.InstrumentalSubMode
+import com.valora.music.feature.sound.SeparationStatus
+import com.valora.music.feature.sound.SoundEngine
 import com.valora.music.feature.sound.SoundStyle
 import com.valora.music.graph
 import com.valora.music.playback.PlaybackHub
@@ -202,6 +213,10 @@ fun TempoDialog(player: PlayerConnection, onDismiss: () -> Unit) {
 fun SoundStyleDialog(player: PlayerConnection, onDismiss: () -> Unit) {
     val prefs = LocalContext.current.graph.prefs
     val current by prefs.state(SoundPrefs.Style)
+    val instMode by prefs.state(SoundPrefs.InstrumentalMode)
+    val sepStatus by SoundEngine.separationStatus.collectAsState()
+    val c = Au.colors
+
     com.valora.music.ui.theme.IosAlert(
         stringResource(R.string.sound_style_title),
         null,
@@ -209,10 +224,87 @@ fun SoundStyleDialog(player: PlayerConnection, onDismiss: () -> Unit) {
         onDismiss,
         bodyPadded = false,
     ) {
-        Box(Modifier.fillMaxWidth().height(com.valora.music.ui.theme.hairlineDp()).background(com.valora.music.ui.theme.IosPop.hairline(Au.colors.dark)))
-        com.valora.music.ui.theme.MenuStack(Modifier.selectableGroup()) {
-            SoundStyle.entries.forEach { s ->
-                com.valora.music.ui.theme.AuMenuItem(stringResource(s.label), onClick = { player.setSoundStyle(s) }, subtitle = stringResource(s.description), checked = s == current)
+        Box(Modifier.fillMaxWidth().height(com.valora.music.ui.theme.hairlineDp()).background(com.valora.music.ui.theme.IosPop.hairline(c.dark)))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 460.dp)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            com.valora.music.ui.theme.MenuStack(Modifier.selectableGroup()) {
+                SoundStyle.entries.forEach { s ->
+                    com.valora.music.ui.theme.AuMenuItem(
+                        stringResource(s.label),
+                        onClick = { player.setSoundStyle(s) },
+                        subtitle = stringResource(s.description),
+                        checked = s == current,
+                    )
+                }
+            }
+
+            AnimatedVisibility(
+                visible = current == SoundStyle.INSTRUMENTAL_MODE,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically(),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color.White.copy(alpha = 0.06f))
+                            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+                            .padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        InstrumentalSubMode.entries.forEach { mode ->
+                            val selected = mode == instMode
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(if (selected) Color.White.copy(alpha = 0.18f) else Color.Transparent)
+                                    .clickable { player.setInstrumentalSubMode(mode) }
+                                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = stringResource(mode.label),
+                                    style = Au.type.small.copy(
+                                        fontSize = 12.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    ),
+                                    color = if (selected) c.text else c.muted,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = stringResource(instMode.description),
+                        style = Au.type.small.copy(fontSize = 11.5.sp, lineHeight = 15.sp),
+                        color = c.muted,
+                    )
+
+                    if (instMode != InstrumentalSubMode.ORIGINAL) {
+                        val statusText = when (sepStatus) {
+                            SeparationStatus.LIMITED_MONO -> stringResource(R.string.sound_inst_status_mono)
+                            SeparationStatus.ACTIVE_STEREO -> stringResource(R.string.sound_inst_status_stereo)
+                            SeparationStatus.IDLE -> stringResource(R.string.sound_inst_status_ready)
+                        }
+                        Text(
+                            text = statusText,
+                            style = Au.type.small.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
+                            color = if (sepStatus == SeparationStatus.LIMITED_MONO) Color(0xFFFFB75E) else c.accent,
+                        )
+                    }
+                }
             }
         }
     }

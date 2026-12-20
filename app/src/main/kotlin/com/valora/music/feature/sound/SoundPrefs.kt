@@ -15,6 +15,16 @@ enum class LoudnessLevel(val lufs: Double, val label: Int) {
  * Sound styles: speed and pitch move together (like a record played faster or slower), plus a colour stage.
  * Values are the old app's, wanted unchanged.
  */
+/** Sub-modes for Instrumental Mode (real-time vocal / instrument separation). */
+enum class InstrumentalSubMode(val label: Int, val description: Int) {
+    ORIGINAL(R.string.sound_inst_original, R.string.sound_inst_original_desc),
+    INSTRUMENTAL(R.string.sound_inst_instrumental, R.string.sound_inst_instrumental_desc),
+    VOCAL_FOCUS(R.string.sound_inst_vocal_focus, R.string.sound_inst_vocal_focus_desc),
+}
+
+/** Real-time compatibility status reported by [com.valora.music.feature.sound.dsp.VocalSeparationStage]. */
+enum class SeparationStatus { IDLE, ACTIVE_STEREO, LIMITED_MONO }
+
 enum class SoundStyle(
     val speed: Float,
     val reverb: Float,
@@ -22,6 +32,8 @@ enum class SoundStyle(
     val pan8d: Boolean,
     val label: Int,
     val description: Int,
+    val ultraClear: Boolean = false,
+    val instrumental: Boolean = false,
 ) {
     NORMAL(1.00f, 0f, false, false, R.string.sound_style_normal, R.string.sound_style_normal_desc),
     SPED_UP(1.25f, 0f, false, false, R.string.sound_style_sped_up, R.string.sound_style_sped_up_desc),
@@ -30,16 +42,19 @@ enum class SoundStyle(
     LOFI(0.94f, 0.45f, true, false, R.string.sound_style_lofi, R.string.sound_style_lofi_desc),
     EIGHT_D(1.00f, 0.35f, false, true, R.string.sound_style_8d, R.string.sound_style_8d_desc),
     CONCERT(1.00f, 0.75f, false, false, R.string.sound_style_concert, R.string.sound_style_concert_desc),
+    ULTRA_CLEAR(1.00f, 0f, false, false, R.string.sound_style_ultra_clear, R.string.sound_style_ultra_clear_desc, ultraClear = true),
+    INSTRUMENTAL_MODE(1.00f, 0f, false, false, R.string.sound_style_instrumental, R.string.sound_style_instrumental_desc, instrumental = true),
     ;
 
     val pitch: Float get() = speed
 
-    /** Needs the app's own sample processing (reverb, lo-fi or 8D). */
-    val colours: Boolean get() = reverb > 0f || lofi || pan8d
+    /** Needs the app's own sample processing (reverb, lo-fi, 8D, Ultra Clear, or Instrumental Mode). */
+    val colours: Boolean get() = reverb > 0f || lofi || pan8d || ultraClear || instrumental
 }
 
 object SoundPrefs {
     val Style = Pref.enum("sound_style", SoundStyle.NORMAL)
+    val InstrumentalMode = Pref.enum("sound_instrumental_submode", InstrumentalSubMode.INSTRUMENTAL)
     /** Tempo set by hand in "Tempo and pitch" (0.25-2.00). */
     val Tempo = Pref.float("sound_tempo", 1f)
     /** Pitch set by hand, in semitones (-12..+12). */

@@ -3,6 +3,8 @@ package com.valora.music.feature.sound
 import com.valora.music.AppGraph
 import com.valora.music.feature.sound.eq.EqConfig
 import com.valora.music.feature.sound.eq.EqStore
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
@@ -18,6 +20,14 @@ object SoundEngine {
         private set
     @Volatile var style: SoundStyle = SoundStyle.NORMAL
         internal set
+    @Volatile var instrumentalSubMode: InstrumentalSubMode = InstrumentalSubMode.INSTRUMENTAL
+        internal set
+    private val _separationStatus = MutableStateFlow(SeparationStatus.IDLE)
+    val separationStatus: StateFlow<SeparationStatus> = _separationStatus
+
+    internal fun updateSeparationStatus(status: SeparationStatus) {
+        if (_separationStatus.value != status) _separationStatus.value = status
+    }
     @Volatile var normalization = true
         private set
     @Volatile var targetLufs = LoudnessLevel.AGGRESSIVE.lufs
@@ -50,6 +60,7 @@ object SoundEngine {
                 }
         }
         graph.scope.launch { graph.prefs.flow(SoundPrefs.Style).collect { style = it } }
+        graph.scope.launch { graph.prefs.flow(SoundPrefs.InstrumentalMode).collect { instrumentalSubMode = it } }
         graph.scope.launch { graph.prefs.flow(SoundPrefs.NormalizationOffOnSpeaker).collect { normalizationOffOnSpeaker = it } }
     }
 
