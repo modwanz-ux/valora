@@ -2,6 +2,8 @@ package com.valora.music.feature.share.studio
 
 import android.content.Context
 import android.graphics.Typeface
+import androidx.annotation.DrawableRes
+import com.valora.music.R
 import com.valora.music.feature.share.Gfx
 
 /** Preset gradient backgrounds matching the reference studio (6 presets). */
@@ -87,7 +89,7 @@ enum class VideoVisualStyle(
 ) {
     FLOWER_PNG(
         "Bunga PNG",
-        "Bunga berputar pelan di latar angkasa, teks di samping.",
+        "Bunga realistis bercahaya di latar gelap, teks & lirik di samping.",
         1920,
         1080,
         "16:9",
@@ -124,25 +126,22 @@ enum class AppleBgMode(val label: String) {
     PHOTO("Pilih Foto"),
 }
 
-/** 10 procedural flower palettes matching the 2x5 flower picker grid in the reference video. */
+/** 10 photorealistic isolated flower assets (512x512 transparent WebP) with matching ambient glow colors. */
 enum class FlowerStyle(
-    val outerColor: Int,
-    val midColor: Int,
-    val innerColor: Int,
-    val coreColor: Int,
-    val petals: Int,
-    val pointed: Boolean,
+    @DrawableRes val drawableRes: Int,
+    val glowColor: Int,
+    val label: String,
 ) {
-    WHITE_DAHLIA(0xFFF4F6F8.toInt(), 0xFFD9E1E8.toInt(), 0xFFFFFFFF.toInt(), 0xFFE6C25A.toInt(), 18, true),
-    RAINBOW_DAHLIA(0xFFFF6B35.toInt(), 0xFFD9389A.toInt(), 0xFF3E8BFF.toInt(), 0xFFFFD166.toInt(), 20, true),
-    PINK_DAHLIA(0xFFE6399B.toInt(), 0xFFFF75C3.toInt(), 0xFFFFC1E3.toInt(), 0xFFFFD166.toInt(), 18, true),
-    SKY_DAHLIA(0xFF289DF5.toInt(), 0xFF66C7FF.toInt(), 0xFFC2EBFF.toInt(), 0xFFFFE066.toInt(), 18, true),
-    CRIMSON_DAHLIA(0xFFBD1B6B.toInt(), 0xFFEB428B.toInt(), 0xFFFF96C5.toInt(), 0xFFFFC857.toInt(), 16, true),
-    PURPLE_ANEMONE(0xFF9C72E8.toInt(), 0xFFC4A8FF.toInt(), 0xFFE3D5FF.toInt(), 0xFF2B1C47.toInt(), 10, false),
-    RED_ROSE(0xFF9E0B1C.toInt(), 0xFFD91E36.toInt(), 0xFFFF5964.toInt(), 0xFF660708.toInt(), 14, false),
-    ROYAL_BLUE(0xFF1236C4.toInt(), 0xFF2D5BFF.toInt(), 0xFF7AA0FF.toInt(), 0xFF0A1A5E.toInt(), 16, true),
-    EMERALD_BLOOM(0xFF067A52.toInt(), 0xFF10B981.toInt(), 0xFF6EE7B7.toInt(), 0xFF053D2B.toInt(), 16, true),
-    CREAM_MUM(0xFFE8DFC5.toInt(), 0xFFF7F2E1.toInt(), 0xFFFFFDF7.toInt(), 0xFFD4A745.toInt(), 20, true),
+    AMBER_LILY(R.drawable.flower_amber_lily, 0xFFFF9824.toInt(), "Amber Lily"),
+    WHITE_LOTUS(R.drawable.flower_white_lotus, 0xFFF4F6FA.toInt(), "White Lotus"),
+    RAINBOW_DAHLIA(R.drawable.flower_rainbow_dahlia, 0xFFFF6B9D.toInt(), "Rainbow Dahlia"),
+    PINK_PEONY(R.drawable.flower_pink_peony, 0xFFFF7EB3.toInt(), "Pink Peony"),
+    SKY_LILY(R.drawable.flower_sky_lily, 0xFF38BDF8.toInt(), "Sky Lily"),
+    RED_ROSE(R.drawable.flower_red_rose, 0xFFE11D48.toInt(), "Crimson Rose"),
+    PURPLE_ORCHID(R.drawable.flower_purple_orchid, 0xFFA855F7.toInt(), "Purple Orchid"),
+    ROYAL_LOTUS(R.drawable.flower_royal_lotus, 0xFF3B82F6.toInt(), "Royal Lotus"),
+    EMERALD_LOTUS(R.drawable.flower_emerald_lotus, 0xFF10B981.toInt(), "Emerald Lotus"),
+    CREAM_MAGNOLIA(R.drawable.flower_cream_magnolia, 0xFFF5DEB3.toInt(), "Cream Magnolia"),
 }
 
 data class SyncedLyricLine(
@@ -153,13 +152,16 @@ data class SyncedLyricLine(
 
 data class MusicVideoConfig(
     val username: String = "",
+    val showVerifiedBadge: Boolean = true,
     val textSide: VideoTextSide = VideoTextSide.RIGHT,
     val font: StudioFont = StudioFont.JAKARTA,
     val visualStyle: VideoVisualStyle = VideoVisualStyle.FLOWER_PNG,
-    val flower: FlowerStyle = FlowerStyle.RAINBOW_DAHLIA,
+    val flower: FlowerStyle = FlowerStyle.AMBER_LILY,
     val rotateFlower: Boolean = true,
     val editMotion: VideoEditMotion = VideoEditMotion.WAVE,
-    val effectIntensity: Float = 0.40f,
+    val enableRipple: Boolean = true,
+    val enableRaindrops: Boolean = true,
+    val effectIntensity: Float = 0.55f,
     val appleBgMode: AppleBgMode = AppleBgMode.PRESET,
     val applePreset: SharePreset = SharePreset.OLIVE_SMOKE,
     val appleBgBlur: Float = 0.40f,

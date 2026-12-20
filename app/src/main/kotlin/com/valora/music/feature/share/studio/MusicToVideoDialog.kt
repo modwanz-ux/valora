@@ -323,13 +323,13 @@ fun MusicToVideoDialog(
         job.start()
     }
 
-    // Pre-rendered small thumbnails for the 10 flowers (2x5 grid)
+    // Photorealistic thumbnails for the 10 flowers (2x5 grid)
     val flowerThumbs = remember {
         FlowerStyle.entries.map { fl ->
-            val bmp = Bitmap.createBitmap(120, 120, Bitmap.Config.ARGB_8888)
+            val bmp = Bitmap.createBitmap(160, 160, Bitmap.Config.ARGB_8888)
             val c = Canvas(bmp)
-            c.drawColor(0xFF0A0D16.toInt())
-            ShareRenderers.drawFlower(c, 60f, 60f, 44f, fl, 0f)
+            c.drawColor(0xFF06070B.toInt())
+            ShareRenderers.drawFlower(context, c, 80f, 80f, 58f, fl, 0f, 0f)
             bmp
         }
     }
@@ -693,6 +693,74 @@ fun MusicToVideoDialog(
                         }
                     }
 
+                    // BADGE ARTIS (CENTANG BIRU)
+                    StudioSectionCard("BADGE CENTANG BIRU") {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            StudioPillButton("Aktif", config.showVerifiedBadge, Modifier.weight(1f)) {
+                                config = config.copy(showVerifiedBadge = true)
+                            }
+                            StudioPillButton("Nonaktif", !config.showVerifiedBadge, Modifier.weight(1f)) {
+                                config = config.copy(showVerifiedBadge = false)
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            if (config.showVerifiedBadge) {
+                                "Menampilkan badge centang biru di samping nama artis."
+                            } else {
+                                "Nama artis tampil polos tanpa badge centang biru."
+                            },
+                            color = Color(0x80FFFFFF),
+                            fontSize = 12.sp,
+                        )
+                    }
+
+                    // EFEK VISUAL (RIAK & TETES HUJAN)
+                    StudioSectionCard("EFEK VISUAL (RIAK & HUJAN)") {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            StudioPillButton(
+                                text = "Riak (Ripple)",
+                                selected = config.enableRipple,
+                                modifier = Modifier.weight(1f),
+                                onClick = { config = config.copy(enableRipple = !config.enableRipple) },
+                            )
+                            StudioPillButton(
+                                text = "Tetes Hujan",
+                                selected = config.enableRaindrops,
+                                modifier = Modifier.weight(1f),
+                                onClick = { config = config.copy(enableRaindrops = !config.enableRaindrops) },
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            when {
+                                config.enableRipple && config.enableRaindrops ->
+                                    "Riak air + tetesan hujan kaca aktif bersamaan pada bunga & teks."
+                                config.enableRipple ->
+                                    "Efek riak air halus aktif pada tampilan video."
+                                config.enableRaindrops ->
+                                    "Tetesan hujan mengalir di kaca dengan refraksi cahaya."
+                                else ->
+                                    "Efek riak & tetes hujan dimatikan."
+                            },
+                            color = Color(0x80FFFFFF),
+                            fontSize = 12.sp,
+                        )
+                        if (config.enableRipple || config.enableRaindrops || (config.visualStyle != VideoVisualStyle.APPLE_PLAYING && config.editMotion == VideoEditMotion.WAVE)) {
+                            Spacer(Modifier.height(8.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Intensitas efek", color = Color(0xCCFFFFFF), fontSize = 12.sp)
+                                Text("${(config.effectIntensity * 100).roundToInt()} / 100", color = Color(0x99FFFFFF), fontSize = 12.sp)
+                            }
+                            Slider(
+                                value = config.effectIntensity,
+                                onValueChange = { config = config.copy(effectIntensity = it) },
+                                valueRange = 0.10f..1f,
+                                colors = studioSliderColors(),
+                            )
+                        }
+                    }
+
                     // GAYA EDITAN
                     StudioSectionCard("GAYA EDITAN") {
                         if (config.visualStyle == VideoVisualStyle.APPLE_PLAYING) {
@@ -722,19 +790,6 @@ fun MusicToVideoDialog(
                                 color = Color(0x80FFFFFF),
                                 fontSize = 12.sp,
                             )
-                            if (config.editMotion == VideoEditMotion.WAVE) {
-                                Spacer(Modifier.height(8.dp))
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Intensitas efek", color = Color(0xCCFFFFFF), fontSize = 12.sp)
-                                    Text("${(config.effectIntensity * 100).roundToInt()} / 100", color = Color(0x99FFFFFF), fontSize = 12.sp)
-                                }
-                                Slider(
-                                    value = config.effectIntensity,
-                                    onValueChange = { config = config.copy(effectIntensity = it) },
-                                    valueRange = 0.05f..1f,
-                                    colors = studioSliderColors(),
-                                )
-                            }
                         }
                     }
 
