@@ -449,10 +449,15 @@ fun LyricCardStudioDialog(
                                 busy = true
                                 scope.launch(Dispatchers.IO) {
                                     val full = renderFullRes()
-                                    val uri = ImageSaver.shareCopy(context, full, ImageSaver.timestampName("Valora-Lirik"), ImageSaver.Format.PNG)
+                                    val baseName = ImageSaver.timestampName("Valora-Lirik")
+                                    val saved = ImageSaver.saveToGallery(context, full, baseName, ImageSaver.Format.PNG)
+                                    val uri = ImageSaver.shareCopy(context, full, baseName, ImageSaver.Format.PNG)
                                     full.recycle()
                                     withContext(Dispatchers.Main) {
                                         busy = false
+                                        if (saved != null) {
+                                            Toast.makeText(context, "Otomatis tersimpan ke Galeri (DCIM/Valora)", Toast.LENGTH_SHORT).show()
+                                        }
                                         if (uri != null) {
                                             shareTargetUri = uri
                                         } else {

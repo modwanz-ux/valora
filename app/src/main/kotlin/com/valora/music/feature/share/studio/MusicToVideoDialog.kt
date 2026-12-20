@@ -220,6 +220,7 @@ fun MusicToVideoDialog(
     var exportProgress by remember { mutableFloatStateOf(0f) }
     var activeJob by remember { mutableStateOf<VideoMaker.Job?>(null) }
     var generatedFile by remember { mutableStateOf<File?>(null) }
+    var savedToGallery by remember { mutableStateOf(false) }
     var shareVideoUri by remember { mutableStateOf<Uri?>(null) }
 
     LaunchedEffect(exporting) {
@@ -278,6 +279,7 @@ fun MusicToVideoDialog(
         }
         generatedFile?.delete()
         generatedFile = null
+        savedToGallery = false
 
         val outDir = File(context.cacheDir, "shared/videos").apply { mkdirs() }
         val outFile = File(outDir, ImageSaver.timestampName("Valora-Video") + ".mp4")
@@ -311,7 +313,26 @@ fun MusicToVideoDialog(
                 exportProgress = 1f
                 activeJob = null
                 generatedFile = file
-                Toast.makeText(context, "Video selesai dibuat! Tekan Simpan atau Bagikan.", Toast.LENGTH_SHORT).show()
+                scope.launch(Dispatchers.IO) {
+                    val uri = VideoMaker.saveToGallery(
+                        context,
+                        file,
+                        ImageSaver.timestampName("Valora-Video"),
+                        VideoMaker.SaveKind.VIDEO,
+                    )
+                    withContext(Dispatchers.Main) {
+                        savedToGallery = uri != null
+                        Toast.makeText(
+                            context,
+                            if (uri != null) {
+                                "Video selesai & otomatis tersimpan ke Galeri (DCIM/Valora)!"
+                            } else {
+                                "Video selesai dibuat! Tekan Simpan untuk menyimpan ke Galeri."
+                            },
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                }
             },
             onError = { err ->
                 exporting = false
@@ -1049,6 +1070,7 @@ fun MusicToVideoDialog(
                                                         VideoMaker.SaveKind.VIDEO,
                                                     )
                                                     withContext(Dispatchers.Main) {
+                                                        if (uri != null) savedToGallery = true
                                                         Toast.makeText(
                                                             context,
                                                             if (uri != null) "Video disimpan ke Galeri (DCIM/Valora)" else "Gagal menyimpan video",
@@ -1063,7 +1085,7 @@ fun MusicToVideoDialog(
                                     ) {
                                         Icon(Icons.Rounded.Download, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
                                         Spacer(Modifier.width(6.dp))
-                                        Text("Simpan", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                        Text(if (savedToGallery) "Tersimpan" else "Simpan", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                                     }
 
                                     Row(
@@ -1095,7 +1117,7 @@ fun MusicToVideoDialog(
 
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                "Hasil dibuat Full HD (${config.visualStyle.width}×${config.visualStyle.height}). Belum disimpan sampai kamu tekan Simpan.",
+                                "Hasil dibuat Full HD (${config.visualStyle.width}×${config.visualStyle.height}) & otomatis tersimpan ke Galeri HP (DCIM/Valora).",
                                 color = Color(0x70FFFFFF),
                                 fontSize = 11.sp,
                             )
@@ -1136,6 +1158,7 @@ fun MusicToVideoDialog(
                                 .clickable {
                                     activeItem = qItem
                                     generatedFile = null
+                                    savedToGallery = false
                                     showSongPicker = false
                                 }
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
