@@ -8,7 +8,9 @@ import com.valora.music.feature.sound.dsp.ColourStage
 import com.valora.music.feature.sound.dsp.EqStage
 import com.valora.music.feature.sound.dsp.LoudnessStage
 import com.valora.music.feature.sound.dsp.UltraClearStage
+import com.valora.music.feature.sound.dsp.StemDspStage
 import com.valora.music.feature.sound.dsp.VocalSeparationStage
+import com.valora.music.feature.sound.stem.StemManager
 import com.valora.music.playback.MoodBook
 import com.valora.engine.mood.MoodMeter
 import java.nio.ByteBuffer
@@ -29,6 +31,7 @@ import kotlin.math.roundToInt
 class SoundChain : BaseAudioProcessor() {
     private val eqStage = EqStage()
     private val vocalSep = VocalSeparationStage()
+    private val stemDsp = StemDspStage()
     private val ultraClear = UltraClearStage()
     private val colour = ColourStage()
     private val loud = LoudnessStage()
@@ -80,12 +83,14 @@ class SoundChain : BaseAudioProcessor() {
             configured = true
             eqStage.configure(f.sampleRate, channels)
             vocalSep.configure(f.sampleRate, channels)
+            stemDsp.configure(f.sampleRate, channels)
             ultraClear.configure(f.sampleRate, channels)
             colour.configure(f.sampleRate, channels)
             loud.configure(f.sampleRate, channels)
         } else if (!continuing) {
             eqStage.reset()
             vocalSep.reset()
+            stemDsp.reset()
             ultraClear.reset()
             colour.reset()
             loud.reset()
@@ -134,6 +139,7 @@ class SoundChain : BaseAudioProcessor() {
         }
         eqStage.process(buf, frames)
         vocalSep.process(buf, frames)
+        stemDsp.process(buf, frames)
         ultraClear.process(buf, frames)
         colour.process(buf, frames)
         loud.process(buf, buf, frames)
@@ -159,7 +165,8 @@ class SoundChain : BaseAudioProcessor() {
     private fun applySettings() {
         eqStage.update(SoundEngine.eq, SoundEngine.eqVersion)
         val style = SoundEngine.style
-        vocalSep.setMode(style.instrumental, SoundEngine.instrumentalSubMode)
+        val custom6Stem = StemManager.dspEnabled.value && StemManager.hasCustomMix() && !StemManager.active.value
+        vocalSep.setMode(style.instrumental && !custom6Stem, SoundEngine.instrumentalSubMode)
         SoundEngine.updateSeparationStatus(vocalSep.status)
         ultraClear.setEnabled(style.ultraClear)
         colour.setTargets(style.reverb, style.lofi, style.pan8d)

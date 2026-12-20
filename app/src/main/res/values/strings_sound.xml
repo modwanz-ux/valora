@@ -39,9 +39,9 @@
     <string name="sound_action_eq">Ekualiser</string>
     <string name="sound_action_system_eq">Ekualiser sistem</string>
     <string name="sound_ok">Oke</string>
-    <string name="stem_mixer_title">Mixer 6 Stem (AI)</string>
+    <string name="stem_mixer_title">Mixer 6 Stem</string>
     <string name="stem_open_mixer">Buka Mixer 6 Stem (Vocals, Drums, Guitar, Bass, Piano, Other)</string>
-    <string name="stem_open_mixer_active">Mixer 6 Stem AI Aktif — Atur Volume</string>
+    <string name="stem_open_mixer_active">Mixer 6 Stem Aktif — Atur Volume</string>
     <string name="stem_vocals">VOCALS</string>
     <string name="stem_drums">DRUMS</string>
     <string name="stem_guitar">GUITAR</string>
@@ -52,7 +52,9 @@
     <string name="stem_badge_active">6 Stem AI aktif &amp; tersinkronisasi</string>
     <string name="stem_badge_cached">6 Stem tersimpan di cache perangkat</string>
     <string name="stem_badge_idle">Pisahkan lagu ini jadi 6 trek instrumen terpisah</string>
-    <string name="stem_separate_action">Pisahkan 6 Stem (AI)</string>
+    <string name="stem_badge_instant">Real-time di perangkat — langsung aktif di semua lagu</string>
+    <string name="stem_badge_bypassed">Mixer 6 Stem nonaktif (suara asli)</string>
+    <string name="stem_separate_action">Tingkatkan ke Pemisah AI 6-Stem (HTDemucs)</string>
     <string name="stem_enable_mixer">Aktifkan pemutaran 6 Stem</string>
     <string name="stem_preset_original">Original</string>
     <string name="stem_preset_karaoke">Karaoke</string>
