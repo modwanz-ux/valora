@@ -2,11 +2,11 @@ package com.valora.music.feature.sound.stem
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlin.math.abs
 
 /**
- * Shared state bridge between [StemPlaybackEngine] (AI 6-stem playback),
- * [com.valora.music.feature.sound.dsp.StemDspStage] (instant on-device 6-stem DSP),
- * and the Compose UI ([StemMixerDialog]).
+ * Shared state bridge between [com.valora.music.feature.sound.dsp.SpectralStemStage]
+ * (real-time on-device STFT + HPSS 6-stem engine, 100% without AI) and [StemMixerDialog].
  */
 object StemManager {
     private val _jobState = MutableStateFlow<StemJobState>(StemJobState.Idle)
@@ -15,11 +15,10 @@ object StemManager {
     private val _mixState = MutableStateFlow(StemMixState())
     val mixState: StateFlow<StemMixState> = _mixState
 
-    /** True when real 6-file AI stem playback is active for the current song. */
     private val _active = MutableStateFlow(false)
     val active: StateFlow<Boolean> = _active
 
-    /** True when instant on-device 6-stem DSP mixer is enabled (default true so all 6 sliders work immediately). */
+    /** True when the on-device 6-stem spectral mixer is active (default true so all controls work immediately). */
     private val _dspEnabled = MutableStateFlow(true)
     val dspEnabled: StateFlow<Boolean> = _dspEnabled
 
@@ -32,45 +31,44 @@ object StemManager {
     @Volatile
     internal var engine: StemPlaybackEngine? = null
 
-    fun setVolume(track: StemTrack, volume: Float) {
-        if (!_dspEnabled.value && !_active.value) _dspEnabled.value = true
-        _mixState.value = _mixState.value.withVolume(track, volume)
-        engine?.applyMixGains()
-    }
-
-    fun toggleMute(track: StemTrack) {
-        if (!_dspEnabled.value && !_active.value) _dspEnabled.value = true
-        _mixState.value = _mixState.value.toggleMute(track)
-        engine?.applyMixGains()
-    }
-
-    fun toggleSolo(track: StemTrack) {
-        if (!_dspEnabled.value && !_active.value) _dspEnabled.value = true
-        _mixState.value = _mixState.value.toggleSolo(track)
-        engine?.applyMixGains()
-    }
-
-    fun applyPreset(state: StemMixState) {
-        if (!_dspEnabled.value && !_active.value) _dspEnabled.value = true
-        _mixState.value = state
-        engine?.applyMixGains()
-    }
-
     fun setDspEnabled(enabled: Boolean) {
         _dspEnabled.value = enabled
     }
 
+    fun setMasterVolume(volume: Float) {
+        if (!_dspEnabled.value) _dspEnabled.value = true
+        _mixState.value = _mixState.value.withMasterVolume(volume)
+    }
+
+    fun setVolume(track: StemTrack, volume: Float) {
+        if (!_dspEnabled.value) _dspEnabled.value = true
+        _mixState.value = _mixState.value.withVolume(track, volume)
+    }
+
+    fun toggleMute(track: StemTrack) {
+        if (!_dspEnabled.value) _dspEnabled.value = true
+        _mixState.value = _mixState.value.toggleMute(track)
+    }
+
+    fun toggleSolo(track: StemTrack) {
+        if (!_dspEnabled.value) _dspEnabled.value = true
+        _mixState.value = _mixState.value.toggleSolo(track)
+    }
+
+    fun toggleAutoSolo(track: StemTrack) {
+        if (!_dspEnabled.value) _dspEnabled.value = true
+        _mixState.value = _mixState.value.toggleAutoSolo(track)
+    }
+
+    fun applyPreset(state: StemMixState) {
+        if (!_dspEnabled.value) _dspEnabled.value = true
+        _mixState.value = state
+    }
+
     fun hasCustomMix(): Boolean {
         val m = _mixState.value
-        return StemTrack.entries.any { kotlin.math.abs(m.effectiveGain(it) - 1f) > 0.01f }
-    }
-
-    fun requestSeparation(serverUrl: String) {
-        engine?.startSeparation(serverUrl)
-    }
-
-    fun setStemPlaybackEnabled(enabled: Boolean) {
-        engine?.setEnabled(enabled)
+        if (abs(m.masterVolume - 1f) > 0.01f) return true
+        return StemTrack.entries.any { abs(m.effectiveGain(it) - 1f) > 0.01f }
     }
 
     internal fun updateSong(songId: String?, title: String?) {

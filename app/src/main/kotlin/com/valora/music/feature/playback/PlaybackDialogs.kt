@@ -309,7 +309,7 @@ fun SoundStyleDialog(player: PlayerConnection, onDismiss: () -> Unit) {
 
                     val stemDsp by StemManager.dspEnabled.collectAsState()
                     val stemMix by StemManager.mixState.collectAsState()
-                    val stemActive = stemDsp && stemMix.channels.values.any { it.muted || it.solo || it.volume < 0.99f }
+                    val stemActive = stemDsp && (stemMix.autoSoloTrack != null || stemMix.masterVolume < 0.99f || stemMix.channels.values.any { it.muted || it.solo || it.volume < 0.99f })
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()

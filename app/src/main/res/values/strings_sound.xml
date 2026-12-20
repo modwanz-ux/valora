@@ -54,7 +54,7 @@
     <string name="stem_badge_idle">Pisahkan lagu ini jadi 6 trek instrumen terpisah</string>
     <string name="stem_badge_instant">Real-time di perangkat — langsung aktif di semua lagu</string>
     <string name="stem_badge_bypassed">Mixer 6 Stem nonaktif (suara asli)</string>
-    <string name="stem_separate_action">Tingkatkan ke Pemisah AI 6-Stem (HTDemucs)</string>
+    <string name="stem_separate_action">Pisahkan 6 Stem (AI HTDemucs)</string>
     <string name="stem_enable_mixer">Aktifkan pemutaran 6 Stem</string>
     <string name="stem_preset_original">Original</string>
     <string name="stem_preset_karaoke">Karaoke</string>
@@ -69,4 +69,6 @@
     <string name="stem_status_downloading">Mengunduh stem %1$d/%2$d…</string>
     <string name="stem_err_no_server">URL Server AI belum diatur. Tap ikon gir di kanan atas untuk memasukkan URL Hugging Face Space / server HTDemucs 6-stem kamu.</string>
     <string name="stem_err_generic">Gagal memisahkan 6 stem. Periksa koneksi atau server AI.</string>
+    <string name="stem_master_volume">Master Volume</string>
+    <string name="stem_auto_solo_hint">Tap nama instrumen untuk Auto Solo (dengar 1 stem saja). Tap lagi untuk kembali.</string>
 </resources>

@@ -54,7 +54,7 @@
     <string name="stem_badge_idle">Separate this track into 6 independent instrument stems</string>
     <string name="stem_badge_instant">Real-time on device — active on every song</string>
     <string name="stem_badge_bypassed">6-Stem Mixer bypassed (original audio)</string>
-    <string name="stem_separate_action">Upgrade to Neural 6-Stem AI (HTDemucs)</string>
+    <string name="stem_separate_action">Separate 6 Stems (AI HTDemucs)</string>
     <string name="stem_enable_mixer">Enable 6-Stem playback</string>
     <string name="stem_preset_original">Original</string>
     <string name="stem_preset_karaoke">Karaoke</string>
@@ -69,4 +69,6 @@
     <string name="stem_status_downloading">Downloading stem %1$d/%2$d…</string>
     <string name="stem_err_no_server">AI Server URL is not configured yet. Tap the gear icon above to enter your Hugging Face Space or HTDemucs 6-stem worker URL.</string>
     <string name="stem_err_generic">Failed to separate 6 stems. Check your connection or AI server.</string>
+    <string name="stem_master_volume">Master Volume</string>
+    <string name="stem_auto_solo_hint">Tap any instrument name for Auto Solo. Tap again to restore mix.</string>
 </resources>

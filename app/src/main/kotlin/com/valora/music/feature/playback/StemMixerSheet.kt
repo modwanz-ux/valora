@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Piano
 import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -51,9 +52,10 @@ import com.valora.music.ui.theme.Au
 import kotlin.math.roundToInt
 
 /**
- * Pure on-device real-time 6-Stem Mixer dialog (no AI server required):
- * VOCALS, DRUMS, GUITAR, BASS, PIANO, OTHER — all 6 channels immediately adjustable
- * with volume sliders, Mute (M), Solo (S), and quick presets on every song.
+ * Pure On-Device Real-Time 6-Stem Spectral Mixer (No AI, No Server):
+ * - VOCALS, DRUMS, GUITAR, BASS, PIANO, OTHER powered by 2048-point STFT + HPSS + Complex Stereo Coherence.
+ * - Auto Solo: tap any stem icon/name to isolate it immediately; tap again to restore previous mix.
+ * - Independent 0-100% sliders, Mute (M), multi-stem Solo (S), Master Volume, and Presets.
  */
 @Composable
 fun StemMixerDialog(onDismiss: () -> Unit) {
@@ -79,12 +81,12 @@ fun StemMixerDialog(onDismiss: () -> Unit) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 520.dp)
+                .heightIn(max = 540.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // Header: Song title + toggle switch (with safe vertical padding so text never clips)
+            // Song title & live ON/OFF toggle
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -120,18 +122,69 @@ fun StemMixerDialog(onDismiss: () -> Unit) {
                 )
             }
 
-            // Quick presets
+            // Quick Presets: Original, Karaoke, Vocals, No Drums
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                PresetChip(stringResource(R.string.stem_preset_original)) { StemManager.applyPreset(StemMixState.original()) }
-                PresetChip(stringResource(R.string.stem_preset_karaoke)) { StemManager.applyPreset(StemMixState.karaoke()) }
-                PresetChip(stringResource(R.string.stem_preset_vocals)) { StemManager.applyPreset(StemMixState.vocalsOnly()) }
-                PresetChip(stringResource(R.string.stem_preset_no_drums)) { StemManager.applyPreset(StemMixState.noDrums()) }
+                val mv = mixState.masterVolume
+                PresetChip(stringResource(R.string.stem_preset_original)) { StemManager.applyPreset(StemMixState.original(mv)) }
+                PresetChip(stringResource(R.string.stem_preset_karaoke)) { StemManager.applyPreset(StemMixState.karaoke(mv)) }
+                PresetChip(stringResource(R.string.stem_preset_vocals)) { StemManager.applyPreset(StemMixState.vocalsOnly(mv)) }
+                PresetChip(stringResource(R.string.stem_preset_no_drums)) { StemManager.applyPreset(StemMixState.noDrums(mv)) }
             }
+
+            // Master Volume slider
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.White.copy(alpha = 0.055f))
+                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.VolumeUp,
+                        contentDescription = stringResource(R.string.stem_master_volume),
+                        tint = c.text,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.stem_master_volume),
+                        style = Au.type.small.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+                        color = c.text,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = "${(mixState.masterVolume * 100f).roundToInt()}%",
+                        style = Au.type.small.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium),
+                        color = c.text,
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                AuSlider(
+                    value = mixState.masterVolume,
+                    onValueChange = { StemManager.setMasterVolume(it) },
+                    valueRange = 0f..1f,
+                    activeColor = c.text,
+                    inactiveColor = Color.White.copy(alpha = 0.14f),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            // Auto Solo hint
+            Text(
+                text = stringResource(R.string.stem_auto_solo_hint),
+                style = Au.type.small.copy(fontSize = 11.sp),
+                color = c.muted,
+            )
 
             // 6 Stem Channel Faders: VOCALS, DRUMS, GUITAR, BASS, PIANO, OTHER
             Column(
@@ -143,6 +196,9 @@ fun StemMixerDialog(onDismiss: () -> Unit) {
                         track = track,
                         state = mixState.channel(track),
                         effectiveGain = mixState.effectiveGain(track),
+                        isAutoSolo = mixState.autoSoloTrack == track,
+                        isSoloActive = mixState.isEffectivelySoloed(track),
+                        onTapAutoSolo = { StemManager.toggleAutoSolo(track) },
                         onVolumeChange = { StemManager.setVolume(track, it) },
                         onToggleMute = { StemManager.toggleMute(track) },
                         onToggleSolo = { StemManager.toggleSolo(track) },
@@ -178,6 +234,9 @@ private fun StemChannelRow(
     track: StemTrack,
     state: StemChannelState,
     effectiveGain: Float,
+    isAutoSolo: Boolean,
+    isSoloActive: Boolean,
+    onTapAutoSolo: () -> Unit,
     onVolumeChange: (Float) -> Unit,
     onToggleMute: () -> Unit,
     onToggleSolo: () -> Unit,
@@ -190,10 +249,10 @@ private fun StemChannelRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(Color.White.copy(alpha = 0.055f))
+            .background(if (isAutoSolo) tint.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.055f))
             .border(
-                width = 1.dp,
-                color = if (state.solo) tint.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.08f),
+                width = if (isAutoSolo || isSoloActive) 1.2.dp else 1.dp,
+                color = if (isAutoSolo || isSoloActive) tint.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.08f),
                 shape = RoundedCornerShape(14.dp),
             )
             .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -202,29 +261,54 @@ private fun StemChannelRow(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
+            // Tap icon + stem name for instant Auto Solo
+            Row(
                 modifier = Modifier
-                    .size(28.dp)
+                    .weight(1f)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(tint.copy(alpha = 0.18f)),
-                contentAlignment = Alignment.Center,
+                    .clickable(onClick = onTapAutoSolo)
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    imageVector = stemIcon(track),
-                    contentDescription = stringResource(track.labelRes),
-                    tint = tint,
-                    modifier = Modifier.size(16.dp),
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(tint.copy(alpha = if (isAutoSolo) 0.30f else 0.18f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = stemIcon(track),
+                        contentDescription = stringResource(track.labelRes),
+                        tint = tint,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+
+                Spacer(Modifier.width(9.dp))
+
+                Text(
+                    text = stringResource(track.labelRes),
+                    style = Au.type.item.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp),
+                    color = c.text,
                 )
+
+                if (isAutoSolo) {
+                    Spacer(Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(tint)
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    ) {
+                        Text(
+                            text = "SOLO",
+                            style = Au.type.small.copy(fontSize = 9.sp, fontWeight = FontWeight.ExtraBold),
+                            color = Color.Black,
+                        )
+                    }
+                }
             }
-
-            Spacer(Modifier.width(9.dp))
-
-            Text(
-                text = stringResource(track.labelRes),
-                style = Au.type.item.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp),
-                color = c.text,
-                modifier = Modifier.weight(1f),
-            )
 
             Text(
                 text = "$pct%",
@@ -243,7 +327,7 @@ private fun StemChannelRow(
             Spacer(Modifier.width(5.dp))
             MiniTogglePill(
                 text = "S",
-                active = state.solo,
+                active = isSoloActive,
                 activeColor = tint,
                 onClick = onToggleSolo,
             )
@@ -255,7 +339,7 @@ private fun StemChannelRow(
             value = state.volume,
             onValueChange = onVolumeChange,
             valueRange = 0f..1f,
-            activeColor = if (state.muted) c.muted.copy(alpha = 0.45f) else tint,
+            activeColor = if (pct == 0) c.muted.copy(alpha = 0.45f) else tint,
             inactiveColor = Color.White.copy(alpha = 0.14f),
             modifier = Modifier.fillMaxWidth(),
         )
