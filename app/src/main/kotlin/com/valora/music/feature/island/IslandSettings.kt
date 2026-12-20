@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Color as AColor
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Shader
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -35,6 +36,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -761,15 +764,15 @@ private fun Page(scope: SettingsScope) {
                         Choice(R.string.island_mode, PositionMode.entries, cfg.mode, h, icon = AuIcons.LinearScale, label = { stringResource(if (it == PositionMode.ATTACHED) R.string.island_mode_attached else R.string.island_mode_floating) }) { put(IslandPrefs.Mode, it) }
                         Toggle(R.string.island_fit_camera, null, cfg.fitCamera, h, icon = AuIcons.Lyrics) { put(IslandPrefs.FitCamera, it) }
                         Slide(R.string.island_camera_gap, cfg.cameraGap, 16f..80f, 0, stringResource(R.string.island_dp, cfg.cameraGap.roundToInt()), h, AuIcons.Tune, { draft = cfg.copy(cameraGap = it) }) { put(IslandPrefs.CameraGap, it.roundToInt().toFloat()); draft = null }
-                        Choice(R.string.island_eq_style, listOf(EqStyle.BARS, EqStyle.WAVE, EqStyle.DOTS), cfg.equalizer, h, icon = AuIcons.GraphicEq, label = {
-                            stringResource(
-                                when (it) {
-                                    EqStyle.BARS -> R.string.island_eq_bars
-                                    EqStyle.WAVE -> R.string.island_eq_wave
-                                    EqStyle.DOTS -> R.string.island_eq_dots
-                                },
-                            )
-                        }) { put(IslandPrefs.Equalizer, it) }
+                        Choice(
+                            R.string.island_eq_style,
+                            EqStyle.entries,
+                            cfg.equalizer,
+                            h,
+                            icon = AuIcons.GraphicEq,
+                            label = { it.label },
+                            desc = { it.animDesc },
+                        ) { put(IslandPrefs.Equalizer, it) }
                         Choice(R.string.island_eq_color, EqColor.entries, cfg.eqTint, h, icon = AuIcons.Equalizer, label = { stringResource(if (it == EqColor.WHITE) R.string.island_white else R.string.island_eq_cover) }) { put(IslandPrefs.EqTint, it) }
                     }
 
@@ -2054,29 +2057,195 @@ private fun KapsulSubPage(
 
                     HorizontalDivider(color = DividerHairline, modifier = Modifier.padding(horizontal = 16.dp))
 
-                    // Bentuk equalizer: Batang | Gelombang | Titik
-                    val eqOptions = listOf(EqStyle.BARS, EqStyle.WAVE, EqStyle.DOTS)
-                    val eqIdx = eqOptions.indexOf(cfg.equalizer).coerceAtLeast(0)
-                    Row(
+                    // Bentuk equalizer (3 klasik + 17 bentuk animasi baru dengan live preview)
+                    var showAllEqSheet by remember { mutableStateOf(false) }
+                    val eqTick by produceState(0L) {
+                        while (true) withFrameMillis { value = it }
+                    }
+                    val eqDensity = LocalDensity.current.density
+                    val miniEqPainter = remember(eqDensity) { IslandEqualizerPainter(eqDensity) }
+                    val eqAccentArgb = remember(Au.colors.accent) { Au.colors.accent.toArgb() }
+
+                    Column(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        IconBadge(AuIcons.GraphicEq)
-                        Spacer(Modifier.width(14.dp))
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            IconBadge(AuIcons.GraphicEq)
+                            Spacer(Modifier.width(14.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "Bentuk equalizer",
+                                    style = Au.type.body.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
+                                    color = Au.colors.text,
+                                )
+                                Text(
+                                    text = "${cfg.equalizer.label} · ${cfg.equalizer.animDesc}",
+                                    style = Au.type.small.copy(fontSize = 12.sp, lineHeight = 16.sp),
+                                    color = Au.colors.muted,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
                             Text(
-                                text = "Bentuk equalizer",
-                                style = Au.type.body.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
+                                text = "Semua (${EqStyle.entries.size})",
+                                style = Au.type.small.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
                                 color = Au.colors.text,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.08f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                                    .clickable { showAllEqSheet = true }
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
                             )
-                            SegmentedPillControl(
-                                options = listOf("Batang", "Gelombang", "Titik"),
-                                selectedIndex = eqIdx,
-                                onSelect = { idx ->
-                                    save(IslandPrefs.Equalizer, eqOptions[idx])
-                                    if (!showEq) updateContent(showCover, textMode, true)
-                                },
+                        }
+
+                        LazyRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            items(EqStyle.entries) { style ->
+                                val selected = cfg.equalizer == style
+                                Column(
+                                    modifier = Modifier
+                                        .width(96.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(if (selected) Color.White.copy(alpha = 0.12f) else TileBg)
+                                        .border(
+                                            width = if (selected) 1.5.dp else 1.dp,
+                                            color = if (selected) Color.White else TileBorderIdle,
+                                            shape = RoundedCornerShape(14.dp),
+                                        )
+                                        .clickable {
+                                            save(IslandPrefs.Equalizer, style)
+                                            if (!showEq) updateContent(showCover, textMode, true)
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Canvas(modifier = Modifier.size(width = 40.dp, height = 22.dp)) {
+                                        val rect = RectF(0f, 0f, size.width, size.height)
+                                        drawIntoCanvas { c ->
+                                            miniEqPainter.draw(
+                                                canvas = c.nativeCanvas,
+                                                style = style,
+                                                r = rect,
+                                                color = if (selected) AColor.WHITE else eqAccentArgb,
+                                                now = eqTick,
+                                                level = 1f,
+                                                alpha = 1f,
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = style.label,
+                                        style = Au.type.small.copy(
+                                            fontSize = 11.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        ),
+                                        color = if (selected) Color.White else Au.colors.muted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (showAllEqSheet) {
+                        AuSheet(onDismiss = { showAllEqSheet = false }) {
+                            Text(
+                                text = "Bentuk equalizer (${EqStyle.entries.size})",
+                                style = Au.type.heading.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
+                                color = Au.colors.text,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                             )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 520.dp)
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                EqStyle.entries.chunked(2).forEach { pair ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        pair.forEach { style ->
+                                            val selected = cfg.equalizer == style
+                                            Column(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clip(RoundedCornerShape(16.dp))
+                                                    .background(if (selected) Color.White.copy(alpha = 0.12f) else TileBg)
+                                                    .border(
+                                                        width = if (selected) 1.5.dp else 1.dp,
+                                                        color = if (selected) Color.White else TileBorderIdle,
+                                                        shape = RoundedCornerShape(16.dp),
+                                                    )
+                                                    .clickable {
+                                                        save(IslandPrefs.Equalizer, style)
+                                                        if (!showEq) updateContent(showCover, textMode, true)
+                                                        showAllEqSheet = false
+                                                    }
+                                                    .padding(12.dp),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(34.dp)
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .background(Color.Black.copy(alpha = 0.55f)),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Canvas(modifier = Modifier.size(width = 44.dp, height = 22.dp)) {
+                                                        val rect = RectF(0f, 0f, size.width, size.height)
+                                                        drawIntoCanvas { c ->
+                                                            miniEqPainter.draw(
+                                                                canvas = c.nativeCanvas,
+                                                                style = style,
+                                                                r = rect,
+                                                                color = if (selected) AColor.WHITE else eqAccentArgb,
+                                                                now = eqTick,
+                                                                level = 1f,
+                                                                alpha = 1f,
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                Text(
+                                                    text = style.label,
+                                                    style = Au.type.body.copy(
+                                                        fontSize = 13.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                    ),
+                                                    color = Color.White,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                Text(
+                                                    text = style.animDesc,
+                                                    style = Au.type.small.copy(fontSize = 11.sp, lineHeight = 14.sp),
+                                                    color = Au.colors.muted,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        }
+                                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                                Spacer(Modifier.height(12.dp))
+                            }
                         }
                     }
                 }

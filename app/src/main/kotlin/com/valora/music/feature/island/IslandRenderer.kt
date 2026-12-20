@@ -399,6 +399,7 @@ class IslandRenderer(private val density: Float) {
     private fun shineK(cfg: IslandConfig): Float = (cfg.shine.coerceIn(0f, 100f) / 70f)
 
     private val premiumPainter = IslandPremiumPainter(density)
+    private val eqPainter = IslandEqualizerPainter(density)
     private var sheenGradient: LinearGradient? = null
     private var sheenFor = -1f
 
@@ -612,60 +613,9 @@ class IslandRenderer(private val density: Float) {
      * 5 slim rounded bars, 5 dots, or a wave line (16 segments); 2.4 s cycle; at rest 70 % opacity in a fixed uneven
      * shape.
      */
-    private fun drawEqualizer(canvas: Canvas, geo: IslandGeometry, style: EqStyle, r: RectF, f: IslandFrame, alpha: Float) {
+    private fun drawEqualizer(canvas: Canvas, @Suppress("UNUSED_PARAMETER") geo: IslandGeometry, style: EqStyle, r: RectF, f: IslandFrame, alpha: Float) {
         if (alpha <= 0f) return
-        val level = f.eqLevel
-        val phase = (f.now % 2400L) / 2400f * 2f * PI.toFloat()
-        val a = alpha * (0.7f + 0.3f * level)
-        fill.shader = null
-        fill.color = withAlpha(f.colors.eq, a)
-        when (style) {
-            EqStyle.BARS -> {
-                val bw = max(dp(1.5f), r.width() * 0.11f)
-                val pitch = (r.width() - bw) / 4f
-                for (i in 0 until 5) {
-                    val moving = 0.22f + 0.78f * abs(sin(phase * (1f + i * 0.17f) + i * 1.3f))
-                    val h = max(bw, r.height() * lerp(REST[i], moving, level))
-                    val x = r.left + i * pitch
-                    tmp.set(x, r.centerY() - h / 2, x + bw, r.centerY() + h / 2)
-                    canvas.drawRoundRect(tmp, bw / 2, bw / 2, fill)
-                }
-            }
-            EqStyle.DOTS -> {
-                val pitch = r.width() / 5f
-                for (i in 0 until 5) {
-                    val moving = 0.25f + 0.75f * abs(sin(phase * (1f + i * 0.17f) + i * 1.3f))
-                    val k = lerp(REST[i], moving, level)
-                    val rr = pitch * 0.5f * (0.45f + 0.5f * k)
-                    // the dots also bob a little while playing
-                    val dy = r.height() * 0.22f * level * sin(phase * 2f + i * 1.1f)
-                    canvas.drawCircle(r.left + pitch * (i + 0.5f), r.centerY() + dy, rr, fill)
-                }
-            }
-            EqStyle.WAVE -> {
-                // a soft line that rolls along, flattening toward its ends
-                val n = 16
-                val amp = r.height() * 0.36f * lerp(0.7f, 1f, level)
-                val shift = if (level > 0f) phase * level else 0f
-                wave.reset()
-                for (i in 0..n) {
-                    val t = i / n.toFloat()
-                    val env = sin(PI.toFloat() * t).let { 0.35f + 0.65f * it }
-                    val y = r.centerY() - amp * env * sin(t * 3.2f * PI.toFloat() - shift * 1.5f + 0.6f)
-                    val x = r.left + r.width() * t
-                    if (i == 0) wave.moveTo(x, y) else wave.lineTo(x, y)
-                }
-                stroke.shader = null
-                stroke.maskFilter = null
-                stroke.strokeCap = Paint.Cap.ROUND
-                stroke.strokeJoin = Paint.Join.ROUND
-                stroke.strokeWidth = max(dp(1.6f), r.height() * 0.15f)
-                stroke.color = withAlpha(f.colors.eq, a)
-                canvas.drawPath(wave, stroke)
-                stroke.strokeCap = Paint.Cap.BUTT
-                stroke.strokeJoin = Paint.Join.MITER
-            }
-        }
+        eqPainter.draw(canvas, style, r, f.colors.eq, f.now, f.eqLevel, alpha)
     }
 
     private fun drawPillText(canvas: Canvas, geo: IslandGeometry, f: IslandFrame, coverR: RectF, eqR: RectF, hasCover: Boolean, hasEq: Boolean, alpha: Float) {

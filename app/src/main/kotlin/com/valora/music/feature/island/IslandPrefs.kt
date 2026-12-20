@@ -7,7 +7,28 @@ enum class IslandStyle { CLASSIC, GLASS, COVER, LIGHT, LIQUID, CUSTOM, AUTO }
 
 enum class PillContent { COVER_EQ, COVER, EQ, COVER_TITLE, COVER_LYRIC, LYRIC, TITLE }
 
-enum class EqStyle { BARS, DOTS, WAVE }
+enum class EqStyle(val label: String, val animDesc: String) {
+    BARS("Batang", "Lima batang halus naik-turun mengikuti irama."),
+    WAVE("Gelombang", "Garis gelombang mengalir lembut mengikuti musik."),
+    DOTS("Titik", "Lima titik berdenyut ringan mengikuti beat."),
+    CHROME_WEAVE("Chrome Weave", "Dua pita metalik saling menyilang tanpa terputus."),
+    ORBIT_RING("Orbit Ring", "Spektrum melingkar berdenyut mengikuti bass."),
+    PRISM_WAVE("Prism Wave", "Batang geometris berubah tinggi dengan kilauan halus."),
+    SPARK_BARS("Spark Bars", "Ujung batang menghasilkan kilauan kecil saat beat."),
+    GLASS_FREQUENCY("Glass Frequency", "Batang transparan memantulkan cahaya saat musik berjalan."),
+    RADIAL_SPIN("Radial Spin", "Garis radial berputar perlahan sambil bereaksi terhadap musik."),
+    INFINITY_FLOW("Infinity Flow", "Gelombang membentuk aliran simbol infinity yang bergerak mengikuti musik."),
+    LIGHT_BEAM("Light Beam", "Pancaran cahaya bergerak naik-turun dengan efek glow tipis."),
+    FLOATING_ECHO("Floating Echo", "Titik kecil melayang mengikuti pergerakan batang utama."),
+    TWIN_FREQUENCY("Twin Frequency", "Dua garis sejajar bergerak dengan intensitas berbeda."),
+    SPLIT_FREQUENCY("Split Frequency", "Setiap batang terbagi menjadi beberapa segmen yang aktif bergantian."),
+    DELTA_BEAT("Delta Beat", "Geometri segitiga berubah ukuran sesuai intensitas suara."),
+    DROPLET_SYNC("Droplet Sync", "Tetesan menyatu dan terpisah berdasarkan intensitas suara."),
+    CHRONO_PULSE("Chrono Pulse", "Dua bidang cahaya bergeser seperti mekanisme jam mewah."),
+    DIAMOND_MECHANISM("Diamond Mechanism", "Bingkai berlian berubah perspektif seperti mekanisme mekanis."),
+    VALORA_AETHER("VALORA AETHER", "Bentuk V 3D terurai menjadi dua pita cahaya mengorbit, berubah menjadi gelombang audio, lalu menyatu kembali menjadi V."),
+    TRIUNE_MOTION("Triune Motion", "Tiga elemen melengkung bergerak dengan ritme yang saling terhubung."),
+}
 
 enum class EqColor { COVER, WHITE }
 
