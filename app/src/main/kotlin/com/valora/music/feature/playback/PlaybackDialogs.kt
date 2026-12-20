@@ -52,6 +52,7 @@ import com.valora.music.feature.sound.InstrumentalSubMode
 import com.valora.music.feature.sound.SeparationStatus
 import com.valora.music.feature.sound.SoundEngine
 import com.valora.music.feature.sound.SoundStyle
+import com.valora.music.feature.sound.stem.StemManager
 import com.valora.music.graph
 import com.valora.music.playback.PlaybackHub
 import com.valora.music.playback.PlayerConnection
@@ -64,7 +65,7 @@ import kotlin.math.roundToInt
  * [PlaybackFeature] and [com.valora.music.feature.sound.SoundFeature] only flip [open].
  */
 object PlaybackDialogs {
-    enum class Kind { SLEEP, TEMPO, STYLE }
+    enum class Kind { SLEEP, TEMPO, STYLE, STEMS }
 
     var open: Kind? by mutableStateOf(null)
 
@@ -86,6 +87,7 @@ object PlaybackDialogs {
             Kind.SLEEP -> SleepTimerDialog(player) { open = null }
             Kind.TEMPO -> TempoDialog(player) { open = null }
             Kind.STYLE -> SoundStyleDialog(player) { open = null }
+            Kind.STEMS -> StemMixerDialog { open = null }
             null -> {}
         }
     }
@@ -302,6 +304,28 @@ fun SoundStyleDialog(player: PlayerConnection, onDismiss: () -> Unit) {
                             text = statusText,
                             style = Au.type.small.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
                             color = if (sepStatus == SeparationStatus.LIMITED_MONO) Color(0xFFFFB75E) else c.accent,
+                        )
+                    }
+
+                    val stemActive by StemManager.active.collectAsState()
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (stemActive) Color(0xFF4EE0B5).copy(alpha = 0.22f) else Color.White.copy(alpha = 0.11f))
+                            .border(
+                                1.dp,
+                                if (stemActive) Color(0xFF4EE0B5).copy(alpha = 0.55f) else Color.White.copy(alpha = 0.16f),
+                                RoundedCornerShape(12.dp),
+                            )
+                            .clickable { PlaybackDialogs.open = PlaybackDialogs.Kind.STEMS }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = if (stemActive) stringResource(R.string.stem_open_mixer_active) else stringResource(R.string.stem_open_mixer),
+                            style = Au.type.small.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Bold),
+                            color = if (stemActive) Color(0xFF4EE0B5) else c.text,
                         )
                     }
                 }

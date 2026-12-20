@@ -55,6 +55,8 @@ enum class SoundStyle(
 object SoundPrefs {
     val Style = Pref.enum("sound_style", SoundStyle.NORMAL)
     val InstrumentalMode = Pref.enum("sound_instrumental_submode", InstrumentalSubMode.INSTRUMENTAL)
+    /** Base URL of the HTDemucs 6-stem AI separation worker (e.g. Hugging Face Space / Modal / VPS). */
+    val StemServerUrl = Pref.string("sound_stem_server_url", "")
     /** Tempo set by hand in "Tempo and pitch" (0.25-2.00). */
     val Tempo = Pref.float("sound_tempo", 1f)
     /** Pitch set by hand, in semitones (-12..+12). */
