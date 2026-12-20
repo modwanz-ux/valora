@@ -177,10 +177,9 @@ private fun PlayerMenu(
                             onAddToPlaylist()
                         }
                     PlayerMenuEntry.SHARE ->
-                        PaletteItem(menuIcon(PlayerMenuEntry.SHARE), stringResource(R.string.look_share), state.enabled(entry)) {
+                        PaletteItem(menuIcon(PlayerMenuEntry.SHARE), stringResource(R.string.look_share), true) {
                             onDismiss()
-                            // with the share video available the song card or the video is asked in an action sheet
-                            if (shareVideo != null) onShareChoice() else shareCardNow(context, ctx, actions, item)
+                            com.valora.music.feature.share.studio.ShareStudioHub.open(item)
                         }
                     PlayerMenuEntry.RADIO ->
                         PaletteItem(menuIcon(PlayerMenuEntry.RADIO), stringResource(R.string.pm_cap_radio), state.enabled(entry)) {

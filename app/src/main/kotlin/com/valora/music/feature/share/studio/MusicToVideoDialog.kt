@@ -1,0 +1,988 @@
+package com.valora.music.feature.share.studio
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.OptIn
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.FileProvider
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import com.valora.music.AppGraph
+import com.valora.music.feature.lyrics.LyricsRepository
+import com.valora.music.feature.lyrics.LyricsState
+import com.valora.music.feature.share.Gfx
+import com.valora.music.feature.share.ImageSaver
+import com.valora.music.feature.share.video.VideoMaker
+import com.valora.music.playback.EXTRA_DURATION
+import com.valora.music.playback.PlayerConnection
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import kotlin.math.roundToInt
+
+/**
+ * Full-screen "Music to Video" studio matching the reference video:
+ * Bunga PNG (10 flowers, spin toggle), Kaset Bulat, Apple Playing (9:16 liquid glass),
+ * Gelombang / Halus motion, 13 fonts, duration & start scrubber, live synced audio preview,
+ * and Full HD MP4 export via Media3 Transformer ([VideoMaker]).
+ */
+@OptIn(UnstableApi::class)
+@Composable
+fun MusicToVideoDialog(
+    initialItem: MediaItem,
+    player: PlayerConnection,
+    graph: AppGraph,
+    initialSyncedLines: List<SyncedLyricLine>,
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var activeItem by remember { mutableStateOf(initialItem) }
+    var showSongPicker by remember { mutableStateOf(false) }
+
+    val title = activeItem.mediaMetadata.title?.toString().orEmpty().ifBlank { "VALORA" }
+    val artist = activeItem.mediaMetadata.artist?.toString().orEmpty()
+    val coverUrl = activeItem.mediaMetadata.artworkUri?.toString()
+    val songDurationMs = remember(activeItem.mediaId, player.durationMs) {
+        val fromExtra = activeItem.mediaMetadata.extras?.getLong(EXTRA_DURATION, 0L) ?: 0L
+        when {
+            activeItem.mediaId == player.current?.mediaId && player.durationMs > 5_000L -> player.durationMs
+            fromExtra > 5_000L -> fromExtra
+            else -> 180_000L
+        }
+    }
+
+    var syncedLines by remember(activeItem.mediaId) {
+        mutableStateOf(if (activeItem.mediaId == initialItem.mediaId) initialSyncedLines else emptyList())
+    }
+    var hasSyncedLyrics by remember(activeItem.mediaId) { mutableStateOf(syncedLines.isNotEmpty()) }
+
+    LaunchedEffect(activeItem.mediaId) {
+        LyricsRepository.get(graph).state(activeItem, lookUp = true).collectLatest { st ->
+            if (st is LyricsState.Ready) {
+                syncedLines = buildSyncedLines(st.lyrics, songDurationMs)
+                hasSyncedLyrics = st.lyrics.synced
+            }
+        }
+    }
+
+    var config by remember(activeItem.mediaId) {
+        mutableStateOf(
+            MusicVideoConfig(
+                startMs = (player.positionMs.takeIf { activeItem.mediaId == player.current?.mediaId } ?: 0L)
+                    .coerceIn(0L, (songDurationMs - 30_000L).coerceAtLeast(0L)),
+            ),
+        )
+    }
+
+    var coverBmp by remember(activeItem.mediaId) { mutableStateOf<Bitmap?>(null) }
+    var photoBmp by remember { mutableStateOf<Bitmap?>(null) }
+
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            scope.launch(Dispatchers.IO) {
+                val bmp = runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                        BitmapFactory.decodeStream(stream)?.let { Gfx.fit(it, 1400) }
+                    }
+                }.getOrNull()
+                if (bmp != null) {
+                    withContext(Dispatchers.Main) {
+                        photoBmp = bmp
+                        config = config.copy(appleBgMode = AppleBgMode.PHOTO)
+                    }
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(coverUrl) {
+        withContext(Dispatchers.IO) {
+            val loaded = Gfx.loadBitmap(context, coverUrl, 900)
+            withContext(Dispatchers.Main) { coverBmp = loaded }
+        }
+    }
+
+    // Live audio snippet preview via dedicated ExoPlayer
+    var previewPlaying by remember { mutableStateOf(false) }
+    var previewPosMs by remember { mutableLongStateOf(0L) }
+    var pausedMainPlayer by remember { mutableStateOf(false) }
+
+    val previewPlayer = remember {
+        ExoPlayer.Builder(context.applicationContext)
+            .setMediaSourceFactory(VideoMaker.mediaSources(context.applicationContext, graph))
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                    .build(),
+                false,
+            )
+            .build()
+            .apply { repeatMode = Player.REPEAT_MODE_ONE }
+    }
+
+    val clipLenMs = config.clipLengthMs(songDurationMs)
+    val clipStartMs = if (config.fullSong) 0L else config.startMs.coerceIn(0L, (songDurationMs - 5_000L).coerceAtLeast(0L))
+    val clipEndMs = config.clipEndMs(songDurationMs)
+
+    LaunchedEffect(activeItem.mediaId, clipStartMs, clipEndMs) {
+        previewPlayer.setMediaItem(VideoMaker.songItem(activeItem.mediaId, clipStartMs, clipEndMs))
+        previewPlayer.prepare()
+        previewPosMs = 0L
+        if (previewPlaying) previewPlayer.play()
+    }
+
+    // 30fps live animation loop driven by previewPlayer clock when playing
+    LaunchedEffect(previewPlaying, clipLenMs) {
+        while (previewPlaying) {
+            previewPosMs = previewPlayer.currentPosition.coerceIn(0L, clipLenMs)
+            delay(33L)
+        }
+    }
+
+    // Video export state
+    var exporting by remember { mutableStateOf(false) }
+    var exportProgress by remember { mutableFloatStateOf(0f) }
+    var activeJob by remember { mutableStateOf<VideoMaker.Job?>(null) }
+    var generatedFile by remember { mutableStateOf<File?>(null) }
+    var shareVideoUri by remember { mutableStateOf<Uri?>(null) }
+
+    LaunchedEffect(exporting) {
+        while (exporting) {
+            exportProgress = activeJob?.progress ?: 0f
+            delay(100L)
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            activeJob?.cancel()
+            activeJob = null
+            runCatching { previewPlayer.release() }
+            if (pausedMainPlayer) runCatching { player.play() }
+        }
+    }
+
+    fun togglePreview() {
+        if (previewPlaying) {
+            previewPlayer.pause()
+            previewPlaying = false
+        } else {
+            if (player.isPlaying) {
+                player.pause()
+                pausedMainPlayer = true
+            }
+            previewPlayer.play()
+            previewPlaying = true
+        }
+    }
+
+    // Shared painter for live Canvas preview
+    val previewPainter = remember(activeItem.mediaId, title, artist, songDurationMs, syncedLines, coverBmp, photoBmp, config) {
+        ShareRenderers.MusicVideoPainter(
+            context = context,
+            title = title,
+            artist = artist,
+            songDurationMs = songDurationMs,
+            syncedLines = syncedLines,
+            coverBmp = coverBmp,
+            photoBmp = photoBmp,
+            config = config,
+        )
+    }
+
+    DisposableEffect(previewPainter) {
+        onDispose { previewPainter.release() }
+    }
+
+    fun startGenerate() {
+        if (exporting) return
+        if (previewPlaying) {
+            previewPlayer.pause()
+            previewPlaying = false
+        }
+        generatedFile?.delete()
+        generatedFile = null
+
+        val outDir = File(context.cacheDir, "shared/videos").apply { mkdirs() }
+        val outFile = File(outDir, ImageSaver.timestampName("Valora-Video") + ".mp4")
+        val exportPainter = ShareRenderers.MusicVideoPainter(
+            context = context,
+            title = title,
+            artist = artist,
+            songDurationMs = songDurationMs,
+            syncedLines = syncedLines,
+            coverBmp = coverBmp,
+            photoBmp = photoBmp,
+            config = config,
+        )
+        val spec = VideoMaker.Spec(
+            width = config.visualStyle.width,
+            height = config.visualStyle.height,
+            lengthMs = clipLenMs,
+            painter = exportPainter,
+            sound = VideoMaker.Sound.Song(activeItem.mediaId, clipStartMs, clipEndMs),
+            fps = VideoMaker.FPS,
+        )
+        exporting = true
+        exportProgress = 0f
+        val job = VideoMaker.Job(
+            context = context,
+            graph = graph,
+            spec = spec,
+            out = outFile,
+            onDone = { file, _ ->
+                exporting = false
+                exportProgress = 1f
+                activeJob = null
+                generatedFile = file
+                Toast.makeText(context, "Video selesai dibuat! Tekan Simpan atau Bagikan.", Toast.LENGTH_SHORT).show()
+            },
+            onError = { err ->
+                exporting = false
+                activeJob = null
+                Toast.makeText(context, "Gagal membuat video: ${err.localizedMessage ?: "Error"}", Toast.LENGTH_LONG).show()
+            },
+        )
+        activeJob = job
+        job.start()
+    }
+
+    // Pre-rendered small thumbnails for the 10 flowers (2x5 grid)
+    val flowerThumbs = remember {
+        FlowerStyle.entries.map { fl ->
+            val bmp = Bitmap.createBitmap(120, 120, Bitmap.Config.ARGB_8888)
+            val c = Canvas(bmp)
+            c.drawColor(0xFF0A0D16.toInt())
+            ShareRenderers.drawFlower(c, 60f, 60f, 44f, fl, 0f)
+            bmp
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onBack,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xFF0A0B0E))
+                .systemBarsPadding(),
+        ) {
+            Column(Modifier.fillMaxSize()) {
+                // Top bar
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Kembali", tint = Color.White)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("Music to Video", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Ekspor klip lirik ${config.visualStyle.aspectBadge} ke Galeri",
+                            color = Color(0x88FFFFFF),
+                            fontSize = 12.sp,
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    // Song info bar with "Ganti" button
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFF15161A))
+                            .border(1.dp, Color(0x14FFFFFF), RoundedCornerShape(16.dp))
+                            .padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFF23252C)),
+                        ) {
+                            coverBmp?.let {
+                                Image(
+                                    bitmap = it.asImageBitmap(),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val syncTag = when {
+                                syncedLines.isEmpty() -> "Tanpa lirik"
+                                hasSyncedLyrics -> "Lirik sinkron"
+                                else -> "Lirik teks"
+                            }
+                            Text("$artist · $syncTag", color = Color(0x88FFFFFF), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFF23262E))
+                                .clickable { showSongPicker = true }
+                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                        ) {
+                            Text("Ganti", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+
+                    // Live Video Preview Canvas
+                    val aspectRatio = config.visualStyle.width.toFloat() / config.visualStyle.height.toFloat()
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .then(
+                                    if (config.visualStyle == VideoVisualStyle.APPLE_PLAYING) {
+                                        Modifier.heightIn(max = 360.dp).aspectRatio(aspectRatio)
+                                    } else {
+                                        Modifier.fillMaxWidth().aspectRatio(aspectRatio)
+                                    },
+                                )
+                                .clip(RoundedCornerShape(18.dp))
+                                .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(18.dp))
+                                .clickable { togglePreview() },
+                        ) {
+                            Canvas(Modifier.fillMaxSize()) {
+                                val t = previewPosMs.toFloat()
+                                drawIntoCanvas { c ->
+                                    previewPainter.draw(c.nativeCanvas, t)
+                                }
+                            }
+                            // Top-left time pill
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(10.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color(0x88000000))
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                            ) {
+                                Text(
+                                    "${ShareRenderers.formatTimeMs(previewPosMs)} / ${ShareRenderers.formatTimeMs(clipLenMs)}",
+                                    color = Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                            // Top-right aspect badge
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(10.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color(0x88000000))
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                            ) {
+                                Text(
+                                    config.visualStyle.aspectBadge,
+                                    color = Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                    }
+
+                    // Audio preview transport strip
+                    Column(Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White)
+                                    .clickable { togglePreview() },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    if (previewPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                    contentDescription = if (previewPlaying) "Jeda" else "Putar",
+                                    tint = Color(0xFF0E0F12),
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                            Slider(
+                                value = previewPosMs.toFloat().coerceIn(0f, clipLenMs.toFloat()),
+                                onValueChange = { pos ->
+                                    previewPosMs = pos.toLong()
+                                    previewPlayer.seekTo(previewPosMs)
+                                },
+                                valueRange = 0f..clipLenMs.toFloat().coerceAtLeast(1000f),
+                                colors = studioSliderColors(),
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        Text(
+                            if (previewPlaying) "Sedang memutar pratinjau musik" else "Tekan putar untuk pratinjau musik",
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            "Bagian ${ShareRenderers.formatTimeMs(clipStartMs)} – ${ShareRenderers.formatTimeMs(clipEndMs)} (${(clipLenMs / 1000L)} detik)",
+                            color = Color(0x80FFFFFF),
+                            fontSize = 11.sp,
+                        )
+                    }
+
+                    // USERNAME (OPSIONAL)
+                    StudioSectionCard("USERNAME (OPSIONAL)") {
+                        StudioUsernameInput(
+                            value = config.username,
+                            onValueChange = { config = config.copy(username = it) },
+                        )
+                    }
+
+                    // POSISI TEKS & ELEMEN (for 16:9 modes)
+                    if (config.visualStyle != VideoVisualStyle.APPLE_PLAYING) {
+                        StudioSectionCard("POSISI TEKS & ELEMEN") {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                VideoTextSide.entries.forEach { side ->
+                                    StudioPillButton(
+                                        text = side.label,
+                                        selected = config.textSide == side,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = { config = config.copy(textSide = side) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // FONT LIRIK
+                    StudioSectionCard("FONT LIRIK") {
+                        StudioFontGrid(selected = config.font) { config = config.copy(font = it) }
+                    }
+
+                    // GAYA VISUAL
+                    StudioSectionCard("GAYA VISUAL") {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            VideoVisualStyle.entries.forEach { vs ->
+                                StudioPillButton(
+                                    text = vs.label,
+                                    selected = config.visualStyle == vs,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { config = config.copy(visualStyle = vs) },
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(config.visualStyle.subtitle, color = Color(0x88FFFFFF), fontSize = 12.sp, lineHeight = 16.sp)
+
+                        // 2x5 Flower picker for Bunga PNG
+                        if (config.visualStyle == VideoVisualStyle.FLOWER_PNG) {
+                            Spacer(Modifier.height(12.dp))
+                            val rows = FlowerStyle.entries.chunked(5)
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                rows.forEachIndexed { rIdx, row ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        row.forEachIndexed { cIdx, fl ->
+                                            val idx = rIdx * 5 + cIdx
+                                            val selected = config.flower == fl
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .aspectRatio(1f)
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .border(
+                                                        if (selected) 2.dp else 1.dp,
+                                                        if (selected) Color.White else Color(0x22FFFFFF),
+                                                        RoundedCornerShape(12.dp),
+                                                    )
+                                                    .clickable { config = config.copy(flower = fl) },
+                                            ) {
+                                                Image(
+                                                    bitmap = flowerThumbs[idx].asImageBitmap(),
+                                                    contentDescription = fl.name,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier.fillMaxSize(),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // PUTAR BUNGA (when Bunga PNG)
+                    if (config.visualStyle == VideoVisualStyle.FLOWER_PNG) {
+                        StudioSectionCard("PUTAR BUNGA") {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                StudioPillButton("Aktif", config.rotateFlower, Modifier.weight(1f)) {
+                                    config = config.copy(rotateFlower = true)
+                                }
+                                StudioPillButton("Nonaktif", !config.rotateFlower, Modifier.weight(1f)) {
+                                    config = config.copy(rotateFlower = false)
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                if (config.rotateFlower) "Bunga berputar pelan seperti biasa." else "Bunga diam tanpa berputar.",
+                                color = Color(0x80FFFFFF),
+                                fontSize = 12.sp,
+                            )
+                        }
+                    }
+
+                    // LATAR KACA (LIQUID + BLUR) when Apple Playing
+                    if (config.visualStyle == VideoVisualStyle.APPLE_PLAYING) {
+                        StudioSectionCard("LATAR KACA (LIQUID + BLUR)") {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                AppleBgMode.entries.forEach { m ->
+                                    StudioPillButton(
+                                        text = m.label,
+                                        selected = config.appleBgMode == m,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = {
+                                            if (m == AppleBgMode.PHOTO) {
+                                                photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                            }
+                                            config = config.copy(appleBgMode = m)
+                                        },
+                                    )
+                                }
+                            }
+
+                            if (config.appleBgMode == AppleBgMode.PRESET) {
+                                Spacer(Modifier.height(12.dp))
+                                StudioPresetRow(selected = config.applePreset) { config = config.copy(applePreset = it) }
+                            }
+
+                            if (config.appleBgMode != AppleBgMode.PRESET) {
+                                Spacer(Modifier.height(12.dp))
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Keburaman latar", color = Color(0xCCFFFFFF), fontSize = 12.sp)
+                                    Text("${(config.appleBgBlur * 100).roundToInt()} / 100", color = Color(0x99FFFFFF), fontSize = 12.sp)
+                                }
+                                Slider(
+                                    value = config.appleBgBlur,
+                                    onValueChange = { config = config.copy(appleBgBlur = it) },
+                                    valueRange = 0f..1f,
+                                    colors = studioSliderColors(),
+                                )
+                            }
+
+                            Spacer(Modifier.height(10.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Gelap latar", color = Color(0xCCFFFFFF), fontSize = 12.sp)
+                                Text("${(config.appleBgDarken * 100).roundToInt()} / 100", color = Color(0x99FFFFFF), fontSize = 12.sp)
+                            }
+                            Slider(
+                                value = config.appleBgDarken,
+                                onValueChange = { config = config.copy(appleBgDarken = it) },
+                                valueRange = 0f..0.85f,
+                                colors = studioSliderColors(),
+                            )
+
+                            Spacer(Modifier.height(6.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Keburaman kartu", color = Color(0xCCFFFFFF), fontSize = 12.sp)
+                                Text("${(config.appleCardBlur * 100).roundToInt()} / 100", color = Color(0x99FFFFFF), fontSize = 12.sp)
+                            }
+                            Slider(
+                                value = config.appleCardBlur,
+                                onValueChange = { config = config.copy(appleCardBlur = it) },
+                                valueRange = 0f..1f,
+                                colors = studioSliderColors(),
+                            )
+                            Text(
+                                "Makin tinggi, bagian tengah kartu makin buram. Tepi kartu selalu lebih buram.",
+                                color = Color(0x70FFFFFF),
+                                fontSize = 11.sp,
+                            )
+                        }
+                    }
+
+                    // GAYA EDITAN
+                    StudioSectionCard("GAYA EDITAN") {
+                        if (config.visualStyle == VideoVisualStyle.APPLE_PLAYING) {
+                            Text(
+                                "Apple Playing memakai gerak halus saja (tanpa gelombang).",
+                                color = Color(0x99FFFFFF),
+                                fontSize = 12.sp,
+                            )
+                        } else {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                VideoEditMotion.entries.forEach { em ->
+                                    StudioPillButton(
+                                        text = em.label,
+                                        selected = config.editMotion == em,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = { config = config.copy(editMotion = em) },
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                if (config.editMotion == VideoEditMotion.WAVE) {
+                                    "Gelombang pelan menyapu bunga/kartu, judul & lirik (latar tetap tenang)."
+                                } else {
+                                    "Gerakan mengambang halus tanpa gelombang."
+                                },
+                                color = Color(0x80FFFFFF),
+                                fontSize = 12.sp,
+                            )
+                            if (config.editMotion == VideoEditMotion.WAVE) {
+                                Spacer(Modifier.height(8.dp))
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Intensitas efek", color = Color(0xCCFFFFFF), fontSize = 12.sp)
+                                    Text("${(config.effectIntensity * 100).roundToInt()} / 100", color = Color(0x99FFFFFF), fontSize = 12.sp)
+                                }
+                                Slider(
+                                    value = config.effectIntensity,
+                                    onValueChange = { config = config.copy(effectIntensity = it) },
+                                    valueRange = 0.05f..1f,
+                                    colors = studioSliderColors(),
+                                )
+                            }
+                        }
+                    }
+
+                    // DURASI & BAGIAN LAGU
+                    StudioSectionCard("DURASI & BAGIAN LAGU") {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(15, 30, 60).forEach { sec ->
+                                StudioPillButton(
+                                    text = "$sec dtk",
+                                    selected = !config.fullSong && config.durationSec == sec,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { config = config.copy(fullSong = false, durationSec = sec) },
+                                )
+                            }
+                            StudioPillButton(
+                                text = "Penuh",
+                                selected = config.fullSong,
+                                modifier = Modifier.weight(1f),
+                                onClick = { config = config.copy(fullSong = true) },
+                            )
+                        }
+
+                        if (config.fullSong) {
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                "Seluruh lagu: 0:00 – ${ShareRenderers.formatTimeMs(songDurationMs)}",
+                                color = Color(0x99FFFFFF),
+                                fontSize = 12.sp,
+                            )
+                        } else {
+                            Spacer(Modifier.height(12.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text("Durasi", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    SmallCircleBtn(Icons.Rounded.Remove) {
+                                        config = config.copy(durationSec = (config.durationSec - 5).coerceIn(10, 120))
+                                    }
+                                    Text("${config.durationSec} dtk", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                    SmallCircleBtn(Icons.Rounded.Add) {
+                                        config = config.copy(durationSec = (config.durationSec + 5).coerceIn(10, 120))
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            val maxStart = (songDurationMs - config.durationSec * 1000L).coerceAtLeast(0L)
+                            Text(
+                                "Mulai dari ${ShareRenderers.formatTimeMs(clipStartMs)}",
+                                color = Color(0x99FFFFFF),
+                                fontSize = 12.sp,
+                            )
+                            Slider(
+                                value = clipStartMs.toFloat().coerceIn(0f, maxStart.toFloat().coerceAtLeast(1f)),
+                                onValueChange = { config = config.copy(startMs = it.toLong().coerceIn(0L, maxStart)) },
+                                valueRange = 0f..maxStart.toFloat().coerceAtLeast(1f),
+                                colors = studioSliderColors(),
+                            )
+                        }
+                    }
+
+                    // Generate / Progress / Save & Share footer
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 18.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        if (exporting) {
+                            LinearProgressIndicator(
+                                progress = { exportProgress.coerceIn(0f, 1f) },
+                                color = Color.White,
+                                trackColor = Color(0x33FFFFFF),
+                                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(4.dp)),
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    "Merender video Full HD… ${(exportProgress * 100).roundToInt()}%",
+                                    color = Color.White,
+                                    fontSize = 13.sp,
+                                )
+                                Text(
+                                    "Batal",
+                                    color = Color(0xFFFF6B6B),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.clickable {
+                                        activeJob?.cancel()
+                                        activeJob = null
+                                        exporting = false
+                                    },
+                                )
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(Color.White)
+                                    .clickable { startGenerate() }
+                                    .padding(vertical = 14.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.Rounded.Download, contentDescription = null, tint = Color(0xFF0E0F12), modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    if (generatedFile != null) "Generate Ulang" else "Generate",
+                                    color = Color(0xFF0E0F12),
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+
+                            val readyFile = generatedFile
+                            if (readyFile != null && readyFile.exists()) {
+                                Spacer(Modifier.height(10.dp))
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Row(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(Color(0xFF1D2026))
+                                            .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(14.dp))
+                                            .clickable {
+                                                scope.launch(Dispatchers.IO) {
+                                                    val uri = VideoMaker.saveToGallery(
+                                                        context,
+                                                        readyFile,
+                                                        ImageSaver.timestampName("Valora-Video"),
+                                                        VideoMaker.SaveKind.VIDEO,
+                                                    )
+                                                    withContext(Dispatchers.Main) {
+                                                        Toast.makeText(
+                                                            context,
+                                                            if (uri != null) "Video disimpan ke Galeri (DCIM/Valora)" else "Gagal menyimpan video",
+                                                            Toast.LENGTH_SHORT,
+                                                        ).show()
+                                                    }
+                                                }
+                                            }
+                                            .padding(vertical = 12.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(Icons.Rounded.Download, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Simpan", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+
+                                    Row(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(Color(0xFF282C35))
+                                            .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(14.dp))
+                                            .clickable {
+                                                val uri = runCatching {
+                                                    FileProvider.getUriForFile(context, "${context.packageName}.files", readyFile)
+                                                }.getOrNull()
+                                                if (uri != null) {
+                                                    shareVideoUri = uri
+                                                } else {
+                                                    Toast.makeText(context, "Gagal membuka berbagi video", Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                            .padding(vertical = 12.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(Icons.Rounded.FileUpload, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Bagikan", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                            }
+
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "Hasil dibuat Full HD (${config.visualStyle.width}×${config.visualStyle.height}). Belum disimpan sampai kamu tekan Simpan.",
+                                color = Color(0x70FFFFFF),
+                                fontSize = 11.sp,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Queue song picker when tapping "Ganti"
+    if (showSongPicker) {
+        val queueItems = player.queue
+        Dialog(onDismissRequest = { showSongPicker = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Color(0xFF15171B))
+                    .border(1.dp, Color(0x1EFFFFFF), RoundedCornerShape(22.dp))
+                    .padding(16.dp),
+            ) {
+                Text("Pilih lagu dari antrean", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(10.dp))
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    queueItems.forEach { qItem ->
+                        val qTitle = qItem.mediaMetadata.title?.toString().orEmpty().ifBlank { "Lagu" }
+                        val qArtist = qItem.mediaMetadata.artist?.toString().orEmpty()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (qItem.mediaId == activeItem.mediaId) Color(0xFF282B33) else Color(0xFF1C1E24))
+                                .clickable {
+                                    activeItem = qItem
+                                    generatedFile = null
+                                    showSongPicker = false
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(qTitle, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (qArtist.isNotBlank()) {
+                                    Text(qArtist, color = Color(0x88FFFFFF), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    shareVideoUri?.let { uri ->
+        StudioShareTargetDialog(
+            uri = uri,
+            mime = "video/mp4",
+            onDismiss = { shareVideoUri = null },
+        )
+    }
+}

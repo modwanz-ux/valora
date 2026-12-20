@@ -1,5 +1,8 @@
 package com.valora.music.ui.player
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.FileUpload
+
 import android.content.Intent
 import android.content.res.Configuration
 import androidx.activity.compose.PredictiveBackHandler
@@ -291,6 +294,7 @@ fun FullPlayer(
         // sleep timer, tempo and sound style dialogs that the player's buttons open
         PlaybackDialogsHost(player)
         PlayerMenuHost(player, graph, item, showMenu, menuAnchor, onDismiss = { showMenu = false }, open = open)
+        com.valora.music.feature.share.studio.ShareBagikanHost(player, graph)
     }
 }
 
@@ -512,21 +516,36 @@ private fun Header(player: PlayerConnection, ink: Color, overCover: Boolean) {
     val color = if (overCover) Color.White else ink
     // no marquee runs while the player is hidden
     val hidden = LocalPlayerSheet.current?.hidden?.value == true
-    Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 12.dp)) {
-        Text(stringResource(R.string.now_playing), style = Au.type.chip, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (!from.isNullOrBlank()) {
-            Spacer(Modifier.height(2.dp))
-            Text(
-                from,
-                style =
-                    Au.type.pageTitle.copy(
-                        fontStyle = FontStyle.Italic,
-                        shadow = if (overCover) Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 1f), 6f) else null,
-                    ),
-                color = color,
-                maxLines = 1,
-                modifier = if (hidden) Modifier else Modifier.basicMarquee(),
-            )
+    Row(
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.now_playing), style = Au.type.chip, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!from.isNullOrBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    from,
+                    style =
+                        Au.type.pageTitle.copy(
+                            fontStyle = FontStyle.Italic,
+                            shadow = if (overCover) Shadow(Color.Black.copy(alpha = 0.55f), Offset(0f, 1f), 6f) else null,
+                        ),
+                    color = color,
+                    maxLines = 1,
+                    modifier = if (hidden) Modifier else Modifier.basicMarquee(),
+                )
+            }
+        }
+        if (item != null) {
+            IconButton(onClick = { com.valora.music.feature.share.studio.ShareStudioHub.open(item) }) {
+                Icon(
+                    Icons.Rounded.FileUpload,
+                    contentDescription = stringResource(R.string.look_share),
+                    tint = color,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
         }
     }
 }
