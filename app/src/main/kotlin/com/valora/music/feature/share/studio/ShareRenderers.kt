@@ -427,17 +427,6 @@ object ShareRenderers {
 
         private var fxBuffer: Bitmap? = null
         private var fxCanvas: Canvas? = null
-        private val meshCols = 20
-        private val meshRows = 12
-        private val meshVerts = FloatArray((meshCols + 1) * (meshRows + 1) * 2)
-        private val meshPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-
-        // 3 staggered ripple centers (xFrac, yFrac, periodSec, phaseOffset)
-        private val rippleSeeds = arrayOf(
-            floatArrayOf(0.28f, 0.50f, 3.8f, 0.0f),
-            floatArrayOf(0.68f, 0.42f, 4.5f, 1.4f),
-            floatArrayOf(0.48f, 0.68f, 5.1f, 2.7f),
-        )
 
         // Reusable pixel buffers for true Snell's-law optical refraction (zero per-frame GC)
         private var srcPixels: IntArray = IntArray(0)
@@ -448,50 +437,55 @@ object ShareRenderers {
         private var blurW: Int = 0
         private var blurH: Int = 0
 
-        // 18 non-uniform gravity raindrops: [xFrac, speed, phase, rScale, meanderFreq, meanderAmp, trailLen, focalDepth, periodSec]
-        private val opticalDrops = Array(18) { i ->
+        // 28 non-uniform gravity raindrops & streams: [xFrac, speed, phase, rScale, meanderFreq, meanderAmp, trailLen, focalDepth, periodSec]
+        private val opticalDrops = Array(28) { i ->
             fun hash(s: Double): Float {
                 val v = sin(s) * 43758.5453123
                 return (v - floor(v)).toFloat()
             }
             val sizeRoll = hash(i * 57.23 + 2.6)
-            // Natural power-law size distribution: more small/medium drops, fewer heavy large drops
-            val rScale = 0.55f + sizeRoll * sizeRoll * 1.25f
+            // Natural power-law size distribution: more small/medium drops, fewer heavy hero teardrops
+            val rScale = 0.50f + sizeRoll * sizeRoll * 1.45f
             floatArrayOf(
-                0.05f + hash(i * 19.37 + 1.4) * 0.90f,
-                (0.052f + hash(i * 31.17 + 4.8) * 0.088f) * (0.75f + rScale * 0.35f),
+                0.03f + hash(i * 19.37 + 1.4) * 0.94f,
+                (0.046f + hash(i * 31.17 + 4.8) * 0.092f) * (0.72f + rScale * 0.38f),
                 hash(i * 43.91 + 7.2),
                 rScale,
-                2.4f + hash(i * 71.53 + 6.1) * 4.6f,
-                0.006f + hash(i * 83.19 + 3.9) * 0.015f,
-                0.15f + hash(i * 97.41 + 8.3) * 0.34f,
+                2.2f + hash(i * 71.53 + 6.1) * 5.2f,
+                0.006f + hash(i * 83.19 + 3.9) * 0.017f,
+                0.18f + hash(i * 97.41 + 8.3) * 0.42f,
                 hash(i * 113.7 + 4.1), // focalDepth (0=sharp, 1=soft DoF)
-                7.3f + hash(i * 131.9 + 9.5) * 6.8f, // prime-like varied period (no robotic sync)
+                7.1f + hash(i * 131.9 + 9.5) * 9.3f, // prime-like varied period (no robotic sync)
             )
         }
 
         // Reusable per-frame arrays for zero-GC drop merging & absorption physics
-        private val dropBaseX = FloatArray(18)
-        private val dropCx = FloatArray(18)
-        private val dropCy = FloatArray(18)
-        private val dropRx = FloatArray(18)
-        private val dropRy = FloatArray(18)
-        private val dropTrailLen = FloatArray(18)
-        private val dropAbsorbed = IntArray(18)
+        private val dropBaseX = FloatArray(28)
+        private val dropCx = FloatArray(28)
+        private val dropCy = FloatArray(28)
+        private val dropRx = FloatArray(28)
+        private val dropRy = FloatArray(28)
+        private val dropTrailLen = FloatArray(28)
+        private val dropAbsorbed = IntArray(28)
 
-        // 52 varied small/medium/large clinging droplets on glass: [xFrac, yFrac, rScale, aspect, focalDepth]
-        private val microBeads = Array(52) { i ->
+        // 110 varied micro/small/medium/hero clinging droplets on glass: [xFrac, yFrac, rScale, aspect, focalDepth]
+        private val microBeads = Array(110) { i ->
             fun hash(s: Double): Float {
                 val v = sin(s) * 28461.9123
                 return (v - floor(v)).toFloat()
             }
             val sz = hash(i * 59.37 + 27.8)
-            val rScale = 0.28f + sz * sz * 1.18f
+            // Rich macro-to-micro contrast matching real window rain & glass beads
+            val rScale = if (i % 13 == 0) {
+                1.15f + sz * 0.85f
+            } else {
+                0.24f + sz * sz * 1.12f
+            }
             floatArrayOf(
-                0.03f + hash(i * 17.13 + 9.2) * 0.94f,
-                0.04f + hash(i * 37.81 + 19.4) * 0.92f,
+                0.02f + hash(i * 17.13 + 9.2) * 0.96f,
+                0.03f + hash(i * 37.81 + 19.4) * 0.94f,
                 rScale,
-                1.02f + hash(i * 79.29 + 13.5) * 0.38f,
+                0.98f + hash(i * 79.29 + 13.5) * 0.34f,
                 hash(i * 101.3 + 5.7), // focalDepth for realistic camera DoF
             )
         }
@@ -557,11 +551,27 @@ object ShareRenderers {
             return created
         }
 
-        private fun drawBaseScene(canvas: Canvas, w: Int, h: Int, tMs: Float) {
+        private fun drawBaseScene(canvas: Canvas, w: Int, h: Int, tMs: Float, includeText: Boolean) {
             when (config.visualStyle) {
-                VideoVisualStyle.FLOWER_PNG -> drawFlowerFrame(canvas, w, h, tMs)
-                VideoVisualStyle.VINYL_DISC -> drawVinylFrame(canvas, w, h, tMs)
-                VideoVisualStyle.APPLE_PLAYING -> drawApplePlayingFrame(canvas, w, h, tMs)
+                VideoVisualStyle.FLOWER_PNG -> drawFlowerFrame(canvas, w, h, tMs, includeText)
+                VideoVisualStyle.VINYL_DISC -> drawVinylFrame(canvas, w, h, tMs, includeText)
+                VideoVisualStyle.APPLE_PLAYING -> drawApplePlayingFrame(canvas, w, h, tMs, includeText)
+            }
+        }
+
+        private fun drawForegroundTypography(canvas: Canvas, w: Int, h: Int, tMs: Float) {
+            val wf = w.toFloat()
+            val hf = h.toFloat()
+            val tSec = tMs / 1000f
+            when (config.visualStyle) {
+                VideoVisualStyle.FLOWER_PNG, VideoVisualStyle.VINYL_DISC -> {
+                    val textRight = config.textSide == VideoTextSide.RIGHT
+                    drawSideLyricsBlock(canvas, wf, hf, tMs, tSec, textRight)
+                    drawWatermarkFooter(canvas, wf, hf, leftX = wf * 0.50f, centeredBrand = false)
+                }
+                VideoVisualStyle.APPLE_PLAYING -> {
+                    drawAppleForegroundText(canvas, w, h, tMs)
+                }
             }
         }
 
@@ -571,100 +581,22 @@ object ShareRenderers {
             if (w <= 0 || h <= 0) return
 
             val tSec = tMs / 1000f
-            val rainActive = config.enableRaindrops && config.rainOpacity > 0.01f
+            val rainActive = config.enableRaindrops && config.rainOpacity > 0.01f && config.rainIntensity > 0.01f
             val snowActive = config.enableSnow && config.snowOpacity > 0.01f
-            val useOffscreen = config.enableRipple || rainActive
 
-            if (!useOffscreen) {
-                drawBaseScene(canvas, w, h, tMs)
+            if (!rainActive) {
+                drawBaseScene(canvas, w, h, tMs, includeText = true)
             } else {
+                // Pass 1: Render scene backdrop, artwork & glass card, then apply photorealistic optical rain refraction
                 val (buf, bufCanvas) = ensureFxBuffer(w, h)
-                drawBaseScene(bufCanvas, w, h, tMs)
-
-                if (config.enableRipple && !rainActive) {
-                    drawRippledFrame(canvas, buf, w, h, tSec)
-                } else {
-                    val baseForRain: Bitmap = if (config.enableRipple) {
-                        val out = ensurePixelBuffers(w, h)
-                        val outC = Canvas(out)
-                        drawRippledFrame(outC, buf, w, h, tSec)
-                        out
-                    } else {
-                        buf
-                    }
-                    if (rainActive) {
-                        drawRealOpticalRain(canvas, baseForRain, w, h, tSec)
-                    } else {
-                        canvas.drawBitmap(baseForRain, 0f, 0f, null)
-                    }
-                }
+                drawBaseScene(bufCanvas, w, h, tMs, includeText = false)
+                drawRealOpticalRain(canvas, buf, w, h, tSec)
+                // Pass 2: Render razor-sharp title, artist & lyrics above rain/fog so text is NEVER blurry
+                drawForegroundTypography(canvas, w, h, tMs)
             }
 
             if (snowActive) {
                 drawSnowOverlay(canvas, w, h, tSec)
-            }
-        }
-
-        private fun drawRippledFrame(canvas: Canvas, src: Bitmap, w: Int, h: Int, tSec: Float) {
-            val wf = w.toFloat()
-            val hf = h.toFloat()
-            val diag = hypot(wf, hf)
-            val strength = (0.35f + 0.65f * config.effectIntensity).coerceIn(0.15f, 1.0f)
-            val maxAmp = min(wf, hf) * 0.0115f * strength
-
-            var idx = 0
-            for (row in 0..meshRows) {
-                val ny = row.toFloat() / meshRows
-                val baseY = ny * hf
-                for (col in 0..meshCols) {
-                    val nx = col.toFloat() / meshCols
-                    val baseX = nx * wf
-                    val edgeWeight = sin(nx * PI).toFloat() * sin(ny * PI).toFloat()
-                    var dx = 0f
-                    var dy = 0f
-                    if (edgeWeight > 0.01f) {
-                        for (seed in rippleSeeds) {
-                            val ox = seed[0] * wf
-                            val oy = seed[1] * hf
-                            val period = seed[2]
-                            val cycle = ((tSec + seed[3]) % period) / period
-                            val vx = baseX - ox
-                            val vy = baseY - oy
-                            val dist = hypot(vx, vy).coerceAtLeast(1f)
-                            val ringRadius = cycle * diag * 0.62f
-                            val delta = dist - ringRadius
-                            val band = min(wf, hf) * 0.14f
-                            val env = exp(-((delta * delta) / (band * band))).toFloat() * (1f - cycle)
-                            val wave = sin(delta / (min(wf, hf) * 0.032f) - tSec * 3.8f) * env
-                            val push = wave * maxAmp * edgeWeight
-                            dx += (vx / dist) * push
-                            dy += (vy / dist) * push
-                        }
-                        dx += sin(ny * 10f + tSec * 1.9f) * maxAmp * 0.24f * edgeWeight
-                        dy += cos(nx * 9f + tSec * 1.6f) * maxAmp * 0.24f * edgeWeight
-                    }
-                    meshVerts[idx++] = (baseX + dx).coerceIn(0f, wf)
-                    meshVerts[idx++] = (baseY + dy).coerceIn(0f, hf)
-                }
-            }
-
-            canvas.drawBitmapMesh(src, meshCols, meshRows, meshVerts, 0, null, 0, meshPaint)
-
-            val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-            }
-            for (seed in rippleSeeds) {
-                val ox = seed[0] * wf
-                val oy = seed[1] * hf
-                val period = seed[2]
-                val cycle = ((tSec + seed[3]) % period) / period
-                val r = cycle * diag * 0.56f
-                val fade = (1f - cycle) * (1f - cycle) * 0.20f * strength
-                if (fade > 0.01f && r > 6f) {
-                    ringPaint.strokeWidth = max(1.2f, min(wf, hf) * 0.0026f)
-                    ringPaint.color = Gfx.withAlpha(Color.WHITE, fade)
-                    canvas.drawCircle(ox, oy, r, ringPaint)
-                }
             }
         }
 
@@ -747,6 +679,8 @@ object ShareRenderers {
             tintColor: Int = 0,
             tintStrength: Float = 0f,
             inverted: Boolean = false,
+            teardropPinch: Float = 0f,
+            meniscusBoost: Float = 0f,
         ) {
             if (rx < 1.5f || ry < 1.5f) return
             val pad = max(rx, ry) * 1.42f + 2.5f
@@ -771,15 +705,23 @@ object ShareRenderers {
 
             for (py in y0..y1) {
                 val dy = (py - cy) * invRy
-                val sagWidth = 1f + dy * 0.24f * gravSign
+                // Gravity-weighted sag + authentic pinched teardrop upper neck when teardropPinch > 0
+                val baseSag = 1f + dy * (0.24f + teardropPinch * 0.42f) * gravSign
+                val upperPinch = if (teardropPinch > 0.01f && dy * gravSign < 0f) {
+                    val topFrac = (-dy * gravSign).coerceIn(0f, 1f)
+                    (1f - topFrac * topFrac * 0.68f * teardropPinch).coerceAtLeast(0.14f)
+                } else 1f
+                val sagWidth = (baseSag * upperPinch).coerceAtLeast(0.14f)
                 val rowOff = py * w
                 for (px in x0..x1) {
                     val dx = ((px - cx) * invRx) / sagWidth
                     val ang = kotlin.math.atan2(dy, dx)
-                    val wobble = 1f +
+                    val wobbleScale = 1f - teardropPinch * 0.55f
+                    val wobble = 1f + wobbleScale * (
                         0.10f * cos(2f * ang + p1) +
                         0.07f * sin(3f * ang + p2) +
                         0.04f * cos(5f * ang + p3)
+                    )
                     val nx = dx / wobble
                     val ny = dy / wobble
                     val r2 = nx * nx + ny * ny
@@ -827,35 +769,42 @@ object ShareRenderers {
                     }
 
                     val luma = (rIn * 0.299f + gIn * 0.587f + bIn * 0.114f) / 255f
-                    // Ambient light coupling: natural soft reflections on dark glass, luminous caustics over lit petals/text
-                    val lightCoupling = 0.24f + luma * 0.76f
+                    // Ambient light coupling: glossy specular visibility even on deep dark glass
+                    val lightCoupling = 0.34f + luma * 0.66f
 
-                    // 1) Deep dark Total Internal Reflection (TIR) crescent on upper-right shadow side
-                    val tirDir = ((-ny * 0.72f * gravSign + nx * 0.55f) + 0.18f).coerceIn(0f, 1f)
-                    val tirRim = ((r - 0.34f) / 0.66f).coerceIn(0f, 1f)
-                    val darkMult = 1f - tirRim * tirDir * (0.82f - dofSoftness * 0.20f)
+                    // 1) Deep dark Total Internal Reflection (TIR) interior & upper-right glass rim
+                    val tirDir = ((-ny * 0.72f * gravSign + nx * 0.55f) + 0.22f).coerceIn(0f, 1f)
+                    val tirRim = ((r - 0.30f) / 0.70f).coerceIn(0f, 1f)
+                    val darkMult = (1f - tirRim * tirDir * (0.85f - dofSoftness * 0.18f)) *
+                        (1f - meniscusBoost * 0.26f * (1f - r * 0.5f))
 
-                    // 2) Natural refractive caustic crescent along lower-left inner meniscus
-                    val cBand = (1f - kotlin.math.abs(r - 0.80f) / (0.22f + dofSoftness * 0.12f)).coerceIn(0f, 1f)
-                    val cArc = (ny * 0.85f * gravSign - nx * 0.38f).coerceIn(0f, 1f)
-                    val causticGlint = (cBand * cBand) * (cArc * cArc) * (150f * lightCoupling + glowAmt * 42f)
+                    // 2) Luminous refractive caustic crescent along lower-left inner meniscus (matches macro rain photos)
+                    val cBand = (1f - kotlin.math.abs(r - 0.82f) / (0.21f + dofSoftness * 0.10f)).coerceIn(0f, 1f)
+                    val cArc = (ny * 0.84f * gravSign - nx * 0.44f).coerceIn(0f, 1f)
+                    val causticBase = 165f * lightCoupling + meniscusBoost * 95f + glowAmt * 45f
+                    val causticGlint = (cBand * cBand) * (cArc * cArc) * causticBase
 
-                    // 3) Soft camera-accurate Blinn-Phong specular catchlight on upper-left
-                    val specDx = nx + 0.36f
-                    val specDy = ny + 0.38f * gravSign
+                    // 3) Crisp camera-accurate Blinn-Phong specular window catchlight on upper-left/right
+                    val specDx = nx + 0.34f
+                    val specDy = ny + 0.36f * gravSign
                     val specD2 = specDx * specDx + specDy * specDy
-                    val specRad = 0.055f + dofSoftness * 0.045f
+                    val specRad = 0.052f + dofSoftness * 0.042f + teardropPinch * 0.025f
                     val spec = if (specD2 < specRad) {
-                        val s = 1f - specD2 / specRad
-                        s * s * s * (135f * lightCoupling + glowAmt * 45f) * (1f - dofSoftness * 0.35f)
+                        val sp = 1f - specD2 / specRad
+                        sp * sp * sp * (165f * lightCoupling + meniscusBoost * 65f + glowAmt * 48f) * (1f - dofSoftness * 0.32f)
                     } else 0f
 
-                    // 4) Subtle dark outer contact outline at very edge of dome
-                    val outerRim = 1f - ((r - 0.86f) / 0.14f).coerceIn(0f, 1f) * 0.45f
+                    // 3b) Secondary delicate upper-right rim reflection (authentic glass lens double reflection)
+                    val r2Band = (1f - kotlin.math.abs(r - 0.78f) / 0.16f).coerceIn(0f, 1f)
+                    val r2Arc = (-ny * 0.75f * gravSign + nx * 0.65f).coerceIn(0f, 1f)
+                    val rimGlint = (r2Band * r2Band) * (r2Arc * r2Arc * r2Arc) * (58f * lightCoupling + meniscusBoost * 42f)
 
-                    var rOutF = rIn * darkMult * outerRim + causticGlint + spec
-                    var gOutF = gIn * darkMult * outerRim + causticGlint + spec
-                    var bOutF = bIn * darkMult * outerRim + causticGlint + spec
+                    // 4) Crisp dark outer contact ring where water meets glass
+                    val outerRim = 1f - ((r - 0.85f) / 0.15f).coerceIn(0f, 1f) * (0.55f + meniscusBoost * 0.22f)
+
+                    var rOutF = rIn * darkMult * outerRim + causticGlint + spec + rimGlint
+                    var gOutF = gIn * darkMult * outerRim + causticGlint + spec + rimGlint
+                    var bOutF = bIn * darkMult * outerRim + causticGlint + spec + rimGlint
 
                     if (hasTint) {
                         val tAmt = (cBand * cArc * 0.55f + tirRim * 0.35f + (if (spec > 1f) 0.30f else 0f)) *
@@ -1078,35 +1027,48 @@ object ShareRenderers {
             }
 
             val refractStrength = when (style) {
-                RainAnimationStyle.BUTIRAN_AIR -> 2.55f
-                RainAnimationStyle.TETESAN_MENGALIR -> 2.65f
-                RainAnimationStyle.KACA_BASAH -> 2.10f
-                else -> 2.40f
+                RainAnimationStyle.BUTIRAN_AIR -> 2.85f
+                RainAnimationStyle.TETESAN_MENGALIR -> 2.95f
+                RainAnimationStyle.KACA_BASAH -> 2.15f
+                RainAnimationStyle.ALIRAN_AIR_KACA -> 2.75f
+                else -> 2.55f
+            }
+            val presetMeniscus = when (style) {
+                RainAnimationStyle.BUTIRAN_AIR -> 1.00f
+                RainAnimationStyle.HUJAN_DI_KACA -> 0.68f
+                RainAnimationStyle.TETESAN_MENGALIR -> 0.72f
+                else -> 0.35f
+            }
+            val presetTeardrop = when (style) {
+                RainAnimationStyle.TETESAN_MENGALIR -> 0.88f
+                RainAnimationStyle.HUJAN_DI_KACA -> 0.22f
+                RainAnimationStyle.KACA_BASAH -> 0.32f
+                else -> 0.12f
             }
 
             // Precompute sliding drop trajectories first so clinging beads can physically merge & be absorbed
             val dropRatio = when (style) {
-                RainAnimationStyle.HUJAN_DI_KACA -> 0.80f
-                RainAnimationStyle.BUTIRAN_AIR -> 0.22f
-                RainAnimationStyle.ALIRAN_AIR_KACA -> 0.94f
-                RainAnimationStyle.TETESAN_MENGALIR -> 0.56f
-                RainAnimationStyle.KACA_BASAH -> 0.30f
+                RainAnimationStyle.HUJAN_DI_KACA -> 0.60f
+                RainAnimationStyle.BUTIRAN_AIR -> 0.14f
+                RainAnimationStyle.ALIRAN_AIR_KACA -> 0.96f
+                RainAnimationStyle.TETESAN_MENGALIR -> 0.42f
+                RainAnimationStyle.KACA_BASAH -> 0.32f
                 RainAnimationStyle.JEJAK_ALIRAN_HUJAN -> 1.00f
             }
             val dropCount = (opticalDrops.size * intensity * dropRatio).roundToInt().coerceIn(2, opticalDrops.size)
 
             val trailMul = when (style) {
-                RainAnimationStyle.HUJAN_DI_KACA -> 1.05f
-                RainAnimationStyle.BUTIRAN_AIR -> 0.14f
-                RainAnimationStyle.ALIRAN_AIR_KACA -> 1.95f
-                RainAnimationStyle.TETESAN_MENGALIR -> 0.72f
-                RainAnimationStyle.KACA_BASAH -> 0.48f
-                RainAnimationStyle.JEJAK_ALIRAN_HUJAN -> 2.35f
+                RainAnimationStyle.HUJAN_DI_KACA -> 0.95f
+                RainAnimationStyle.BUTIRAN_AIR -> 0.08f
+                RainAnimationStyle.ALIRAN_AIR_KACA -> 2.25f
+                RainAnimationStyle.TETESAN_MENGALIR -> 0.78f
+                RainAnimationStyle.KACA_BASAH -> 1.35f
+                RainAnimationStyle.JEJAK_ALIRAN_HUJAN -> 2.65f
             }
             val dropSizeBoost = when (style) {
-                RainAnimationStyle.TETESAN_MENGALIR -> 1.24f
-                RainAnimationStyle.ALIRAN_AIR_KACA -> 0.85f
-                RainAnimationStyle.JEJAK_ALIRAN_HUJAN -> 0.82f
+                RainAnimationStyle.TETESAN_MENGALIR -> 1.48f
+                RainAnimationStyle.ALIRAN_AIR_KACA -> 0.92f
+                RainAnimationStyle.JEJAK_ALIRAN_HUJAN -> 0.76f
                 else -> 1.0f
             }
 
@@ -1206,14 +1168,15 @@ object ShareRenderers {
                     rx = br,
                     ry = br * b[3],
                     seedIdx = i + 7,
-                    opacity = opacity * (0.90f - dofSoft * 0.22f),
+                    opacity = opacity * (0.92f - dofSoft * 0.20f),
                     glowAmt = glowAmt,
-                    refractScale = refractStrength * (0.94f - dofSoft * 0.18f),
+                    refractScale = refractStrength * (0.95f - dofSoft * 0.16f),
                     blurSrc = if (isWetGlass) null else blurSrcArr,
                     blurW = blurW,
                     blurH = blurH,
                     blurMix = if (isWetGlass) 0f else beadBlurMix,
                     dofSoftness = dofSoft,
+                    meniscusBoost = presetMeniscus,
                 )
             }
 
@@ -1233,8 +1196,37 @@ object ShareRenderers {
                 val dofSoft = (focalDepth * (0.18f + effectiveBlur * 0.48f)).coerceIn(0f, 0.72f)
                 val dropBlurMix = (effectiveBlur * 0.52f + focalDepth * 0.30f).coerceIn(0f, 0.85f)
 
+                // For Efek Kaca Basah, sliding drops wipe crystal-clear vertical tracks through the misty condensation veil
+                if (isWetGlass && trailLen >= 6f) {
+                    val wipeHalfW = (rx * 1.12f).coerceAtLeast(3f)
+                    val wy0 = (cy - trailLen).toInt().coerceIn(0, h - 1)
+                    val wy1 = cy.toInt().coerceIn(0, h - 1)
+                    for (py in wy0..wy1) {
+                        val wx = meanderX(bx, py / hf, freq, ampPx, i)
+                        val wx0 = (wx - wipeHalfW).toInt().coerceIn(0, w - 1)
+                        val wx1 = (wx + wipeHalfW).toInt().coerceIn(0, w - 1)
+                        val rowOff = py * w
+                        for (px in wx0..wx1) {
+                            val dNorm = kotlin.math.abs(px - wx) / wipeHalfW
+                            val clearAmt = (1f - dNorm * dNorm).coerceIn(0f, 1f) * 0.88f
+                            val k = rowOff + px
+                            val sp = srcPixels[k]
+                            val dp = dstPixels[k]
+                            val mr = (((dp ushr 16) and 0xFF) + (((sp ushr 16) and 0xFF) - ((dp ushr 16) and 0xFF)) * clearAmt).roundToInt()
+                            val mg = (((dp ushr 8) and 0xFF) + (((sp ushr 8) and 0xFF) - ((dp ushr 8) and 0xFF)) * clearAmt).roundToInt()
+                            val mb = ((dp and 0xFF) + ((sp and 0xFF) - (dp and 0xFF)) * clearAmt).roundToInt()
+                            dstPixels[k] = (0xFF shl 24) or (mr shl 16) or (mg shl 8) or mb
+                        }
+                    }
+                }
+
                 // Natural variable-width water trail left behind the drop
                 if (trailLen >= 6f && style != RainAnimationStyle.BUTIRAN_AIR) {
+                    val trailHalfW = when (style) {
+                        RainAnimationStyle.ALIRAN_AIR_KACA -> rx * 0.72f
+                        RainAnimationStyle.JEJAK_ALIRAN_HUJAN -> rx * 0.44f
+                        else -> rx * 0.38f
+                    }
                     refractWetTrailPixels(
                         src = srcPixels,
                         dst = dstPixels,
@@ -1243,11 +1235,11 @@ object ShareRenderers {
                         baseX = bx,
                         headY = cy - ry * 0.42f,
                         trailLen = trailLen,
-                        maxHalfW = rx * (if (style == RainAnimationStyle.ALIRAN_AIR_KACA || style == RainAnimationStyle.JEJAK_ALIRAN_HUJAN) 0.50f else 0.40f),
+                        maxHalfW = trailHalfW,
                         freq = freq,
                         ampPx = ampPx,
                         seedIdx = i,
-                        opacity = opacity * 0.90f,
+                        opacity = opacity * (if (style == RainAnimationStyle.ALIRAN_AIR_KACA) 0.96f else 0.90f),
                         glowAmt = glowAmt,
                     )
                 }
@@ -1306,6 +1298,8 @@ object ShareRenderers {
                         blurH = blurH,
                         blurMix = if (isWetGlass) 0f else dropBlurMix,
                         dofSoftness = dofSoft,
+                        teardropPinch = presetTeardrop,
+                        meniscusBoost = presetMeniscus,
                     )
                 }
             }
@@ -1517,7 +1511,7 @@ object ShareRenderers {
             }
         }
 
-        private fun drawFlowerFrame(canvas: Canvas, w: Int, h: Int, tMs: Float) {
+        private fun drawFlowerFrame(canvas: Canvas, w: Int, h: Int, tMs: Float, includeText: Boolean = true) {
             val wf = w.toFloat()
             val hf = h.toFloat()
             val tSec = tMs / 1000f
@@ -1559,18 +1553,20 @@ object ShareRenderers {
             val angle = if (config.rotateFlower) (tSec * 10f) % 360f else 0f
             drawFlower(context, canvas, visualCx + waveDx, visualCy + waveDy, hf * 0.35f, config.flower, angle, tSec)
 
-            drawSideLyricsBlock(
-                canvas = canvas,
-                wf = wf,
-                hf = hf,
-                tMs = tMs,
-                tSec = tSec,
-                textRight = textRight,
-            )
-            drawWatermarkFooter(canvas, wf, hf, leftX = wf * 0.50f, centeredBrand = false)
+            if (includeText) {
+                drawSideLyricsBlock(
+                    canvas = canvas,
+                    wf = wf,
+                    hf = hf,
+                    tMs = tMs,
+                    tSec = tSec,
+                    textRight = textRight,
+                )
+                drawWatermarkFooter(canvas, wf, hf, leftX = wf * 0.50f, centeredBrand = false)
+            }
         }
 
-        private fun drawVinylFrame(canvas: Canvas, w: Int, h: Int, tMs: Float) {
+        private fun drawVinylFrame(canvas: Canvas, w: Int, h: Int, tMs: Float, includeText: Boolean = true) {
             val wf = w.toFloat()
             val hf = h.toFloat()
             val tSec = tMs / 1000f
@@ -1651,15 +1647,17 @@ object ShareRenderers {
             )
             canvas.restore()
 
-            drawSideLyricsBlock(
-                canvas = canvas,
-                wf = wf,
-                hf = hf,
-                tMs = tMs,
-                tSec = tSec,
-                textRight = textRight,
-            )
-            drawWatermarkFooter(canvas, wf, hf, leftX = wf * 0.50f, centeredBrand = false)
+            if (includeText) {
+                drawSideLyricsBlock(
+                    canvas = canvas,
+                    wf = wf,
+                    hf = hf,
+                    tMs = tMs,
+                    tSec = tSec,
+                    textRight = textRight,
+                )
+                drawWatermarkFooter(canvas, wf, hf, leftX = wf * 0.50f, centeredBrand = false)
+            }
         }
 
         private fun drawSideLyricsBlock(
@@ -1674,17 +1672,19 @@ object ShareRenderers {
             val blockW = (wf * 0.43f).toInt().coerceAtLeast(120)
             val waveY = waveOffsetY(tSec + 0.35f, hf * 0.014f)
 
-            // Song title & artist
-            val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            // Crisp high-contrast song title & artist (SUBPIXEL + LINEAR flags prevent any blur)
+            val sharpFlags = Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG
+            val titlePaint = TextPaint(sharpFlags).apply {
                 color = Color.WHITE
                 typeface = uiBold
-                textSize = hf * 0.044f
-                setShadowLayer(6f, 0f, 2f, 0x66000000)
+                textSize = hf * 0.046f
+                setShadowLayer(5f, 0f, 2f, 0x99000000.toInt())
             }
-            val artistPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = 0xB8FFFFFF.toInt()
+            val artistPaint = TextPaint(sharpFlags).apply {
+                color = 0xE6FFFFFF.toInt()
                 typeface = uiMed
-                textSize = hf * 0.030f
+                textSize = hf * 0.032f
+                setShadowLayer(4f, 0f, 1.5f, 0x88000000.toInt())
             }
             val titleY = hf * 0.34f + waveY
             canvas.drawText(ellipsize(title.ifBlank { "VALORA" }, titlePaint, blockW.toFloat()), blockX, titleY, titlePaint)
@@ -1721,11 +1721,11 @@ object ShareRenderers {
             val nextText = syncedLines.getOrNull(activeIdx + 1)?.text.orEmpty()
 
             if (activeText.isNotBlank()) {
-                val lyricPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                val lyricPaint = TextPaint(sharpFlags).apply {
                     color = Color.WHITE
                     typeface = lyricFace
-                    textSize = hf * 0.056f
-                    setShadowLayer(8f, 0f, 3f, 0x77000000)
+                    textSize = hf * 0.058f
+                    setShadowLayer(6f, 0f, 2.5f, 0xA8000000.toInt())
                 }
                 val layout = buildStaticLayout(activeText, lyricPaint, blockW, Layout.Alignment.ALIGN_NORMAL)
                 canvas.save()
@@ -1748,7 +1748,7 @@ object ShareRenderers {
             }
         }
 
-        private fun drawApplePlayingFrame(canvas: Canvas, w: Int, h: Int, tMs: Float) {
+        private fun drawApplePlayingFrame(canvas: Canvas, w: Int, h: Int, tMs: Float, includeText: Boolean = true) {
             val wf = w.toFloat()
             val hf = h.toFloat()
             val tSec = tMs / 1000f
@@ -1885,106 +1885,31 @@ object ShareRenderers {
             }
             canvas.restore()
 
-            // 5. Title (bold white), Artist (smaller clean light white) + Star Favorite button on the right
-            val starBtnR = wf * 0.032f
-            val textMaxW = (contentW - starBtnR * 2f - wf * 0.028f).coerceAtLeast(100f)
-
-            val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.WHITE
-                typeface = uiBold
-                textSize = wf * 0.043f
-            }
-            val artistPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = 0xCCFFFFFF.toInt()
-                typeface = uiMed
-                textSize = wf * 0.034f
-            }
-
-            val titleY = artRect.bottom + cardH * (if (showLyrics) 0.056f else 0.068f)
-            canvas.drawText(ellipsize(title.ifBlank { "VALORA" }, titlePaint, textMaxW), contentL, titleY, titlePaint)
-
-            val artistY = titleY + wf * 0.045f
-            val handleText = config.username.trim().removePrefix("@")
-            val badgeR = artistPaint.textSize * 0.35f
-            val badgeGap = artistPaint.textSize * 0.26f
-            val handleReserve = if (handleText.isNotBlank()) artistPaint.measureText(" · $handleText") else 0f
-            val badgeReserve = if (config.showVerifiedBadge) badgeR * 2f + badgeGap * 1.2f else 0f
-            val maxArtistW = (textMaxW - badgeReserve - handleReserve).coerceAtLeast(80f)
-            val drawnArtist = ellipsize(artist, artistPaint, maxArtistW)
-            canvas.drawText(drawnArtist, contentL, artistY, artistPaint)
-            var artCursorX = contentL + artistPaint.measureText(drawnArtist)
-            if (config.showVerifiedBadge && drawnArtist.isNotBlank()) {
-                val bx = artCursorX + badgeGap + badgeR
-                val by = artistY - artistPaint.textSize * 0.32f
-                drawVerifiedBadge(canvas, bx, by, badgeR)
-                artCursorX = bx + badgeR
-            }
-            if (handleText.isNotBlank()) {
-                val remW = (contentL + textMaxW - artCursorX).coerceAtLeast(0f)
-                if (remW > artistPaint.textSize * 2f) {
-                    canvas.drawText(ellipsize(" · $handleText", artistPaint, remW), artCursorX, artistY, artistPaint)
-                }
-            }
-
-            // Star favorite button in subtle circular dark glass badge on right
-            val starCx = contentR - starBtnR
-            val starCy = (titleY + artistY) * 0.5f - wf * 0.012f
-            canvas.drawCircle(starCx, starCy, starBtnR, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x1EFFFFFF })
-            drawStarOutlineIcon(canvas, starCx, starCy, starBtnR * 0.56f)
-
             // Current song timestamp
             val songPosMs = ((if (config.fullSong) 0L else config.startMs) + tMs.toLong()).coerceAtMost(songDurationMs.coerceAtLeast(1000L))
-
-            // Optional synced lyrics block (cleanly tucked when LIRIK APPLE PLAYING is active)
+            val titleY = artRect.bottom + cardH * (if (showLyrics) 0.056f else 0.068f)
+            val artistY = titleY + wf * 0.046f
             var nextTop = artistY + cardH * 0.036f
             if (showLyrics) {
                 val divY = artistY + cardH * 0.016f
-                canvas.drawLine(
-                    contentL,
-                    divY,
-                    contentR,
-                    divY,
-                    Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        color = 0x1EFFFFFF
-                        strokeWidth = max(1f, wf * 0.0015f)
-                    },
-                )
                 val lyricTop = divY + cardH * 0.014f
-                val lyricBoxH = cardH * 0.096f
-                val activeIdx = findActiveLineIndex(songPosMs)
-                val activeText = syncedLines.getOrNull(activeIdx)?.text.orEmpty()
-                val nextText = syncedLines.getOrNull(activeIdx + 1)?.text.orEmpty()
-                val activeLyricPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = Color.WHITE
-                    typeface = lyricFace
-                    textSize = wf * 0.034f
-                }
-                val nextLyricPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = 0x6EFFFFFF
-                    typeface = lyricFace
-                    textSize = wf * 0.025f
-                }
-                canvas.save()
-                canvas.clipRect(contentL - 4f, lyricTop - 4f, contentR + 4f, lyricTop + lyricBoxH)
-                if (activeText.isNotBlank()) {
-                    val activeLayout = buildStaticLayout(activeText, activeLyricPaint, contentW.toInt(), Layout.Alignment.ALIGN_NORMAL)
-                    canvas.save()
-                    canvas.translate(contentL, lyricTop)
-                    activeLayout.draw(canvas)
-                    canvas.restore()
-                    if (nextText.isNotBlank()) {
-                        val nTop = lyricTop + activeLayout.height + cardH * 0.007f
-                        if (nTop < lyricTop + lyricBoxH - wf * 0.016f) {
-                            val nextLayout = buildStaticLayout(nextText, nextLyricPaint, contentW.toInt(), Layout.Alignment.ALIGN_NORMAL)
-                            canvas.save()
-                            canvas.translate(contentL, nTop)
-                            nextLayout.draw(canvas)
-                            canvas.restore()
-                        }
-                    }
-                }
-                canvas.restore()
+                val lyricBoxH = cardH * 0.104f
                 nextTop = lyricTop + lyricBoxH + cardH * 0.014f
+            }
+
+            if (includeText) {
+                drawAppleTitleArtistAndSmoothLyrics(
+                    canvas = canvas,
+                    wf = wf,
+                    cardH = cardH,
+                    contentL = contentL,
+                    contentR = contentR,
+                    contentW = contentW,
+                    titleY = titleY,
+                    artistY = artistY,
+                    showLyrics = showLyrics,
+                    songPosMs = songPosMs,
+                )
             }
 
             // 6. Progress bar & elapsed / remaining timestamps
@@ -2049,6 +1974,184 @@ object ShareRenderers {
             val knobX = volL + volW * volFrac
             canvas.drawRoundRect(RectF(volL, volY - volBarH * 0.5f, knobX, volY + volBarH * 0.5f), volBarH, volBarH, barFill)
             canvas.drawCircle(knobX, volY, wf * 0.0135f, whiteCtrlPaint)
+        }
+
+        /** Pass-2 foreground typography for Apple Playing: keeps title, artist & Smooth Scrolling Lyrics 100% razor-sharp above rain/fog. */
+        private fun drawAppleForegroundText(canvas: Canvas, w: Int, h: Int, tMs: Float) {
+            val wf = w.toFloat()
+            val hf = h.toFloat()
+            val tSec = tMs / 1000f
+            val driftY = sin(tSec * 0.7f) * hf * 0.0028f
+            val showLyrics = config.showAppleLyrics && syncedLines.isNotEmpty()
+
+            val cardW = wf * 0.80f
+            val cardH = if (showLyrics) hf * 0.785f else hf * 0.705f
+            val cardL = (wf - cardW) * 0.5f
+            val cardT = (hf - cardH) * 0.50f + driftY
+            val padX = cardW * 0.090f
+            val contentL = cardL + padX
+            val contentW = cardW - padX * 2f
+            val contentR = contentL + contentW
+            val statusY = cardT + cardH * 0.062f
+            val artT = statusY + cardH * 0.026f
+            val artBottom = artT + contentW
+            val titleY = artBottom + cardH * (if (showLyrics) 0.056f else 0.068f)
+            val artistY = titleY + wf * 0.046f
+            val songPosMs = ((if (config.fullSong) 0L else config.startMs) + tMs.toLong()).coerceAtMost(songDurationMs.coerceAtLeast(1000L))
+
+            drawAppleTitleArtistAndSmoothLyrics(
+                canvas = canvas,
+                wf = wf,
+                cardH = cardH,
+                contentL = contentL,
+                contentR = contentR,
+                contentW = contentW,
+                titleY = titleY,
+                artistY = artistY,
+                showLyrics = showLyrics,
+                songPosMs = songPosMs,
+            )
+        }
+
+        /**
+         * Crisp high-contrast Apple Playing title, artist, star button & Smooth Scrolling Lyrics
+         * (fluid cubic ease-out vertical glide between lines, zero blur on active lyrics).
+         */
+        private fun drawAppleTitleArtistAndSmoothLyrics(
+            canvas: Canvas,
+            wf: Float,
+            cardH: Float,
+            contentL: Float,
+            contentR: Float,
+            contentW: Float,
+            titleY: Float,
+            artistY: Float,
+            showLyrics: Boolean,
+            songPosMs: Long,
+        ) {
+            val sharpFlags = Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG
+            val starBtnR = wf * 0.032f
+            val textMaxW = (contentW - starBtnR * 2f - wf * 0.028f).coerceAtLeast(100f)
+
+            val titlePaint = TextPaint(sharpFlags).apply {
+                color = Color.WHITE
+                typeface = uiBold
+                textSize = wf * 0.044f
+                setShadowLayer(4f, 0f, 1.5f, 0x88000000.toInt())
+            }
+            val artistPaint = TextPaint(sharpFlags).apply {
+                color = 0xE2FFFFFF.toInt()
+                typeface = uiMed
+                textSize = wf * 0.035f
+                setShadowLayer(3f, 0f, 1.2f, 0x77000000.toInt())
+            }
+
+            canvas.drawText(ellipsize(title.ifBlank { "VALORA" }, titlePaint, textMaxW), contentL, titleY, titlePaint)
+
+            val handleText = config.username.trim().removePrefix("@")
+            val badgeR = artistPaint.textSize * 0.35f
+            val badgeGap = artistPaint.textSize * 0.26f
+            val handleReserve = if (handleText.isNotBlank()) artistPaint.measureText(" · $handleText") else 0f
+            val badgeReserve = if (config.showVerifiedBadge) badgeR * 2f + badgeGap * 1.2f else 0f
+            val maxArtistW = (textMaxW - badgeReserve - handleReserve).coerceAtLeast(80f)
+            val drawnArtist = ellipsize(artist, artistPaint, maxArtistW)
+            canvas.drawText(drawnArtist, contentL, artistY, artistPaint)
+            var artCursorX = contentL + artistPaint.measureText(drawnArtist)
+            if (config.showVerifiedBadge && drawnArtist.isNotBlank()) {
+                val bx = artCursorX + badgeGap + badgeR
+                val by = artistY - artistPaint.textSize * 0.32f
+                drawVerifiedBadge(canvas, bx, by, badgeR)
+                artCursorX = bx + badgeR
+            }
+            if (handleText.isNotBlank()) {
+                val remW = (contentL + textMaxW - artCursorX).coerceAtLeast(0f)
+                if (remW > artistPaint.textSize * 2f) {
+                    canvas.drawText(ellipsize(" · $handleText", artistPaint, remW), artCursorX, artistY, artistPaint)
+                }
+            }
+
+            // Star favorite button in subtle circular dark glass badge on right
+            val starCx = contentR - starBtnR
+            val starCy = (titleY + artistY) * 0.5f - wf * 0.012f
+            canvas.drawCircle(starCx, starCy, starBtnR, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x24FFFFFF })
+            drawStarOutlineIcon(canvas, starCx, starCy, starBtnR * 0.56f)
+
+            if (!showLyrics || syncedLines.isEmpty()) return
+
+            val divY = artistY + cardH * 0.016f
+            canvas.drawLine(
+                contentL,
+                divY,
+                contentR,
+                divY,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = 0x22FFFFFF
+                    strokeWidth = max(1f, wf * 0.0015f)
+                },
+            )
+
+            // Smooth Scrolling Lyrics viewport
+            val lyricTop = divY + cardH * 0.014f
+            val lyricBoxH = cardH * 0.104f
+            val activeIdx = findActiveLineIndex(songPosMs).coerceIn(0, syncedLines.lastIndex)
+            val activeLine = syncedLines[activeIdx]
+            val elapsedMs = (songPosMs - activeLine.startMs).coerceAtLeast(0L).toFloat()
+            // Fluid Apple Music cubic ease-out scroll transition over 480ms
+            val u = (elapsedMs / 480f).coerceIn(0f, 1f)
+            val ease = 1f - (1f - u) * (1f - u) * (1f - u)
+
+            val lineGap = cardH * 0.008f
+            val activePaint = TextPaint(sharpFlags).apply {
+                color = Color.WHITE
+                typeface = lyricFace
+                textSize = wf * 0.035f
+                setShadowLayer(4f, 0f, 1.5f, 0x88000000.toInt())
+            }
+            val dimPaint = TextPaint(sharpFlags).apply {
+                color = 0x8CFFFFFF.toInt()
+                typeface = lyricFace
+                textSize = wf * 0.027f
+            }
+
+            // Pre-build layouts for (activeIdx - 1)..(activeIdx + 2)
+            val startIdx = (activeIdx - 1).coerceAtLeast(0)
+            val endIdx = (activeIdx + 2).coerceAtMost(syncedLines.lastIndex)
+            val layouts = ArrayList<Pair<Int, StaticLayout>>(4)
+            var prevHeight = 0f
+            for (idx in startIdx..endIdx) {
+                val txt = syncedLines[idx].text.trim()
+                if (txt.isEmpty()) continue
+                val p = if (idx == activeIdx) activePaint else dimPaint
+                val lay = buildStaticLayout(txt, p, contentW.toInt().coerceAtLeast(80), Layout.Alignment.ALIGN_NORMAL)
+                if (idx == activeIdx - 1) prevHeight = lay.height + lineGap
+                layouts.add(idx to lay)
+            }
+
+            // Smooth vertical glide offset: starts at previous line's position (ease=0) and glides cleanly to active line (ease=1)
+            val scrollShiftY = if (activeIdx > 0) prevHeight * (1f - ease) else 0f
+
+            canvas.save()
+            canvas.clipRect(contentL - 4f, lyricTop - 2f, contentR + 4f, lyricTop + lyricBoxH)
+
+            var curY = lyricTop - (if (activeIdx > 0) prevHeight else 0f) + scrollShiftY
+            for ((idx, lay) in layouts) {
+                val lineAlpha = when (idx - activeIdx) {
+                    -1 -> (0.85f * (1f - ease) + 0.14f * ease).coerceIn(0f, 1f)
+                    0 -> (0.55f + 0.45f * ease).coerceIn(0f, 1f)
+                    1 -> (0.42f + 0.14f * ease).coerceIn(0f, 1f)
+                    else -> (0.22f * ease).coerceIn(0f, 1f)
+                }
+                val paint = lay.paint
+                paint.alpha = (lineAlpha * 255f).roundToInt().coerceIn(0, 255)
+                if (curY + lay.height >= lyricTop - 4f && curY <= lyricTop + lyricBoxH + 4f) {
+                    canvas.save()
+                    canvas.translate(contentL, curY)
+                    lay.draw(canvas)
+                    canvas.restore()
+                }
+                curY += lay.height + lineGap
+            }
+            canvas.restore()
         }
 
         private fun drawStatusIcons(canvas: Canvas, rightX: Float, centerY: Float, unit: Float) {

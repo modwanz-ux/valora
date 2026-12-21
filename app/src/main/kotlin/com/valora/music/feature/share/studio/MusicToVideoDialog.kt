@@ -64,6 +64,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -279,57 +280,64 @@ fun MusicToVideoDialog(
     val renderBuffers = remember { arrayOfNulls<Bitmap>(2) }
     val renderCanvases = remember { arrayOfNulls<Canvas>(2) }
     var activeBufIdx by remember { mutableIntStateOf(0) }
-    var configVersion by remember { mutableIntStateOf(0) }
+    val configVersionState = remember { mutableIntStateOf(0) }
+    val latestVisualStyle = remember { mutableStateOf(config.visualStyle) }
+    latestVisualStyle.value = config.visualStyle
 
+    // Debounced off-main-thread config sync so slider drags never stutter scrolling or restart playback loop
     LaunchedEffect(config) {
+        delay(16L)
         withContext(Dispatchers.Default) {
             previewPainter.updateConfig(config)
         }
-        configVersion++
+        configVersionState.intValue++
     }
 
-    // Background frame renderer: renders at 540p off the Main Thread and pauses while user is actively scrolling
-    LaunchedEffect(previewPainter, previewPlaying, configVersion, clipLenMs) {
-        val isPortrait = config.visualStyle == VideoVisualStyle.APPLE_PLAYING
-        val targetW = if (isPortrait) 324 else 540
-        val targetH = if (isPortrait) 576 else 304
-
-        fun ensurePreviewBuf(idx: Int): Pair<Bitmap, Canvas> {
-            val cur = renderBuffers[idx]
-            if (cur != null && !cur.isRecycled && cur.width == targetW && cur.height == targetH && renderCanvases[idx] != null) {
-                return cur to renderCanvases[idx]!!
-            }
-            cur?.let { runCatching { it.recycle() } }
-            val created = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
-            val c = Canvas(created)
-            renderBuffers[idx] = created
-            renderCanvases[idx] = c
-            return created to c
+    // Helper for crisp high-res preview buffer (540x960 portrait / 854x480 landscape so text & lyrics stay razor-sharp)
+    fun ensurePreviewBuf(idx: Int, targetW: Int, targetH: Int): Pair<Bitmap, Canvas> {
+        val cur = renderBuffers[idx]
+        if (cur != null && !cur.isRecycled && cur.width == targetW && cur.height == targetH && renderCanvases[idx] != null) {
+            return cur to renderCanvases[idx]!!
         }
+        cur?.let { runCatching { it.recycle() } }
+        val created = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+        val c = Canvas(created)
+        renderBuffers[idx] = created
+        renderCanvases[idx] = c
+        return created to c
+    }
 
-        // Render an immediate frame (when config changes or paused)
-        if (!previewPlaying) {
-            val t = previewPosState.longValue.toFloat()
-            val nextIdx = (activeBufIdx + 1) % 2
-            val bmp = withContext(Dispatchers.Default) {
-                val (b, c) = ensurePreviewBuf(nextIdx)
-                previewPainter.draw(c, t)
-                b
-            }
-            activeBufIdx = nextIdx
-            previewFrameState.value = bmp
-            previewFrameTick.intValue++
-            return@LaunchedEffect
+    // Immediate frame render whenever config changes while paused
+    LaunchedEffect(previewPainter, configVersionState.intValue, previewPlaying) {
+        if (previewPlaying) return@LaunchedEffect
+        val isPortrait = latestVisualStyle.value == VideoVisualStyle.APPLE_PLAYING
+        val targetW = if (isPortrait) 540 else 854
+        val targetH = if (isPortrait) 960 else 480
+        val t = previewPosState.longValue.toFloat()
+        val nextIdx = (activeBufIdx + 1) % 2
+        val bmp = withContext(Dispatchers.Default) {
+            val (b, c) = ensurePreviewBuf(nextIdx, targetW, targetH)
+            previewPainter.draw(c, t)
+            b
         }
+        activeBufIdx = nextIdx
+        previewFrameState.value = bmp
+        previewFrameTick.intValue++
+    }
 
-        // Smooth background animation loop when playing (yields immediately during active touch scrolling)
+    // Continuous smooth background animation loop when playing (yields immediately during active touch scrolling)
+    LaunchedEffect(previewPainter, previewPlaying, clipLenMs) {
+        if (!previewPlaying) return@LaunchedEffect
         while (previewPlaying) {
             val pos = previewPlayer.currentPosition.coerceIn(0L, clipLenMs)
             previewPosState.longValue = pos
-            if (!mainScrollState.isScrollInProgress && mainScrollState.value < 900) {
+            if (!mainScrollState.isScrollInProgress && mainScrollState.value < 950) {
+                val isPortrait = latestVisualStyle.value == VideoVisualStyle.APPLE_PLAYING
+                val targetW = if (isPortrait) 540 else 854
+                val targetH = if (isPortrait) 960 else 480
                 val nextIdx = (activeBufIdx + 1) % 2
                 val bmp = withContext(Dispatchers.Default) {
-                    val (b, c) = ensurePreviewBuf(nextIdx)
+                    val (b, c) = ensurePreviewBuf(nextIdx, targetW, targetH)
                     previewPainter.draw(c, pos.toFloat())
                     b
                 }
@@ -427,14 +435,23 @@ fun MusicToVideoDialog(
         job.start()
     }
 
-    // Photorealistic thumbnails for the 10 flowers (2x5 grid)
-    val flowerThumbs = remember {
-        FlowerStyle.entries.map { fl ->
-            val bmp = Bitmap.createBitmap(160, 160, Bitmap.Config.ARGB_8888)
-            val c = Canvas(bmp)
-            c.drawColor(0xFF06070B.toInt())
-            ShareRenderers.drawFlower(context, c, 80f, 80f, 58f, fl, 0f, 0f)
-            bmp
+    // Photorealistic thumbnails for the 10 flowers (2x5 grid) generated off the Main Thread
+    var flowerThumbs by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        val loaded = withContext(Dispatchers.Default) {
+            FlowerStyle.entries.map { fl ->
+                val bmp = Bitmap.createBitmap(160, 160, Bitmap.Config.ARGB_8888)
+                val c = Canvas(bmp)
+                c.drawColor(0xFF06070B.toInt())
+                ShareRenderers.drawFlower(context, c, 80f, 80f, 58f, fl, 0f, 0f)
+                bmp
+            }
+        }
+        flowerThumbs = loaded
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            flowerThumbs.forEach { runCatching { it.recycle() } }
         }
     }
 
@@ -541,15 +558,20 @@ fun MusicToVideoDialog(
                                 .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(18.dp))
                                 .clickable { togglePreview() },
                         ) {
-                            // Ultra-lightweight Canvas: ONLY blits the background-rendered bitmap (<0.3ms on Main Thread)
+                            // Ultra-lightweight hardware-layered Canvas with bilinear filter for razor-sharp text & zero scroll jank
                             val dstRect = remember { RectF() }
-                            Canvas(Modifier.fillMaxSize()) {
+                            val blitPaint = remember {
+                                android.graphics.Paint(
+                                    android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG,
+                                )
+                            }
+                            Canvas(Modifier.fillMaxSize().graphicsLayer()) {
                                 val tick = previewFrameTick.intValue // subscribe only inside DrawScope
                                 val bmp = previewFrameState.value
                                 if (tick >= 0 && bmp != null && !bmp.isRecycled) {
                                     dstRect.set(0f, 0f, size.width, size.height)
                                     drawIntoCanvas { c ->
-                                        c.nativeCanvas.drawBitmap(bmp, null, dstRect, null)
+                                        c.nativeCanvas.drawBitmap(bmp, null, dstRect, blitPaint)
                                     }
                                 }
                             }
@@ -614,7 +636,7 @@ fun MusicToVideoDialog(
                                 onSeek = { pos ->
                                     previewPosState.longValue = pos
                                     previewPlayer.seekTo(pos)
-                                    if (!previewPlaying) configVersion++
+                                    if (!previewPlaying) configVersionState.intValue++
                                 },
                                 modifier = Modifier.weight(1f),
                             )
@@ -698,12 +720,16 @@ fun MusicToVideoDialog(
                                                     )
                                                     .clickable { config = config.copy(flower = fl) },
                                             ) {
-                                                Image(
-                                                    bitmap = flowerThumbs[idx].asImageBitmap(),
-                                                    contentDescription = fl.name,
-                                                    contentScale = ContentScale.Crop,
-                                                    modifier = Modifier.fillMaxSize(),
-                                                )
+                                                flowerThumbs.getOrNull(idx)?.let { thumbBmp ->
+                                                    if (!thumbBmp.isRecycled) {
+                                                        Image(
+                                                            bitmap = thumbBmp.asImageBitmap(),
+                                                            contentDescription = fl.name,
+                                                            contentScale = ContentScale.Crop,
+                                                            modifier = Modifier.fillMaxSize(),
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -847,15 +873,9 @@ fun MusicToVideoDialog(
                         }
                     }
 
-                    // EFEK VISUAL (RIAK, HUJAN & SALJU)
+                    // EFEK VISUAL (HUJAN & SALJU)
                     StudioSectionCard("EFEK VISUAL") {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            StudioPillButton(
-                                text = "Riak",
-                                selected = config.enableRipple,
-                                modifier = Modifier.weight(1f),
-                                onClick = { config = config.copy(enableRipple = !config.enableRipple) },
-                            )
                             StudioPillButton(
                                 text = "Hujan",
                                 selected = config.enableRaindrops,
@@ -871,7 +891,6 @@ fun MusicToVideoDialog(
                         }
                         Spacer(Modifier.height(8.dp))
                         val activeFxLabels = buildList {
-                            if (config.enableRipple) add("Riak")
                             if (config.enableRaindrops) add("Hujan (${config.rainStyle.label})")
                             if (config.enableSnow) add("Salju (${config.snowStyle.label})")
                         }
@@ -885,10 +904,10 @@ fun MusicToVideoDialog(
                             fontSize = 12.sp,
                         )
 
-                        if (config.enableRipple || (config.visualStyle != VideoVisualStyle.APPLE_PLAYING && config.editMotion == VideoEditMotion.WAVE)) {
+                        if (config.visualStyle != VideoVisualStyle.APPLE_PLAYING && config.editMotion == VideoEditMotion.WAVE) {
                             Spacer(Modifier.height(10.dp))
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Intensitas riak & gelombang", color = Color(0xCCFFFFFF), fontSize = 12.sp)
+                                Text("Intensitas gelombang", color = Color(0xCCFFFFFF), fontSize = 12.sp)
                                 Text("${(config.effectIntensity * 100).roundToInt()} / 100", color = Color(0x99FFFFFF), fontSize = 12.sp)
                             }
                             Slider(

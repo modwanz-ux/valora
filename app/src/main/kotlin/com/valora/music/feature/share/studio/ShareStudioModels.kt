@@ -496,7 +496,6 @@ data class MusicVideoConfig(
     val flower: FlowerStyle = FlowerStyle.AMBER_LILY,
     val rotateFlower: Boolean = true,
     val editMotion: VideoEditMotion = VideoEditMotion.WAVE,
-    val enableRipple: Boolean = true,
     val enableRaindrops: Boolean = true,
     val rainStyle: RainAnimationStyle = RainAnimationStyle.HUJAN_DI_KACA,
     val rainIntensity: Float = RainAnimationStyle.HUJAN_DI_KACA.defaultIntensity,
