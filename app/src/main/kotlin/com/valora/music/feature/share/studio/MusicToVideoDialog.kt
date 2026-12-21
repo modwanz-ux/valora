@@ -63,6 +63,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -232,6 +233,8 @@ fun MusicToVideoDialog(
     var activeJob by remember { mutableStateOf<VideoMaker.Job?>(null) }
     var generatedFile by remember { mutableStateOf<File?>(null) }
     var savedToGallery by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf<String?>(null) }
+    val templateScrollState = rememberScrollState()
     var shareVideoUri by remember { mutableStateOf<Uri?>(null) }
 
     LaunchedEffect(exporting) {
@@ -382,6 +385,7 @@ fun MusicToVideoDialog(
         generatedFile?.delete()
         generatedFile = null
         savedToGallery = false
+        saveError = null
 
         val outDir = File(context.cacheDir, "shared/videos").apply { mkdirs() }
         val outFile = File(outDir, ImageSaver.timestampName("Valora-Video") + ".mp4")
@@ -423,16 +427,23 @@ fun MusicToVideoDialog(
                         VideoMaker.SaveKind.VIDEO,
                     )
                     withContext(Dispatchers.Main) {
-                        savedToGallery = uri != null
-                        Toast.makeText(
-                            context,
-                            if (uri != null) {
-                                "Video selesai & otomatis tersimpan ke Galeri (DCIM/Valora)!"
-                            } else {
-                                "Video selesai dibuat! Tekan Simpan untuk menyimpan ke Galeri."
-                            },
-                            Toast.LENGTH_LONG,
-                        ).show()
+                        if (uri != null) {
+                            savedToGallery = true
+                            saveError = null
+                            Toast.makeText(
+                                context,
+                                "Video selesai & otomatis tersimpan ke Galeri (Movies/MusicToVideo)!",
+                                Toast.LENGTH_LONG,
+                            ).show()
+                        } else {
+                            savedToGallery = false
+                            saveError = "Gagal menyimpan otomatis ke Galeri. File tetap aman—ketuk Simpan Ulang di bawah."
+                            Toast.makeText(
+                                context,
+                                "Gagal menyimpan otomatis ke Galeri. Gunakan tombol Simpan Ulang.",
+                                Toast.LENGTH_LONG,
+                            ).show()
+                        }
                     }
                 }
             },
@@ -665,6 +676,87 @@ fun MusicToVideoDialog(
                         )
                     }
 
+                    // TEMPLATE / PRESET VIDEO (8 Preset Estetik + Manual)
+                    StudioSectionCard("TEMPLATE / PRESET VIDEO") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(templateScrollState),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            VideoTemplatePreset.entries.forEach { tpl ->
+                                val selected = config.videoTemplate == tpl
+                                Column(
+                                    modifier = Modifier
+                                        .width(128.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(Color(0xFF121316))
+                                        .border(
+                                            width = if (selected) 1.5.dp else 1.dp,
+                                            color = if (selected) Color.White else Color(0x22FFFFFF),
+                                            shape = RoundedCornerShape(14.dp),
+                                        )
+                                        .clickable { config = config.withVideoTemplate(tpl) },
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(64.dp)
+                                            .background(
+                                                Brush.linearGradient(
+                                                    listOf(Color(tpl.thumbTop), Color(tpl.thumbMid), Color(tpl.thumbBot)),
+                                                ),
+                                            ),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.Center)
+                                                .size(34.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    Brush.radialGradient(
+                                                        listOf(Color(tpl.accentColor).copy(alpha = 0.55f), Color.Transparent),
+                                                    ),
+                                                ),
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopStart)
+                                                .padding(6.dp)
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(if (selected) Color.White else Color(0x66000000))
+                                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                                        ) {
+                                            Text(
+                                                if (tpl == VideoTemplatePreset.CUSTOM) "Manual" else "Preset ${tpl.number}",
+                                                color = if (selected) Color(0xFF0E0F12) else Color.White,
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                        }
+                                    }
+                                    Column(Modifier.padding(horizontal = 8.dp, vertical = 7.dp)) {
+                                        Text(
+                                            tpl.label,
+                                            color = if (selected) Color.White else Color(0xDDFFFFFF),
+                                            fontSize = 11.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            config.videoTemplate.shortDesc,
+                            color = Color(0x99FFFFFF),
+                            fontSize = 11.sp,
+                            lineHeight = 15.sp,
+                        )
+                    }
+
                     // USERNAME (OPSIONAL)
                     StudioSectionCard("USERNAME (OPSIONAL)") {
                         StudioUsernameInput(
@@ -702,7 +794,7 @@ fun MusicToVideoDialog(
                                     text = vs.label,
                                     selected = config.visualStyle == vs,
                                     modifier = Modifier.weight(1f),
-                                    onClick = { config = config.copy(visualStyle = vs) },
+                                    onClick = { config = config.copy(videoTemplate = VideoTemplatePreset.CUSTOM, visualStyle = vs) },
                                 )
                             }
                         }
@@ -1111,6 +1203,41 @@ fun MusicToVideoDialog(
                             val readyFile = generatedFile
                             if (readyFile != null && readyFile.exists()) {
                                 Spacer(Modifier.height(10.dp))
+                                if (savedToGallery) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(Color(0x2222C55E))
+                                            .border(1.dp, Color(0x5522C55E), RoundedCornerShape(12.dp))
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    ) {
+                                        Text(
+                                            "Tersimpan otomatis ke Galeri (Movies/MusicToVideo)",
+                                            color = Color(0xFF86EFAC),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Medium,
+                                        )
+                                    }
+                                    Spacer(Modifier.height(8.dp))
+                                } else if (saveError != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(Color(0x24EF4444))
+                                            .border(1.dp, Color(0x55EF4444), RoundedCornerShape(12.dp))
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    ) {
+                                        Text(
+                                            saveError ?: "Gagal menyimpan ke Galeri.",
+                                            color = Color(0xFFFCA5A5),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Medium,
+                                        )
+                                    }
+                                    Spacer(Modifier.height(8.dp))
+                                }
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Row(
                                         modifier = Modifier
@@ -1127,10 +1254,15 @@ fun MusicToVideoDialog(
                                                         VideoMaker.SaveKind.VIDEO,
                                                     )
                                                     withContext(Dispatchers.Main) {
-                                                        if (uri != null) savedToGallery = true
+                                                        if (uri != null) {
+                                                            savedToGallery = true
+                                                            saveError = null
+                                                        } else {
+                                                            saveError = "Gagal menyimpan ke Galeri. Periksa ruang penyimpanan lalu coba lagi."
+                                                        }
                                                         Toast.makeText(
                                                             context,
-                                                            if (uri != null) "Video disimpan ke Galeri (DCIM/Valora)" else "Gagal menyimpan video",
+                                                            if (uri != null) "Video berhasil disimpan ke Galeri (Movies/MusicToVideo)" else "Gagal menyimpan video ke Galeri",
                                                             Toast.LENGTH_SHORT,
                                                         ).show()
                                                     }
@@ -1142,7 +1274,7 @@ fun MusicToVideoDialog(
                                     ) {
                                         Icon(Icons.Rounded.Download, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
                                         Spacer(Modifier.width(6.dp))
-                                        Text(if (savedToGallery) "Tersimpan" else "Simpan", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                        Text(if (savedToGallery) "Tersimpan" else if (saveError != null) "Simpan Ulang" else "Simpan", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                                     }
 
                                     Row(
@@ -1174,7 +1306,7 @@ fun MusicToVideoDialog(
 
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                "Ekspor ${config.exportQuality.label} · ${config.exportFps} FPS (${config.exportWidth()}×${config.exportHeight()}) tanpa watermark paksa · otomatis tersimpan ke DCIM/Valora.",
+                                "Ekspor ${config.exportQuality.label} · ${config.exportFps} FPS (${config.exportWidth()}×${config.exportHeight()}) tanpa watermark paksa · otomatis tersimpan ke Galeri (Movies/MusicToVideo).",
                                 color = Color(0x70FFFFFF),
                                 fontSize = 11.sp,
                             )

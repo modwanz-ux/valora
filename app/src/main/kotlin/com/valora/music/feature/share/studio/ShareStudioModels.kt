@@ -156,6 +156,7 @@ data class MusicVideoConfig(
     val showAppleLyrics: Boolean = true,
     val textSide: VideoTextSide = VideoTextSide.RIGHT,
     val font: StudioFont = StudioFont.JAKARTA,
+    val videoTemplate: VideoTemplatePreset = VideoTemplatePreset.CUSTOM,
     val visualStyle: VideoVisualStyle = VideoVisualStyle.FLOWER_PNG,
     val flower: FlowerStyle = FlowerStyle.AMBER_LILY,
     val rotateFlower: Boolean = true,
@@ -176,11 +177,27 @@ data class MusicVideoConfig(
     val startMs: Long = 0L,
     val durationSec: Int = 30,
 ) {
+    fun withVideoTemplate(template: VideoTemplatePreset): MusicVideoConfig =
+        if (template == VideoTemplatePreset.CUSTOM) {
+            copy(videoTemplate = VideoTemplatePreset.CUSTOM)
+        } else {
+            copy(
+                videoTemplate = template,
+                visualStyle = VideoVisualStyle.FLOWER_PNG,
+                font = template.recommendedFont,
+                flower = template.recommendedFlower ?: flower,
+                vfxLayers = template.defaultVfxLayers(),
+            )
+        }
+
+    fun isPortraitMode(): Boolean =
+        videoTemplate == VideoTemplatePreset.CUSTOM && visualStyle == VideoVisualStyle.APPLE_PLAYING
+
     fun exportWidth(): Int =
-        if (visualStyle == VideoVisualStyle.APPLE_PLAYING) exportQuality.shortSide else exportQuality.longSide
+        if (isPortraitMode()) exportQuality.shortSide else exportQuality.longSide
 
     fun exportHeight(): Int =
-        if (visualStyle == VideoVisualStyle.APPLE_PLAYING) exportQuality.longSide else exportQuality.shortSide
+        if (isPortraitMode()) exportQuality.longSide else exportQuality.shortSide
 
     fun clipEndMs(songDurationMs: Long): Long {
         val safeDur = songDurationMs.coerceAtLeast(15_000L)

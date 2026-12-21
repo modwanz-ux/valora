@@ -406,7 +406,7 @@ object VideoMaker {
             ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, "$baseName.${kind.ext}")
                 put(MediaStore.MediaColumns.MIME_TYPE, kind.mime)
-                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DCIM + "/Valora")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, if (kind.picture) Environment.DIRECTORY_DCIM + "/Valora" else Environment.DIRECTORY_MOVIES + "/MusicToVideo")
                 put(MediaStore.MediaColumns.DATE_ADDED, nowSec)
                 put(MediaStore.MediaColumns.DATE_MODIFIED, nowSec)
                 put(MediaStore.MediaColumns.DATE_TAKEN, nowMs)
@@ -439,7 +439,7 @@ object VideoMaker {
 
     @Suppress("DEPRECATION")
     private fun saveLegacy(context: Context, file: File, baseName: String, kind: SaveKind): Uri? {
-        val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM), "Valora")
+        val dir = if (kind.picture) File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM), "Valora") else File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "MusicToVideo")
         if (!dir.isDirectory && !dir.mkdirs()) return null
         var target = File(dir, "$baseName.${kind.ext}")
         var n = 1
