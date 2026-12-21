@@ -815,40 +815,17 @@ fun MusicToVideoDialog(
 
                         if (config.enableRaindrops) {
                             Spacer(Modifier.height(12.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text("ANIMATION STYLE (25)", color = Color(0x99FFFFFF), fontSize = 11.sp, letterSpacing = 0.8.sp)
-                                Text(
-                                    "${config.rainStyle.number}. ${config.rainStyle.label}",
-                                    color = Color(0xDDFFFFFF),
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
+                            Text("EFEK HUJAN (6)", color = Color(0x99FFFFFF), fontSize = 11.sp, letterSpacing = 0.8.sp)
                             Spacer(Modifier.height(6.dp))
-                            val rainCols = RainAnimationStyle.entries.chunked(2)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                rainCols.forEach { col ->
-                                    Column(
-                                        modifier = Modifier.width(178.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        col.forEach { st ->
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                RainAnimationStyle.entries.chunked(2).forEach { pair ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        pair.forEach { st ->
                                             StudioPillButton(
                                                 text = "${st.number}. ${st.label}",
                                                 selected = config.rainStyle == st,
-                                                modifier = Modifier.fillMaxWidth(),
-                                                onClick = { config = config.copy(rainStyle = st) },
+                                                modifier = Modifier.weight(1f),
+                                                onClick = { config = config.withRainPreset(st) },
                                             )
                                         }
                                     }
@@ -859,41 +836,41 @@ fun MusicToVideoDialog(
 
                             Spacer(Modifier.height(10.dp))
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Speed", color = Color(0xCCFFFFFF), fontSize = 12.sp)
-                                Text("${"%.2f".format(config.rainSpeed)}x", color = Color(0x99FFFFFF), fontSize = 12.sp)
+                                Text("Intensitas", color = Color(0xCCFFFFFF), fontSize = 12.sp)
+                                Text("${(config.rainIntensity * 100).roundToInt()}%", color = Color(0x99FFFFFF), fontSize = 12.sp)
                             }
                             Slider(
-                                value = config.rainSpeed,
-                                onValueChange = { config = config.copy(rainSpeed = it) },
-                                valueRange = 0.2f..2.5f,
-                                colors = studioSliderColors(),
-                            )
-
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Blur", color = Color(0xCCFFFFFF), fontSize = 12.sp)
-                                Text("${(config.rainBlur * 100).roundToInt()} / 100", color = Color(0x99FFFFFF), fontSize = 12.sp)
-                            }
-                            Slider(
-                                value = config.rainBlur,
-                                onValueChange = { config = config.copy(rainBlur = it) },
+                                value = config.rainIntensity,
+                                onValueChange = { config = config.copy(rainIntensity = it) },
                                 valueRange = 0f..1f,
                                 colors = studioSliderColors(),
                             )
 
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Motion Blur", color = Color(0xCCFFFFFF), fontSize = 12.sp)
-                                Text("${(config.rainMotionBlur * 100).roundToInt()} / 100", color = Color(0x99FFFFFF), fontSize = 12.sp)
+                                Text("Kecepatan", color = Color(0xCCFFFFFF), fontSize = 12.sp)
+                                Text("${(config.rainSpeed * 100).roundToInt()}%", color = Color(0x99FFFFFF), fontSize = 12.sp)
                             }
                             Slider(
-                                value = config.rainMotionBlur,
-                                onValueChange = { config = config.copy(rainMotionBlur = it) },
+                                value = config.rainSpeed,
+                                onValueChange = { config = config.copy(rainSpeed = it) },
+                                valueRange = 0f..1f,
+                                colors = studioSliderColors(),
+                            )
+
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Ukuran", color = Color(0xCCFFFFFF), fontSize = 12.sp)
+                                Text("${(config.rainSize * 100).roundToInt()}%", color = Color(0x99FFFFFF), fontSize = 12.sp)
+                            }
+                            Slider(
+                                value = config.rainSize,
+                                onValueChange = { config = config.copy(rainSize = it) },
                                 valueRange = 0f..1f,
                                 colors = studioSliderColors(),
                             )
 
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("Opacity", color = Color(0xCCFFFFFF), fontSize = 12.sp)
-                                Text("${(config.rainOpacity * 100).roundToInt()} / 100", color = Color(0x99FFFFFF), fontSize = 12.sp)
+                                Text("${(config.rainOpacity * 100).roundToInt()}%", color = Color(0x99FFFFFF), fontSize = 12.sp)
                             }
                             Slider(
                                 value = config.rainOpacity,
@@ -903,32 +880,25 @@ fun MusicToVideoDialog(
                             )
 
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Blur", color = Color(0xCCFFFFFF), fontSize = 12.sp)
+                                Text("${(config.rainBlur * 100).roundToInt()}%", color = Color(0x99FFFFFF), fontSize = 12.sp)
+                            }
+                            Slider(
+                                value = config.rainBlur,
+                                onValueChange = { config = config.copy(rainBlur = it) },
+                                valueRange = 0f..1f,
+                                colors = studioSliderColors(),
+                            )
+
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("Glow", color = Color(0xCCFFFFFF), fontSize = 12.sp)
-                                Text("${(config.rainGlow * 100).roundToInt()} / 100", color = Color(0x99FFFFFF), fontSize = 12.sp)
+                                Text("${(config.rainGlow * 100).roundToInt()}%", color = Color(0x99FFFFFF), fontSize = 12.sp)
                             }
                             Slider(
                                 value = config.rainGlow,
                                 onValueChange = { config = config.copy(rainGlow = it) },
                                 valueRange = 0f..1f,
                                 colors = studioSliderColors(),
-                            )
-
-                            Spacer(Modifier.height(6.dp))
-                            Text("LOOP", color = Color(0x99FFFFFF), fontSize = 11.sp, letterSpacing = 0.8.sp)
-                            Spacer(Modifier.height(6.dp))
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                StudioPillButton("Aktif", config.rainLoop, Modifier.weight(1f)) {
-                                    config = config.copy(rainLoop = true)
-                                }
-                                StudioPillButton("Nonaktif", !config.rainLoop, Modifier.weight(1f)) {
-                                    config = config.copy(rainLoop = false)
-                                }
-                            }
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                if (config.rainLoop) "Loop mulus otomatis menyesuaikan durasi klip." else "Aliran hujan kontinu bebas.",
-                                color = Color(0x75FFFFFF),
-                                fontSize = 11.sp,
                             )
                         }
 
