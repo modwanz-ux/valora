@@ -1756,7 +1756,8 @@ object ShareRenderers {
 
             // 1. Deep studio backdrop + subtle overhead spotlight & ground reflection (matching reference)
             val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-            if (config.appleBgMode == AppleBgMode.PRESET || blurredBg == null) {
+            val bgSnap = blurredBg
+            if (config.appleBgMode == AppleBgMode.PRESET || bgSnap == null || bgSnap.isRecycled) {
                 canvas.drawColor(0xFF07080B.toInt())
                 // Subtle tinted preset atmosphere blended softly into deep obsidian studio dark
                 val presetTint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1772,7 +1773,7 @@ object ShareRenderers {
                 }
                 canvas.drawRect(rect, presetTint)
             } else {
-                Gfx.drawCrop(canvas, blurredBg, rect, bgPaint)
+                Gfx.drawCrop(canvas, bgSnap, rect, bgPaint)
             }
 
             // Darken overlay
