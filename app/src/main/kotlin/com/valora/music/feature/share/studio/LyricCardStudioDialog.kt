@@ -86,6 +86,7 @@ fun LyricCardStudioDialog(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val cardScrollState = rememberScrollState()
     val title = item.mediaMetadata.title?.toString().orEmpty().ifBlank { "VALORA" }
     val artist = item.mediaMetadata.artist?.toString().orEmpty()
     val coverUrl = item.mediaMetadata.artworkUri?.toString()
@@ -207,7 +208,7 @@ fun LyricCardStudioDialog(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(cardScrollState)
                         .padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {

@@ -25,6 +25,9 @@ import com.valora.music.R
 import com.valora.music.feature.share.Gfx
 import com.valora.music.feature.share.video.VideoMaker
 import java.util.concurrent.ConcurrentHashMap
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
@@ -360,24 +363,51 @@ object ShareRenderers {
         private val syncedLines: List<SyncedLyricLine>,
         private val coverBmp: Bitmap?,
         private val photoBmp: Bitmap?,
-        private val config: MusicVideoConfig,
+        initialConfig: MusicVideoConfig,
     ) : VideoMaker.FramePainter {
+
+        @Volatile
+        private var config: MusicVideoConfig = initialConfig
 
         private val uiBold: Typeface = Gfx.jakarta(context, 700)
         private val uiMed: Typeface = Gfx.jakarta(context, 500)
-        private val lyricFace: Typeface = config.font.typeface(context)
+        private val statusTimeStr: String = runCatching { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()) }.getOrDefault("17:34")
 
-        private val blurredBg: Bitmap? = run {
-            val src = when (config.appleBgMode) {
+        @Volatile
+        private var lyricFace: Typeface = initialConfig.font.typeface(context)
+
+        @Volatile
+        private var blurredBg: Bitmap? = buildBlurredBg(initialConfig)
+
+        private fun buildBlurredBg(cfg: MusicVideoConfig): Bitmap? {
+            val src = when (cfg.appleBgMode) {
                 AppleBgMode.PHOTO -> photoBmp ?: coverBmp
                 AppleBgMode.COVER_BLUR -> coverBmp
                 AppleBgMode.PRESET -> null
             }
-            if (src != null) {
-                val r = (config.appleBgBlur * 38f).coerceAtLeast(1f)
+            return if (src != null) {
+                val r = (cfg.appleBgBlur * 38f).coerceAtLeast(1f)
                 if (r > 2f) Gfx.blurred(src, r, keepSize = false) else src
             } else {
                 null
+            }
+        }
+
+        /** Updates visual config in-place without reallocating pixel buffers or tearing down the painter. */
+        fun updateConfig(newConfig: MusicVideoConfig) {
+            val prev = config
+            config = newConfig
+            if (prev.font != newConfig.font) {
+                lyricFace = newConfig.font.typeface(context)
+            }
+            if (prev.appleBgMode != newConfig.appleBgMode ||
+                kotlin.math.abs(prev.appleBgBlur - newConfig.appleBgBlur) > 0.02f
+            ) {
+                val oldBg = blurredBg
+                blurredBg = buildBlurredBg(newConfig)
+                if (oldBg != null && oldBg !== coverBmp && oldBg !== photoBmp && oldBg !== blurredBg) {
+                    runCatching { oldBg.recycle() }
+                }
             }
         }
 
@@ -415,35 +445,54 @@ object ShareRenderers {
         private var outBuffer: Bitmap? = null
         private var rainBlurBuffer: Bitmap? = null
         private var blurPixels: IntArray = IntArray(0)
+        private var blurW: Int = 0
+        private var blurH: Int = 0
 
-        // 16 deterministic sliding optical raindrops (xFrac, speed, phase, rScale, meanderFreq, meanderAmp, trailLen)
-        private val opticalDrops = Array(16) { i ->
+        // 18 non-uniform gravity raindrops: [xFrac, speed, phase, rScale, meanderFreq, meanderAmp, trailLen, focalDepth, periodSec]
+        private val opticalDrops = Array(18) { i ->
             fun hash(s: Double): Float {
-                val v = sin(s) * 43758.5453
+                val v = sin(s) * 43758.5453123
                 return (v - floor(v)).toFloat()
             }
+            val sizeRoll = hash(i * 57.23 + 2.6)
+            // Natural power-law size distribution: more small/medium drops, fewer heavy large drops
+            val rScale = 0.55f + sizeRoll * sizeRoll * 1.25f
             floatArrayOf(
-                0.06f + hash(i * 19.37 + 1.4) * 0.88f,
-                0.065f + hash(i * 31.17 + 4.8) * 0.095f,
+                0.05f + hash(i * 19.37 + 1.4) * 0.90f,
+                (0.052f + hash(i * 31.17 + 4.8) * 0.088f) * (0.75f + rScale * 0.35f),
                 hash(i * 43.91 + 7.2),
-                0.78f + hash(i * 57.23 + 2.6) * 0.92f,
-                2.8f + hash(i * 71.53 + 6.1) * 4.2f,
-                0.008f + hash(i * 83.19 + 3.9) * 0.014f,
-                0.18f + hash(i * 97.41 + 8.3) * 0.30f,
+                rScale,
+                2.4f + hash(i * 71.53 + 6.1) * 4.6f,
+                0.006f + hash(i * 83.19 + 3.9) * 0.015f,
+                0.15f + hash(i * 97.41 + 8.3) * 0.34f,
+                hash(i * 113.7 + 4.1), // focalDepth (0=sharp, 1=soft DoF)
+                7.3f + hash(i * 131.9 + 9.5) * 6.8f, // prime-like varied period (no robotic sync)
             )
         }
 
-        // 38 deterministic clinging micro-beads on glass (xFrac, yFrac, rScale, aspect)
-        private val microBeads = Array(38) { i ->
+        // Reusable per-frame arrays for zero-GC drop merging & absorption physics
+        private val dropBaseX = FloatArray(18)
+        private val dropCx = FloatArray(18)
+        private val dropCy = FloatArray(18)
+        private val dropRx = FloatArray(18)
+        private val dropRy = FloatArray(18)
+        private val dropTrailLen = FloatArray(18)
+        private val dropAbsorbed = IntArray(18)
+
+        // 52 varied small/medium/large clinging droplets on glass: [xFrac, yFrac, rScale, aspect, focalDepth]
+        private val microBeads = Array(52) { i ->
             fun hash(s: Double): Float {
                 val v = sin(s) * 28461.9123
                 return (v - floor(v)).toFloat()
             }
+            val sz = hash(i * 59.37 + 27.8)
+            val rScale = 0.28f + sz * sz * 1.18f
             floatArrayOf(
-                0.04f + hash(i * 17.13 + 9.2) * 0.92f,
-                0.05f + hash(i * 37.81 + 19.4) * 0.90f,
-                0.36f + hash(i * 59.37 + 27.8) * 0.88f,
-                1.05f + hash(i * 79.29 + 13.5) * 0.35f,
+                0.03f + hash(i * 17.13 + 9.2) * 0.94f,
+                0.04f + hash(i * 37.81 + 19.4) * 0.92f,
+                rScale,
+                1.02f + hash(i * 79.29 + 13.5) * 0.38f,
+                hash(i * 101.3 + 5.7), // focalDepth for realistic camera DoF
             )
         }
 
@@ -691,7 +740,10 @@ object ShareRenderers {
             glowAmt: Float,
             refractScale: Float,
             blurSrc: IntArray?,
+            blurW: Int,
+            blurH: Int,
             blurMix: Float,
+            dofSoftness: Float = 0f,
             tintColor: Int = 0,
             tintStrength: Float = 0f,
             inverted: Boolean = false,
@@ -753,45 +805,49 @@ object ShareRenderers {
 
                     val r = sqrt(r2)
                     val nz = sqrt((1f - r2).coerceAtLeast(0.001f))
-                    val edgeAlpha = ((1f - r) / 0.12f).coerceIn(0f, 1f) * opacity
+                    val feather = 0.12f + dofSoftness * 0.26f
+                    val edgeAlpha = ((1f - r) / feather).coerceIn(0f, 1f) * opacity
                     if (edgeAlpha <= 0.01f) continue
 
                     // True Snell's-law convex lens refraction with subtle RGB chromatic dispersion
-                    val bend = (1f - nz * 0.35f) * (1.22f + r2 * 0.92f)
+                    val bend = (1f - nz * 0.35f) * (1.18f + r2 * 0.88f)
                     val dxRef = nx * refractX * bend
                     val dyRef = ny * refractY * bend
-                    var rIn = sampleBilinearChannel(src, w, h, px - dxRef * 1.05f, py - dyRef * 1.05f, 16)
+                    var rIn = sampleBilinearChannel(src, w, h, px - dxRef * 1.04f, py - dyRef * 1.04f, 16)
                     var gIn = sampleBilinearChannel(src, w, h, px - dxRef, py - dyRef, 8)
-                    var bIn = sampleBilinearChannel(src, w, h, px - dxRef * 0.95f, py - dyRef * 0.95f, 0)
+                    var bIn = sampleBilinearChannel(src, w, h, px - dxRef * 0.96f, py - dyRef * 0.96f, 0)
 
-                    if (blurSrc != null && blurMix > 0.02f) {
-                        val sxB = (px - dxRef).roundToInt().coerceIn(0, w - 1)
-                        val syB = (py - dyRef).roundToInt().coerceIn(0, h - 1)
-                        val bp = blurSrc[syB * w + sxB]
+                    if (blurSrc != null && blurW > 0 && blurH > 0 && blurMix > 0.02f) {
+                        val bxS = ((px - dxRef) * blurW / w).roundToInt().coerceIn(0, blurW - 1)
+                        val byS = ((py - dyRef) * blurH / h).roundToInt().coerceIn(0, blurH - 1)
+                        val bp = blurSrc[byS * blurW + bxS]
                         rIn += (((bp ushr 16) and 0xFF) - rIn) * blurMix
                         gIn += (((bp ushr 8) and 0xFF) - gIn) * blurMix
                         bIn += ((bp and 0xFF) - bIn) * blurMix
                     }
 
                     val luma = (rIn * 0.299f + gIn * 0.587f + bIn * 0.114f) / 255f
+                    // Ambient light coupling: natural soft reflections on dark glass, luminous caustics over lit petals/text
+                    val lightCoupling = 0.24f + luma * 0.76f
 
                     // 1) Deep dark Total Internal Reflection (TIR) crescent on upper-right shadow side
                     val tirDir = ((-ny * 0.72f * gravSign + nx * 0.55f) + 0.18f).coerceIn(0f, 1f)
                     val tirRim = ((r - 0.34f) / 0.66f).coerceIn(0f, 1f)
-                    val darkMult = 1f - tirRim * tirDir * 0.86f
+                    val darkMult = 1f - tirRim * tirDir * (0.82f - dofSoftness * 0.20f)
 
-                    // 2) Signature crisp bright inner caustic crescent along lower-left meniscus
-                    val cBand = (1f - kotlin.math.abs(r - 0.80f) / 0.22f).coerceIn(0f, 1f)
+                    // 2) Natural refractive caustic crescent along lower-left inner meniscus
+                    val cBand = (1f - kotlin.math.abs(r - 0.80f) / (0.22f + dofSoftness * 0.12f)).coerceIn(0f, 1f)
                     val cArc = (ny * 0.85f * gravSign - nx * 0.38f).coerceIn(0f, 1f)
-                    val causticGlint = (cBand * cBand) * (cArc * cArc) * (135f + luma * 145f + glowAmt * 55f)
+                    val causticGlint = (cBand * cBand) * (cArc * cArc) * (150f * lightCoupling + glowAmt * 42f)
 
-                    // 3) Razor-sharp Blinn-Phong studio specular pinpoint on upper-left
+                    // 3) Soft camera-accurate Blinn-Phong specular catchlight on upper-left
                     val specDx = nx + 0.36f
                     val specDy = ny + 0.38f * gravSign
                     val specD2 = specDx * specDx + specDy * specDy
-                    val spec = if (specD2 < 0.055f) {
-                        val s = 1f - specD2 / 0.055f
-                        s * s * s * (92f + luma * 155f + glowAmt * 65f)
+                    val specRad = 0.055f + dofSoftness * 0.045f
+                    val spec = if (specD2 < specRad) {
+                        val s = 1f - specD2 / specRad
+                        s * s * s * (135f * lightCoupling + glowAmt * 45f) * (1f - dofSoftness * 0.35f)
                     } else 0f
 
                     // 4) Subtle dark outer contact outline at very edge of dome
@@ -914,10 +970,10 @@ object ShareRenderers {
                     // High-contrast 3D glass bevel: deep dark TIR trough on right, crisp pure-white highlight ridge on left
                     val darkTrough = 1f - (nx + 0.05f).coerceIn(0f, 1f) * (nx + 0.05f).coerceIn(0f, 1f) * 0.82f
                     val caustic = 1f + (-nx - 0.10f).coerceIn(0f, 1f) * (0.52f + luma * 0.52f + glowAmt * 0.28f)
-                    val specCore = (1f - kotlin.math.abs(nx + 0.56f) / 0.28f).coerceIn(0f, 1f)
-                    val spec = (specCore * specCore * specCore) * (48f + luma * 205f + glowAmt * 65f)
-                    val rim2Core = (1f - kotlin.math.abs(nx - 0.80f) / 0.18f).coerceIn(0f, 1f)
-                    val rim2 = (rim2Core * rim2Core) * (16f + luma * 62f + glowAmt * 25f)
+                    val specCore = (1f - kotlin.math.abs(nx + 0.56f) / 0.30f).coerceIn(0f, 1f)
+                    val spec = (specCore * specCore * specCore) * (22f + luma * 185f + glowAmt * 38f)
+                    val rim2Core = (1f - kotlin.math.abs(nx - 0.80f) / 0.20f).coerceIn(0f, 1f)
+                    val rim2 = (rim2Core * rim2Core) * (8f + luma * 52f + glowAmt * 18f)
 
                     var rOutF = rIn * darkTrough * caustic + spec + rim2
                     var gOutF = gIn * darkTrough * caustic + spec + rim2
@@ -951,7 +1007,6 @@ object ShareRenderers {
             val unit = min(wf, hf)
             val style = config.rainStyle
 
-            // 6 exact manual controls (all 0.0..1.0 representing 0%..100%)
             val intensity = config.rainIntensity.coerceIn(0f, 1f)
             val speedPct = config.rainSpeed.coerceIn(0f, 1f)
             val sizePct = config.rainSize.coerceIn(0f, 1f)
@@ -964,75 +1019,183 @@ object ShareRenderers {
                 return
             }
 
-            // Map 0..100% Kecepatan & Ukuran to realistic optical glass physics
-            val speedFactor = speedPct * 2.4f
-            val sizeFactor = 0.42f + sizePct * 1.18f
+            val speedFactor = speedPct * 2.3f
+            val sizeFactor = 0.42f + sizePct * 1.15f
 
             val outBmp = ensurePixelBuffers(w, h)
             baseBmp.getPixels(srcPixels, 0, w, 0, 0, w, h)
             System.arraycopy(srcPixels, 0, dstPixels, 0, srcPixels.size)
 
-            // Wet glass surface condensation veil for Efek Kaca Basah (or high Blur)
+            // Fast 1/4-res optical defocus buffer (16x faster than full-res blur, used for camera Depth of Field & Wet Glass)
             val isWetGlass = style == RainAnimationStyle.KACA_BASAH
             val effectiveBlur = if (isWetGlass) (0.28f + blurAmt * 0.72f).coerceIn(0f, 1f) else blurAmt
             var blurSrcArr: IntArray? = null
-            if (effectiveBlur > 0.06f || isWetGlass) {
-                val bSmall = runCatching { Gfx.blurred(baseBmp, 4f + effectiveBlur * 16f, keepSize = true) }.getOrNull()
-                if (bSmall != null && bSmall.width == w && bSmall.height == h) {
-                    if (blurPixels.size != w * h) blurPixels = IntArray(w * h)
-                    bSmall.getPixels(blurPixels, 0, w, 0, 0, w, h)
-                    blurSrcArr = blurPixels
-                    if (bSmall !== baseBmp) runCatching { bSmall.recycle() }
+            val bW = (w / 4).coerceAtLeast(32)
+            val bH = (h / 4).coerceAtLeast(32)
+            if (effectiveBlur > 0.04f || isWetGlass || intensity > 0.15f) {
+                val scaled = runCatching { Bitmap.createScaledBitmap(baseBmp, bW, bH, true) }.getOrNull()
+                if (scaled != null) {
+                    val blurredSmall = runCatching {
+                        Gfx.blurred(scaled, (2.5f + effectiveBlur * 8f), keepSize = true)
+                    }.getOrNull() ?: scaled
+                    if (blurredSmall.width == bW && blurredSmall.height == bH) {
+                        if (blurPixels.size != bW * bH) blurPixels = IntArray(bW * bH)
+                        blurredSmall.getPixels(blurPixels, 0, bW, 0, 0, bW, bH)
+                        blurW = bW
+                        blurH = bH
+                        blurSrcArr = blurPixels
+                    }
+                    if (blurredSmall !== scaled) runCatching { blurredSmall.recycle() }
+                    if (scaled !== baseBmp) runCatching { scaled.recycle() }
                 }
             }
 
-            if (isWetGlass && blurSrcArr != null) {
-                val wetMix = (0.16f + effectiveBlur * 0.34f) * opacity
-                val mistLift = (8f * opacity * (0.4f + glowAmt * 0.6f)).roundToInt()
-                for (k in dstPixels.indices) {
-                    val sp = srcPixels[k]
-                    val bp = blurSrcArr[k]
-                    val sr = (sp ushr 16) and 0xFF
-                    val sg = (sp ushr 8) and 0xFF
-                    val sb = sp and 0xFF
-                    val br = (bp ushr 16) and 0xFF
-                    val bg = (bp ushr 8) and 0xFF
-                    val bb = bp and 0xFF
-                    val mr = (sr + (br - sr) * wetMix + mistLift).roundToInt().coerceIn(0, 255)
-                    val mg = (sg + (bg - sg) * wetMix + mistLift).roundToInt().coerceIn(0, 255)
-                    val mb = (sb + (bb - sb) * wetMix + mistLift + 2).roundToInt().coerceIn(0, 255)
-                    dstPixels[k] = (0xFF shl 24) or (mr shl 16) or (mg shl 8) or mb
+            // Subtle wet-glass condensation veil for Efek Kaca Basah
+            if (isWetGlass && blurSrcArr != null && blurW > 0 && blurH > 0) {
+                val wetMix = (0.14f + effectiveBlur * 0.30f) * opacity
+                val mistLift = (5f * opacity * (0.4f + glowAmt * 0.6f)).roundToInt()
+                for (py in 0 until h) {
+                    val by = (py * blurH / h).coerceIn(0, blurH - 1)
+                    val rowOff = py * w
+                    val bRowOff = by * blurW
+                    for (px in 0 until w) {
+                        val bx = (px * blurW / w).coerceIn(0, blurW - 1)
+                        val k = rowOff + px
+                        val sp = srcPixels[k]
+                        val bp = blurSrcArr[bRowOff + bx]
+                        val sr = (sp ushr 16) and 0xFF
+                        val sg = (sp ushr 8) and 0xFF
+                        val sb = sp and 0xFF
+                        val br = (bp ushr 16) and 0xFF
+                        val bg = (bp ushr 8) and 0xFF
+                        val bb = bp and 0xFF
+                        val mr = (sr + (br - sr) * wetMix + mistLift).roundToInt().coerceIn(0, 255)
+                        val mg = (sg + (bg - sg) * wetMix + mistLift).roundToInt().coerceIn(0, 255)
+                        val mb = (sb + (bb - sb) * wetMix + mistLift + 1).roundToInt().coerceIn(0, 255)
+                        dstPixels[k] = (0xFF shl 24) or (mr shl 16) or (mg shl 8) or mb
+                    }
                 }
             }
 
             val refractStrength = when (style) {
-                RainAnimationStyle.BUTIRAN_AIR -> 2.65f
-                RainAnimationStyle.TETESAN_MENGALIR -> 2.75f
-                RainAnimationStyle.KACA_BASAH -> 2.15f
-                else -> 2.45f
+                RainAnimationStyle.BUTIRAN_AIR -> 2.55f
+                RainAnimationStyle.TETESAN_MENGALIR -> 2.65f
+                RainAnimationStyle.KACA_BASAH -> 2.10f
+                else -> 2.40f
             }
 
-            // 1. Clinging organic water beads on glass
-            val beadRatio = when (style) {
-                RainAnimationStyle.HUJAN_DI_KACA -> 0.85f
-                RainAnimationStyle.BUTIRAN_AIR -> 1.00f
-                RainAnimationStyle.ALIRAN_AIR_KACA -> 0.35f
-                RainAnimationStyle.TETESAN_MENGALIR -> 0.45f
-                RainAnimationStyle.KACA_BASAH -> 1.00f
-                RainAnimationStyle.JEJAK_ALIRAN_HUJAN -> 0.45f
+            // Precompute sliding drop trajectories first so clinging beads can physically merge & be absorbed
+            val dropRatio = when (style) {
+                RainAnimationStyle.HUJAN_DI_KACA -> 0.80f
+                RainAnimationStyle.BUTIRAN_AIR -> 0.22f
+                RainAnimationStyle.ALIRAN_AIR_KACA -> 0.94f
+                RainAnimationStyle.TETESAN_MENGALIR -> 0.56f
+                RainAnimationStyle.KACA_BASAH -> 0.30f
+                RainAnimationStyle.JEJAK_ALIRAN_HUJAN -> 1.00f
             }
-            val targetBeads = (microBeads.size * intensity * beadRatio).roundToInt().coerceIn(4, microBeads.size)
+            val dropCount = (opticalDrops.size * intensity * dropRatio).roundToInt().coerceIn(2, opticalDrops.size)
+
+            val trailMul = when (style) {
+                RainAnimationStyle.HUJAN_DI_KACA -> 1.05f
+                RainAnimationStyle.BUTIRAN_AIR -> 0.14f
+                RainAnimationStyle.ALIRAN_AIR_KACA -> 1.95f
+                RainAnimationStyle.TETESAN_MENGALIR -> 0.72f
+                RainAnimationStyle.KACA_BASAH -> 0.48f
+                RainAnimationStyle.JEJAK_ALIRAN_HUJAN -> 2.35f
+            }
+            val dropSizeBoost = when (style) {
+                RainAnimationStyle.TETESAN_MENGALIR -> 1.24f
+                RainAnimationStyle.ALIRAN_AIR_KACA -> 0.85f
+                RainAnimationStyle.JEJAK_ALIRAN_HUJAN -> 0.82f
+                else -> 1.0f
+            }
+
+            for (i in 0 until dropCount) {
+                val d = opticalDrops[i]
+                val bx = d[0] * wf
+                val dropSpeed = d[1]
+                val phase = d[2]
+                val rScale = d[3]
+                val freq = d[4]
+                val ampPx = d[5] * unit * (if (style == RainAnimationStyle.ALIRAN_AIR_KACA) 1.40f else 1.18f)
+                val trailFrac = d[6] * trailMul
+                val periodSec = d[8]
+
+                val uRaw = rainProgress(phase, speedFactor * dropSpeed * 10.5f, tSec, periodSec)
+                // Natural gravity acceleration + organic stick-slip hesitation
+                val gravEase = uRaw * (0.82f + 0.18f * uRaw)
+                val stickSlip = (gravEase + 0.034f * sin(uRaw * 17.2f + i * 1.9f) + 0.013f * sin(uRaw * 35.1f + i * 3.3f))
+                    .coerceIn(0f, 1.06f)
+                val yNorm = stickSlip * 1.24f - 0.12f
+                val cy = yNorm * hf
+                val cx = meanderX(bx, yNorm, freq, ampPx, i)
+
+                val rx = unit * 0.0098f * rScale * sizeFactor * dropSizeBoost
+                val ry = rx * (1.26f + speedPct * 0.34f)
+                dropBaseX[i] = bx
+                dropCx[i] = cx
+                dropCy[i] = cy
+                dropRx[i] = rx
+                dropRy[i] = ry
+                dropTrailLen[i] = hf * trailFrac
+                dropAbsorbed[i] = 0
+            }
+
+            // 1. Clinging organic water beads with Depth of Field & physical absorption by passing drops
+            val beadRatio = when (style) {
+                RainAnimationStyle.HUJAN_DI_KACA -> 0.88f
+                RainAnimationStyle.BUTIRAN_AIR -> 1.00f
+                RainAnimationStyle.ALIRAN_AIR_KACA -> 0.38f
+                RainAnimationStyle.TETESAN_MENGALIR -> 0.50f
+                RainAnimationStyle.KACA_BASAH -> 1.00f
+                RainAnimationStyle.JEJAK_ALIRAN_HUJAN -> 0.48f
+            }
+            val targetBeads = (microBeads.size * intensity * beadRatio).roundToInt().coerceIn(6, microBeads.size)
             for (i in 0 until targetBeads) {
                 val b = microBeads[i]
-                val bx = b[0] * wf
-                val creep = if (speedFactor > 0.02f) (tSec * speedFactor * 0.004f * (i % 3)) % 0.08f else 0f
-                val by = ((b[1] + creep) % 0.96f) * hf
+                var bx = b[0] * wf
+                val creep = if (speedFactor > 0.02f) (tSec * speedFactor * 0.003f * (i % 3)) % 0.06f else 0f
+                var by = ((b[1] + creep) % 0.96f) * hf
                 val beadBoost = when (style) {
-                    RainAnimationStyle.BUTIRAN_AIR -> 1.28f
-                    RainAnimationStyle.KACA_BASAH -> 0.82f
+                    RainAnimationStyle.BUTIRAN_AIR -> 1.26f
+                    RainAnimationStyle.KACA_BASAH -> 0.84f
                     else -> 1.0f
                 }
-                val br = unit * 0.0058f * b[2] * sizeFactor * beadBoost
+                val br = unit * 0.0056f * b[2] * sizeFactor * beadBoost
+                val focalDepth = b[4]
+
+                // Check if any sliding drop just swept over or is merging with this clinging bead
+                var absorbed = false
+                for (di in 0 until dropCount) {
+                    val dcy = dropCy[di]
+                    val dtl = dropTrailLen[di]
+                    if (by <= dcy + dropRy[di] * 0.6f && by >= dcy - dtl * 0.92f) {
+                        val d = opticalDrops[di]
+                        val ampPx = d[5] * unit * (if (style == RainAnimationStyle.ALIRAN_AIR_KACA) 1.40f else 1.18f)
+                        val trailX = meanderX(dropBaseX[di], by / hf, d[4], ampPx, di)
+                        val hitDist = kotlin.math.abs(bx - trailX)
+                        if (hitDist < dropRx[di] * 1.25f + br * 0.6f) {
+                            absorbed = true
+                            dropAbsorbed[di]++
+                            break
+                        }
+                    } else if (by > dcy && by < dcy + dropRy[di] * 2.2f) {
+                        // Gentle surface-tension pull just before two droplets coalesce
+                        val dx = dropCx[di] - bx
+                        val dy = dcy - by
+                        val dist = hypot(dx, dy)
+                        val mergeR = (dropRx[di] + br) * 1.55f
+                        if (dist < mergeR && dist > 1f) {
+                            val pull = (1f - dist / mergeR) * 0.35f
+                            bx += dx * pull
+                            by += dy * pull
+                        }
+                    }
+                }
+                if (absorbed) continue
+
+                val dofSoft = (focalDepth * (0.28f + effectiveBlur * 0.55f)).coerceIn(0f, 0.85f)
+                val beadBlurMix = (effectiveBlur * 0.55f + focalDepth * 0.38f).coerceIn(0f, 0.92f)
                 refractDropletPixels(
                     src = srcPixels,
                     dst = dstPixels,
@@ -1043,108 +1206,53 @@ object ShareRenderers {
                     rx = br,
                     ry = br * b[3],
                     seedIdx = i + 7,
-                    opacity = opacity * 0.92f,
+                    opacity = opacity * (0.90f - dofSoft * 0.22f),
                     glowAmt = glowAmt,
-                    refractScale = refractStrength * 0.92f,
+                    refractScale = refractStrength * (0.94f - dofSoft * 0.18f),
                     blurSrc = if (isWetGlass) null else blurSrcArr,
-                    blurMix = if (isWetGlass) 0f else effectiveBlur * 0.75f,
+                    blurW = blurW,
+                    blurH = blurH,
+                    blurMix = if (isWetGlass) 0f else beadBlurMix,
+                    dofSoftness = dofSoft,
                 )
             }
 
-            // Extra fine condensation micro-beads for Efek Kaca Basah & Butiran Air
-            if (style == RainAnimationStyle.KACA_BASAH || style == RainAnimationStyle.BUTIRAN_AIR) {
-                val extraCount = (36 * intensity).roundToInt().coerceIn(8, 36)
-                for (i in 0 until extraCount) {
-                    val s = snowSeeds[i]
-                    val cx = s[0] * wf
-                    val cy = s[1] * hf
-                    val br = unit * (if (style == RainAnimationStyle.BUTIRAN_AIR) 0.0064f else 0.0042f) * s[3] * sizeFactor
-                    refractDropletPixels(
-                        src = srcPixels,
-                        dst = dstPixels,
-                        w = w,
-                        h = h,
-                        cx = cx,
-                        cy = cy,
-                        rx = br,
-                        ry = br * 1.12f,
-                        seedIdx = i + 61,
-                        opacity = opacity * 0.88f,
-                        glowAmt = glowAmt,
-                        refractScale = refractStrength * 0.90f,
-                        blurSrc = if (isWetGlass) null else blurSrcArr,
-                        blurMix = if (isWetGlass) 0f else effectiveBlur * 0.65f,
-                    )
-                }
-            }
-
-            // 2. Sliding optical droplets & sinuous glass rivulets tailored per preset
-            val dropRatio = when (style) {
-                RainAnimationStyle.HUJAN_DI_KACA -> 0.82f
-                RainAnimationStyle.BUTIRAN_AIR -> 0.25f
-                RainAnimationStyle.ALIRAN_AIR_KACA -> 0.95f
-                RainAnimationStyle.TETESAN_MENGALIR -> 0.58f
-                RainAnimationStyle.KACA_BASAH -> 0.32f
-                RainAnimationStyle.JEJAK_ALIRAN_HUJAN -> 1.00f
-            }
-            val dropCount = (opticalDrops.size * intensity * dropRatio).roundToInt().coerceIn(2, opticalDrops.size)
-
-            val trailMul = when (style) {
-                RainAnimationStyle.HUJAN_DI_KACA -> 1.05f
-                RainAnimationStyle.BUTIRAN_AIR -> 0.16f
-                RainAnimationStyle.ALIRAN_AIR_KACA -> 1.95f
-                RainAnimationStyle.TETESAN_MENGALIR -> 0.72f
-                RainAnimationStyle.KACA_BASAH -> 0.50f
-                RainAnimationStyle.JEJAK_ALIRAN_HUJAN -> 2.35f
-            }
-            val dropSizeBoost = when (style) {
-                RainAnimationStyle.TETESAN_MENGALIR -> 1.24f
-                RainAnimationStyle.ALIRAN_AIR_KACA -> 0.86f
-                RainAnimationStyle.JEJAK_ALIRAN_HUJAN -> 0.82f
-                else -> 1.0f
-            }
-
+            // 2. Render sliding hero droplets (visibly swollen when they merge with absorbed beads) + variable water trails
             for (i in 0 until dropCount) {
                 val d = opticalDrops[i]
-                val baseX = d[0] * wf
-                val dropSpeed = d[1]
-                val phase = d[2]
-                val rScale = d[3]
+                val bx = dropBaseX[i]
+                val cx = dropCx[i]
+                val cy = dropCy[i]
+                val swell = (1f + dropAbsorbed[i] * 0.09f).coerceAtMost(1.42f)
+                val rx = dropRx[i] * swell
+                val ry = dropRy[i] * swell
+                val trailLen = dropTrailLen[i]
                 val freq = d[4]
-                val ampPx = d[5] * unit * (if (style == RainAnimationStyle.ALIRAN_AIR_KACA) 1.45f else 1.20f)
-                val trailFrac = d[6] * trailMul
+                val ampPx = d[5] * unit * (if (style == RainAnimationStyle.ALIRAN_AIR_KACA) 1.40f else 1.18f)
+                val focalDepth = d[7]
+                val dofSoft = (focalDepth * (0.18f + effectiveBlur * 0.48f)).coerceIn(0f, 0.72f)
+                val dropBlurMix = (effectiveBlur * 0.52f + focalDepth * 0.30f).coerceIn(0f, 0.85f)
 
-                val uRaw = rainProgress(phase, speedFactor * dropSpeed * 10.5f, tSec, 9.5f)
-                val stickSlip = (uRaw + 0.036f * sin(uRaw * 18.8495f + i * 1.9f) + 0.014f * sin(uRaw * 37.699f + i * 3.3f))
-                    .coerceIn(0f, 1.05f)
-                val yNorm = stickSlip * 1.24f - 0.12f
-                val cy = yNorm * hf
-                val cx = meanderX(baseX, yNorm, freq, ampPx, i)
-
-                val rx = unit * 0.0102f * rScale * sizeFactor * dropSizeBoost
-                val ry = rx * (1.28f + speedPct * 0.35f)
-                val trailLen = hf * trailFrac
-
-                // Sinuous optical glass rivulet behind the drop
+                // Natural variable-width water trail left behind the drop
                 if (trailLen >= 6f && style != RainAnimationStyle.BUTIRAN_AIR) {
                     refractWetTrailPixels(
                         src = srcPixels,
                         dst = dstPixels,
                         w = w,
                         h = h,
-                        baseX = baseX,
+                        baseX = bx,
                         headY = cy - ry * 0.42f,
                         trailLen = trailLen,
-                        maxHalfW = rx * (if (style == RainAnimationStyle.ALIRAN_AIR_KACA || style == RainAnimationStyle.JEJAK_ALIRAN_HUJAN) 0.54f else 0.44f),
+                        maxHalfW = rx * (if (style == RainAnimationStyle.ALIRAN_AIR_KACA || style == RainAnimationStyle.JEJAK_ALIRAN_HUJAN) 0.50f else 0.40f),
                         freq = freq,
                         ampPx = ampPx,
                         seedIdx = i,
-                        opacity = opacity * 0.94f,
+                        opacity = opacity * 0.90f,
                         glowAmt = glowAmt,
                     )
                 }
 
-                // Lingering organic micro-beads along the wet trail
+                // Tiny lingering trail droplets left behind along the wet track
                 val trailBeads = when (style) {
                     RainAnimationStyle.BUTIRAN_AIR -> 0
                     RainAnimationStyle.JEJAK_ALIRAN_HUJAN -> 5
@@ -1154,23 +1262,26 @@ object ShareRenderers {
                 for (mb in 1..trailBeads) {
                     val by = cy - (ry + trailLen * (mb * (0.85f / (trailBeads + 1))))
                     if (by in 0f..hf) {
-                        val bx = meanderX(baseX, by / hf, freq, ampPx, i)
-                        val br = rx * (0.38f - mb * 0.04f).coerceAtLeast(0.18f)
+                        val tbx = meanderX(bx, by / hf, freq, ampPx, i)
+                        val br = rx * (0.36f - mb * 0.04f).coerceAtLeast(0.16f)
                         refractDropletPixels(
                             src = srcPixels,
                             dst = dstPixels,
                             w = w,
                             h = h,
-                            cx = bx,
+                            cx = tbx,
                             cy = by,
                             rx = br,
                             ry = br * 1.18f,
                             seedIdx = i * 5 + mb,
-                            opacity = opacity * (0.84f - mb * 0.10f).coerceAtLeast(0.30f),
-                            glowAmt = glowAmt * 0.80f,
-                            refractScale = refractStrength * 0.90f,
+                            opacity = opacity * (0.80f - mb * 0.10f).coerceAtLeast(0.28f),
+                            glowAmt = glowAmt * 0.75f,
+                            refractScale = refractStrength * 0.88f,
                             blurSrc = if (isWetGlass) null else blurSrcArr,
-                            blurMix = if (isWetGlass) 0f else effectiveBlur * 0.75f,
+                            blurW = blurW,
+                            blurH = blurH,
+                            blurMix = if (isWetGlass) 0f else dropBlurMix,
+                            dofSoftness = dofSoft * 0.8f,
                         )
                     }
                 }
@@ -1191,7 +1302,10 @@ object ShareRenderers {
                         glowAmt = glowAmt,
                         refractScale = refractStrength,
                         blurSrc = if (isWetGlass) null else blurSrcArr,
-                        blurMix = if (isWetGlass) 0f else effectiveBlur * 0.75f,
+                        blurW = blurW,
+                        blurH = blurH,
+                        blurMix = if (isWetGlass) 0f else dropBlurMix,
+                        dofSoftness = dofSoft,
                     )
                 }
             }
@@ -1640,48 +1754,82 @@ object ShareRenderers {
             val tSec = tMs / 1000f
             val rect = RectF(0f, 0f, wf, hf)
 
-            // 1. Vibrant ambient blurred background (Preset / Sampul Blur / Foto)
+            // 1. Deep studio backdrop + subtle overhead spotlight & ground reflection (matching reference)
             val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
             if (config.appleBgMode == AppleBgMode.PRESET || blurredBg == null) {
-                bgPaint.shader = LinearGradient(
-                    0f,
-                    0f,
-                    wf * 0.45f,
-                    hf,
-                    config.applePreset.topColor,
-                    config.applePreset.bottomColor,
-                    Shader.TileMode.CLAMP,
-                )
-                canvas.drawRect(rect, bgPaint)
+                canvas.drawColor(0xFF07080B.toInt())
+                // Subtle tinted preset atmosphere blended softly into deep obsidian studio dark
+                val presetTint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        0f,
+                        0f,
+                        0f,
+                        hf,
+                        Gfx.withAlpha(config.applePreset.topColor, 0.24f),
+                        Gfx.withAlpha(config.applePreset.bottomColor, 0.20f),
+                        Shader.TileMode.CLAMP,
+                    )
+                }
+                canvas.drawRect(rect, presetTint)
             } else {
                 Gfx.drawCrop(canvas, blurredBg, rect, bgPaint)
             }
 
-            val darkPaint = Paint().apply { color = Gfx.withAlpha(Color.BLACK, config.appleBgDarken.coerceIn(0f, 0.85f)) }
+            // Darken overlay
+            val darkPaint = Paint().apply { color = Gfx.withAlpha(Color.BLACK, (0.28f + config.appleBgDarken * 0.62f).coerceIn(0f, 0.90f)) }
             canvas.drawRect(rect, darkPaint)
 
+            // Soft overhead studio spotlight beam from top-center
+            val spotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = RadialGradient(
+                    wf * 0.5f,
+                    hf * 0.02f,
+                    hf * 0.52f,
+                    intArrayOf(0x36D8E4F8, 0x12A0B0C8, Color.TRANSPARENT),
+                    floatArrayOf(0f, 0.45f, 1f),
+                    Shader.TileMode.CLAMP,
+                )
+            }
+            canvas.drawRect(rect, spotPaint)
+
             // Subtle smooth breathing drift
-            val driftY = sin(tSec * 0.7f) * hf * 0.0035f
+            val driftY = sin(tSec * 0.7f) * hf * 0.0028f
             val showLyrics = config.showAppleLyrics && syncedLines.isNotEmpty()
 
-            // 2. Iconic dark smoked frosted-glass iOS Now Playing squircle card (matching reference image 2)
-            val cardW = wf * 0.835f
-            val cardH = if (showLyrics) hf * 0.79f else hf * 0.735f
+            // 2. Main vertical dark frosted-glass panel (exact proportions & thin gray border from reference)
+            val cardW = wf * 0.80f
+            val cardH = if (showLyrics) hf * 0.785f else hf * 0.705f
             val cardL = (wf - cardW) * 0.5f
-            val cardT = (hf - cardH) * 0.49f + driftY
+            val cardT = (hf - cardH) * 0.50f + driftY
             val cardRect = RectF(cardL, cardT, cardL + cardW, cardT + cardH)
-            val cardCorner = wf * 0.092f
+            val cardCorner = wf * 0.054f
 
-            // Soft drop shadow behind card
+            // Soft warm ambient reflection glow on dark tabletop beneath the card
+            val floorGlow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = RadialGradient(
+                    wf * 0.5f,
+                    cardRect.bottom + hf * 0.03f,
+                    cardW * 0.72f,
+                    intArrayOf(0x28906E4E, 0x0E503B28, Color.TRANSPARENT),
+                    floatArrayOf(0f, 0.55f, 1f),
+                    Shader.TileMode.CLAMP,
+                )
+            }
+            canvas.drawOval(
+                RectF(cardL - cardW * 0.12f, cardRect.bottom - hf * 0.04f, cardRect.right + cardW * 0.12f, cardRect.bottom + hf * 0.12f),
+                floorGlow,
+            )
+
+            // Crisp soft drop shadow beneath card
             val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = 0x55000000
-                setShadowLayer(wf * 0.045f, 0f, wf * 0.018f, 0x77000000)
+                color = 0x66000000
+                setShadowLayer(wf * 0.040f, 0f, wf * 0.020f, 0x88000000)
             }
             canvas.drawRoundRect(cardRect, cardCorner, cardCorner, shadowPaint)
 
-            // Deep dark smoked obsidian glass fill (higher appleCardBlur = richer frosted tint)
-            val darkGlassTop = (0.64f + config.appleCardBlur * 0.22f).coerceIn(0.55f, 0.88f)
-            val darkGlassBot = (0.76f + config.appleCardBlur * 0.16f).coerceIn(0.68f, 0.94f)
+            // Dark translucent glass fill with subtle frosted gradient
+            val glassTopA = (0.68f + config.appleCardBlur * 0.20f).coerceIn(0.58f, 0.88f)
+            val glassBotA = (0.76f + config.appleCardBlur * 0.16f).coerceIn(0.66f, 0.92f)
             val cardFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 shader = LinearGradient(
                     cardL,
@@ -1689,8 +1837,8 @@ object ShareRenderers {
                     cardL,
                     cardT + cardH,
                     intArrayOf(
-                        Gfx.withAlpha(0xFF14151A.toInt(), darkGlassTop),
-                        Gfx.withAlpha(0xFF0E0F13.toInt(), darkGlassBot),
+                        Gfx.withAlpha(0xFF23252B.toInt(), glassTopA),
+                        Gfx.withAlpha(0xFF19191D.toInt(), glassBotA),
                     ),
                     floatArrayOf(0f, 1f),
                     Shader.TileMode.CLAMP,
@@ -1698,21 +1846,34 @@ object ShareRenderers {
             }
             canvas.drawRoundRect(cardRect, cardCorner, cardCorner, cardFill)
 
-            // Delicate translucent glass edge sheen
+            // Thin translucent gray-white glass border (exact reference look)
             val cardStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
-                strokeWidth = max(1.2f, wf * 0.0020f)
-                color = 0x26FFFFFF
+                strokeWidth = max(1.4f, wf * 0.0022f)
+                color = 0x52FFFFFF
             }
             canvas.drawRoundRect(cardRect, cardCorner, cardCorner, cardStroke)
 
-            // 3. Large full-width rounded square album art sitting cleanly at top of card
-            val artPad = cardW * 0.072f
-            val artSize = cardW - artPad * 2f
-            val artL = cardL + artPad
-            val artT = cardT + artPad
-            val artRect = RectF(artL, artT, artL + artSize, artT + artSize)
-            val artCorner = artSize * 0.055f
+            val padX = cardW * 0.090f
+            val contentL = cardL + padX
+            val contentW = cardW - padX * 2f
+            val contentR = contentL + contentW
+
+            // 3. Top status bar inside the glass panel: Time (left) + Signal, Wi-Fi, Battery (right)
+            val statusY = cardT + cardH * 0.062f
+            val timeStatusPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0xE8FFFFFF.toInt()
+                typeface = uiMed
+                textSize = wf * 0.031f
+            }
+            canvas.drawText(statusTimeStr, contentL, statusY, timeStatusPaint)
+            drawStatusIcons(canvas, rightX = contentR, centerY = statusY - wf * 0.011f, unit = wf * 0.025f)
+
+            // 4. Large rounded square album artwork
+            val artSize = contentW
+            val artT = statusY + cardH * 0.026f
+            val artRect = RectF(contentL, artT, contentL + artSize, artT + artSize)
+            val artCorner = artSize * 0.046f
             val artClip = Path().apply { addRoundRect(artRect, artCorner, artCorner, Path.Direction.CW) }
             canvas.save()
             canvas.clipPath(artClip)
@@ -1723,209 +1884,288 @@ object ShareRenderers {
             }
             canvas.restore()
 
-            // 4. Metadata block: muted device/app label ("VALORA"), bold Title + AirPlay icon on right, Artist + Verified Badge
-            val devicePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = 0x8AFFFFFF.toInt()
-                typeface = uiMed
-                textSize = wf * 0.026f
-            }
+            // 5. Title (bold white), Artist (smaller clean light white) + Star Favorite button on the right
+            val starBtnR = wf * 0.032f
+            val textMaxW = (contentW - starBtnR * 2f - wf * 0.028f).coerceAtLeast(100f)
+
             val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.WHITE
                 typeface = uiBold
-                textSize = wf * 0.044f
+                textSize = wf * 0.043f
             }
             val artistPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = 0xC8FFFFFF.toInt()
+                color = 0xCCFFFFFF.toInt()
                 typeface = uiMed
                 textSize = wf * 0.034f
             }
 
-            val deviceY = artRect.bottom + cardH * 0.042f
-            canvas.drawText("VALORA", artL, deviceY, devicePaint)
+            val titleY = artRect.bottom + cardH * (if (showLyrics) 0.056f else 0.068f)
+            canvas.drawText(ellipsize(title.ifBlank { "VALORA" }, titlePaint, textMaxW), contentL, titleY, titlePaint)
 
-            val airplaySize = wf * 0.052f
-            val titleMaxW = (artSize - airplaySize - wf * 0.03f).coerceAtLeast(100f)
-            val titleY = deviceY + wf * 0.046f
-            canvas.drawText(ellipsize(title.ifBlank { "VALORA" }, titlePaint, titleMaxW), artL, titleY, titlePaint)
-
-            // Iconic AirPlay / Audio Output icon on the right side aligned with title/artist
-            val airplayCx = artL + artSize - airplaySize * 0.45f
-            val airplayCy = titleY - wf * 0.008f
-            drawAirPlayIcon(canvas, airplayCx, airplayCy, airplaySize * 0.50f)
-
-            val appleArtistY = titleY + wf * 0.044f
+            val artistY = titleY + wf * 0.045f
             val handleText = config.username.trim().removePrefix("@")
-            val badgeR = artistPaint.textSize * 0.36f
-            val badgeGap = artistPaint.textSize * 0.28f
-            val handleReserve = if (handleText.isNotBlank()) artistPaint.measureText(" — $handleText") else 0f
+            val badgeR = artistPaint.textSize * 0.35f
+            val badgeGap = artistPaint.textSize * 0.26f
+            val handleReserve = if (handleText.isNotBlank()) artistPaint.measureText(" · $handleText") else 0f
             val badgeReserve = if (config.showVerifiedBadge) badgeR * 2f + badgeGap * 1.2f else 0f
-            val maxArtW = (titleMaxW - badgeReserve - handleReserve).coerceAtLeast(80f)
-            val drawnAppleArtist = ellipsize(artist, artistPaint, maxArtW)
-            canvas.drawText(drawnAppleArtist, artL, appleArtistY, artistPaint)
-            var artCursorX = artL + artistPaint.measureText(drawnAppleArtist)
-            if (config.showVerifiedBadge && drawnAppleArtist.isNotBlank()) {
+            val maxArtistW = (textMaxW - badgeReserve - handleReserve).coerceAtLeast(80f)
+            val drawnArtist = ellipsize(artist, artistPaint, maxArtistW)
+            canvas.drawText(drawnArtist, contentL, artistY, artistPaint)
+            var artCursorX = contentL + artistPaint.measureText(drawnArtist)
+            if (config.showVerifiedBadge && drawnArtist.isNotBlank()) {
                 val bx = artCursorX + badgeGap + badgeR
-                val by = appleArtistY - artistPaint.textSize * 0.32f
+                val by = artistY - artistPaint.textSize * 0.32f
                 drawVerifiedBadge(canvas, bx, by, badgeR)
                 artCursorX = bx + badgeR
             }
             if (handleText.isNotBlank()) {
-                val remW = (artL + artSize - artCursorX).coerceAtLeast(0f)
+                val remW = (contentL + textMaxW - artCursorX).coerceAtLeast(0f)
                 if (remW > artistPaint.textSize * 2f) {
-                    canvas.drawText(ellipsize(" — $handleText", artistPaint, remW), artCursorX, appleArtistY, artistPaint)
+                    canvas.drawText(ellipsize(" · $handleText", artistPaint, remW), artCursorX, artistY, artistPaint)
                 }
             }
+
+            // Star favorite button in subtle circular dark glass badge on right
+            val starCx = contentR - starBtnR
+            val starCy = (titleY + artistY) * 0.5f - wf * 0.012f
+            canvas.drawCircle(starCx, starCy, starBtnR, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x1EFFFFFF })
+            drawStarOutlineIcon(canvas, starCx, starCy, starBtnR * 0.56f)
 
             // Current song timestamp
             val songPosMs = ((if (config.fullSong) 0L else config.startMs) + tMs.toLong()).coerceAtMost(songDurationMs.coerceAtLeast(1000L))
 
-            // 5. Optional synced lyrics block right below artist name
-            var nextSectionTop = appleArtistY + cardH * 0.046f
+            // Optional synced lyrics block (cleanly tucked when LIRIK APPLE PLAYING is active)
+            var nextTop = artistY + cardH * 0.036f
             if (showLyrics) {
-                val divY = appleArtistY + cardH * 0.018f
-                val divPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = 0x20FFFFFF
-                    strokeWidth = max(1f, wf * 0.0016f)
-                }
-                canvas.drawLine(artL, divY, artL + artSize, divY, divPaint)
-
-                val lyricTop = divY + cardH * 0.016f
-                val lyricBoxH = cardH * 0.105f
+                val divY = artistY + cardH * 0.016f
+                canvas.drawLine(
+                    contentL,
+                    divY,
+                    contentR,
+                    divY,
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = 0x1EFFFFFF
+                        strokeWidth = max(1f, wf * 0.0015f)
+                    },
+                )
+                val lyricTop = divY + cardH * 0.014f
+                val lyricBoxH = cardH * 0.096f
                 val activeIdx = findActiveLineIndex(songPosMs)
                 val activeText = syncedLines.getOrNull(activeIdx)?.text.orEmpty()
                 val nextText = syncedLines.getOrNull(activeIdx + 1)?.text.orEmpty()
-
                 val activeLyricPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = Color.WHITE
                     typeface = lyricFace
-                    textSize = wf * 0.036f
+                    textSize = wf * 0.034f
                 }
                 val nextLyricPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = 0x6EFFFFFF
                     typeface = lyricFace
-                    textSize = wf * 0.027f
+                    textSize = wf * 0.025f
                 }
-
                 canvas.save()
-                canvas.clipRect(artL - 4f, lyricTop - 4f, artL + artSize + 4f, lyricTop + lyricBoxH)
+                canvas.clipRect(contentL - 4f, lyricTop - 4f, contentR + 4f, lyricTop + lyricBoxH)
                 if (activeText.isNotBlank()) {
-                    val activeLayout = buildStaticLayout(activeText, activeLyricPaint, artSize.toInt(), Layout.Alignment.ALIGN_NORMAL)
+                    val activeLayout = buildStaticLayout(activeText, activeLyricPaint, contentW.toInt(), Layout.Alignment.ALIGN_NORMAL)
                     canvas.save()
-                    canvas.translate(artL, lyricTop)
+                    canvas.translate(contentL, lyricTop)
                     activeLayout.draw(canvas)
                     canvas.restore()
-
                     if (nextText.isNotBlank()) {
-                        val nextTop = lyricTop + activeLayout.height + cardH * 0.008f
-                        if (nextTop < lyricTop + lyricBoxH - wf * 0.018f) {
-                            val nextLayout = buildStaticLayout(nextText, nextLyricPaint, artSize.toInt(), Layout.Alignment.ALIGN_NORMAL)
+                        val nTop = lyricTop + activeLayout.height + cardH * 0.007f
+                        if (nTop < lyricTop + lyricBoxH - wf * 0.016f) {
+                            val nextLayout = buildStaticLayout(nextText, nextLyricPaint, contentW.toInt(), Layout.Alignment.ALIGN_NORMAL)
                             canvas.save()
-                            canvas.translate(artL, nextTop)
+                            canvas.translate(contentL, nTop)
                             nextLayout.draw(canvas)
                             canvas.restore()
                         }
                     }
                 }
                 canvas.restore()
-                nextSectionTop = lyricTop + lyricBoxH + cardH * 0.018f
+                nextTop = lyricTop + lyricBoxH + cardH * 0.014f
             }
 
-            // 6. Sleek iOS progress bar with crisp white elapsed fill + small dot thumb & timestamps
+            // 6. Progress bar & elapsed / remaining timestamps
             val frac = (songPosMs.toFloat() / songDurationMs.coerceAtLeast(1000L).toFloat()).coerceIn(0f, 1f)
-            val barY = nextSectionTop
-            val barH = max(4f, wf * 0.0082f)
+            val barY = nextTop
+            val barH = max(4.5f, wf * 0.0092f)
             val barTrack = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x38FFFFFF }
-            val barFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
-            canvas.drawRoundRect(RectF(artL, barY, artL + artSize, barY + barH), barH, barH, barTrack)
-            val fillW = (artSize * frac).coerceAtLeast(barH)
-            canvas.drawRoundRect(RectF(artL, barY, artL + fillW, barY + barH), barH, barH, barFill)
-            canvas.drawCircle(artL + fillW, barY + barH * 0.5f, barH * 0.95f, barFill)
+            val barFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xA8FFFFFF.toInt() }
+            canvas.drawRoundRect(RectF(contentL, barY, contentR, barY + barH), barH, barH, barTrack)
+            val fillW = (contentW * frac).coerceAtLeast(barH)
+            canvas.drawRoundRect(RectF(contentL, barY, contentL + fillW, barY + barH), barH, barH, barFill)
 
             val timePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = 0x7AFFFFFF
+                color = 0x9EFFFFFF.toInt()
                 typeface = uiMed
-                textSize = wf * 0.025f
+                textSize = wf * 0.024f
             }
             val timeY = barY + barH + wf * 0.036f
-            canvas.drawText(formatTimeMs(songPosMs), artL, timeY, timePaint)
+            canvas.drawText(formatTimeMs(songPosMs), contentL, timeY, timePaint)
             timePaint.textAlign = Paint.Align.RIGHT
             val remainMs = (songDurationMs - songPosMs).coerceAtLeast(0L)
-            canvas.drawText("-${formatTimeMs(remainMs)}", artL + artSize, timeY, timePaint)
+            canvas.drawText("-${formatTimeMs(remainMs)}", contentR, timeY, timePaint)
 
-            // 7. Iconic iOS transport controls (muted translucent << and >>, bold pure-white || in center)
-            val ctrlY = timeY + cardH * (if (showLyrics) 0.068f else 0.088f)
-            val pausePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
-            val skipPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x5CFFFFFF }
+            // 7. Centered Dolby Atmos badge directly below progress bar
+            val dolbyY = timeY + cardH * (if (showLyrics) 0.030f else 0.036f)
+            drawDolbyAtmosBadge(canvas, cx = wf * 0.5f, baselineY = dolbyY, textSizePx = wf * 0.026f)
+
+            // 8. Pure white centered transport controls (Previous <<, Pause ||, Next >>)
+            val ctrlY = dolbyY + cardH * (if (showLyrics) 0.056f else 0.068f)
+            val whiteCtrlPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
             val btnR = wf * 0.036f
-            val barW = btnR * 0.38f
-            val pauseH = btnR * 1.48f
+            val pauseBarW = btnR * 0.36f
+            val pauseH = btnR * 1.45f
             canvas.drawRoundRect(
-                RectF(wf * 0.5f - barW * 1.55f, ctrlY - pauseH * 0.5f, wf * 0.5f - barW * 0.55f, ctrlY + pauseH * 0.5f),
-                barW * 0.32f,
-                barW * 0.32f,
-                pausePaint,
+                RectF(wf * 0.5f - pauseBarW * 1.55f, ctrlY - pauseH * 0.5f, wf * 0.5f - pauseBarW * 0.55f, ctrlY + pauseH * 0.5f),
+                pauseBarW * 0.32f,
+                pauseBarW * 0.32f,
+                whiteCtrlPaint,
             )
             canvas.drawRoundRect(
-                RectF(wf * 0.5f + barW * 0.55f, ctrlY - pauseH * 0.5f, wf * 0.5f + barW * 1.55f, ctrlY + pauseH * 0.5f),
-                barW * 0.32f,
-                barW * 0.32f,
-                pausePaint,
+                RectF(wf * 0.5f + pauseBarW * 0.55f, ctrlY - pauseH * 0.5f, wf * 0.5f + pauseBarW * 1.55f, ctrlY + pauseH * 0.5f),
+                pauseBarW * 0.32f,
+                pauseBarW * 0.32f,
+                whiteCtrlPaint,
             )
+            drawSkipIcon(canvas, wf * 0.5f - contentW * 0.34f, ctrlY, btnR * 0.90f, forward = false, whiteCtrlPaint)
+            drawSkipIcon(canvas, wf * 0.5f + contentW * 0.34f, ctrlY, btnR * 0.90f, forward = true, whiteCtrlPaint)
 
-            drawSkipIcon(canvas, wf * 0.5f - cardW * 0.255f, ctrlY, btnR * 0.96f, forward = false, skipPaint)
-            drawSkipIcon(canvas, wf * 0.5f + cardW * 0.255f, ctrlY, btnR * 0.96f, forward = true, skipPaint)
+            // 9. Bottom volume slider row: Speaker Low + Horizontal Track & Crisp Small White Thumb + Speaker High
+            val volY = (ctrlY + cardH * (if (showLyrics) 0.062f else 0.078f)).coerceAtMost(cardRect.bottom - cardH * 0.048f)
+            val spkR = wf * 0.019f
+            val spkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xAAFFFFFF.toInt() }
+            drawSpeakerIcon(canvas, contentL + spkR * 0.9f, volY, spkR, loud = false, paint = spkPaint)
+            drawSpeakerIcon(canvas, contentR - spkR * 1.2f, volY, spkR, loud = true, paint = spkPaint)
 
-            // 8. Iconic iOS volume slider row at bottom of card (Speaker Low + White Bar & Round Knob + Speaker High)
-            val volCenterY = (ctrlY + cardH * (if (showLyrics) 0.072f else 0.095f)).coerceAtMost(cardRect.bottom - cardH * 0.055f)
-            val spkR = wf * 0.022f
-            val spkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x62FFFFFF }
-            drawSpeakerIcon(canvas, artL + spkR * 0.9f, volCenterY, spkR, loud = false, paint = spkPaint)
-            drawSpeakerIcon(canvas, artL + artSize - spkR * 1.2f, volCenterY, spkR, loud = true, paint = spkPaint)
-
-            val volL = artL + spkR * 2.8f
-            val volR = artL + artSize - spkR * 3.4f
+            val volL = contentL + spkR * 3.0f
+            val volR = contentR - spkR * 3.6f
             val volW = (volR - volL).coerceAtLeast(40f)
-            val volFrac = 0.42f
-            val volBarH = max(4.5f, wf * 0.0095f)
-            canvas.drawRoundRect(
-                RectF(volL, volCenterY - volBarH * 0.5f, volR, volCenterY + volBarH * 0.5f),
-                volBarH,
-                volBarH,
-                barTrack,
-            )
+            val volFrac = 0.68f
+            val volBarH = max(4f, wf * 0.0080f)
+            canvas.drawRoundRect(RectF(volL, volY - volBarH * 0.5f, volR, volY + volBarH * 0.5f), volBarH, volBarH, barTrack)
             val knobX = volL + volW * volFrac
-            canvas.drawRoundRect(
-                RectF(volL, volCenterY - volBarH * 0.5f, knobX, volCenterY + volBarH * 0.5f),
-                volBarH,
-                volBarH,
-                barFill,
-            )
-            val knobPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.WHITE
-                setShadowLayer(wf * 0.012f, 0f, wf * 0.004f, 0x66000000)
-            }
-            canvas.drawCircle(knobX, volCenterY, wf * 0.028f, knobPaint)
+            canvas.drawRoundRect(RectF(volL, volY - volBarH * 0.5f, knobX, volY + volBarH * 0.5f), volBarH, volBarH, barFill)
+            canvas.drawCircle(knobX, volY, wf * 0.0135f, whiteCtrlPaint)
         }
 
-        private fun drawAirPlayIcon(canvas: Canvas, cx: Float, cy: Float, r: Float) {
-            val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        private fun drawStatusIcons(canvas: Canvas, rightX: Float, centerY: Float, unit: Float) {
+            val whitePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xEAFFFFFF.toInt() }
+            // Battery icon on far right
+            val batW = unit * 1.38f
+            val batH = unit * 0.72f
+            val batR = rightX - unit * 0.14f
+            val batL = batR - batW
+            val batTop = centerY - batH * 0.5f
+            val batStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
-                strokeWidth = max(2f, r * 0.14f)
+                strokeWidth = max(1.4f, unit * 0.09f)
+                color = 0xB8FFFFFF.toInt()
+            }
+            canvas.drawRoundRect(RectF(batL, batTop, batR, batTop + batH), batH * 0.28f, batH * 0.28f, batStroke)
+            val innerPad = unit * 0.12f
+            canvas.drawRoundRect(
+                RectF(batL + innerPad, batTop + innerPad, batR - innerPad, batTop + batH - innerPad),
+                batH * 0.14f,
+                batH * 0.14f,
+                whitePaint,
+            )
+            // Positive battery nub
+            canvas.drawRoundRect(
+                RectF(batR + unit * 0.05f, centerY - batH * 0.18f, rightX, centerY + batH * 0.18f),
+                unit * 0.06f,
+                unit * 0.06f,
+                whitePaint,
+            )
+
+            // Wi-Fi arcs to the left of battery
+            val wifiCx = batL - unit * 0.85f
+            val wifiCy = centerY + batH * 0.34f
+            val wifiPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = max(1.4f, unit * 0.11f)
                 strokeCap = Paint.Cap.ROUND
+                color = 0xEAFFFFFF.toInt()
+            }
+            for (arcIdx in 1..3) {
+                val r = unit * (0.24f * arcIdx)
+                canvas.drawArc(RectF(wifiCx - r, wifiCy - r, wifiCx + r, wifiCy + r), 225f, 90f, false, wifiPaint)
+            }
+            canvas.drawCircle(wifiCx, wifiCy - unit * 0.06f, unit * 0.08f, whitePaint)
+
+            // 4-bar cellular signal to the left of Wi-Fi
+            val sigRight = wifiCx - unit * 0.72f
+            val barW = unit * 0.16f
+            val barGap = unit * 0.10f
+            val sigBot = centerY + batH * 0.38f
+            for (b in 0..3) {
+                val bh = batH * (0.34f + b * 0.20f)
+                val x = sigRight - (3 - b) * (barW + barGap) - barW
+                canvas.drawRoundRect(RectF(x, sigBot - bh, x + barW, sigBot), barW * 0.4f, barW * 0.4f, whitePaint)
+            }
+        }
+
+        private fun drawStarOutlineIcon(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+            val path = Path()
+            val innerR = r * 0.44f
+            for (i in 0 until 10) {
+                val ang = Math.toRadians((-90.0 + i * 36.0)).toFloat()
+                val rad = if (i % 2 == 0) r else innerR
+                val px = cx + cos(ang) * rad
+                val py = cy + sin(ang) * rad
+                if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+            }
+            path.close()
+            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = max(1.6f, r * 0.13f)
+                strokeJoin = Paint.Join.ROUND
                 color = Color.WHITE
             }
-            for (ring in 1..3) {
-                val rad = r * (0.34f + ring * 0.22f)
-                val oval = RectF(cx - rad, cy - rad, cx + rad, cy + rad)
-                canvas.drawArc(oval, 145f, 250f, false, arcPaint)
+            canvas.drawPath(path, p)
+        }
+
+        private fun drawDolbyAtmosBadge(canvas: Canvas, cx: Float, baselineY: Float, textSizePx: Float) {
+            val txtPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0xD8FFFFFF.toInt()
+                typeface = uiMed
+                textSize = textSizePx
+                letterSpacing = 0.02f
             }
-            val tri = Path().apply {
-                moveTo(cx, cy + r * 0.12f)
-                lineTo(cx - r * 0.56f, cy + r * 0.96f)
-                lineTo(cx + r * 0.56f, cy + r * 0.96f)
+            val label = "Dolby Atmos"
+            val txtW = txtPaint.measureText(label)
+            val iconW = textSizePx * 1.18f
+            val iconH = textSizePx * 0.78f
+            val gap = textSizePx * 0.28f
+            val totalW = iconW + gap + txtW
+            val startX = cx - totalW * 0.5f
+            val iconTop = baselineY - iconH * 0.92f
+            val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xE6FFFFFF.toInt() }
+
+            // Left D (flat left, curved right)
+            val halfW = iconW * 0.46f
+            val leftD = Path().apply {
+                moveTo(startX, iconTop)
+                lineTo(startX + halfW * 0.35f, iconTop)
+                arcTo(RectF(startX - halfW * 0.15f, iconTop, startX + halfW, iconTop + iconH), -90f, 180f, false)
+                lineTo(startX, iconTop + iconH)
                 close()
             }
-            canvas.drawPath(tri, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
+            canvas.drawPath(leftD, iconPaint)
+
+            // Right D (curved left, flat right)
+            val rx0 = startX + iconW - halfW
+            val rightD = Path().apply {
+                moveTo(startX + iconW, iconTop)
+                lineTo(startX + iconW, iconTop + iconH)
+                lineTo(rx0 + halfW * 0.65f, iconTop + iconH)
+                arcTo(RectF(rx0, iconTop, rx0 + halfW * 1.15f, iconTop + iconH), 90f, 180f, false)
+                close()
+            }
+            canvas.drawPath(rightD, iconPaint)
+
+            canvas.drawText(label, startX + iconW + gap, baselineY, txtPaint)
         }
 
         private fun drawSpeakerIcon(canvas: Canvas, cx: Float, cy: Float, r: Float, loud: Boolean, paint: Paint) {

@@ -3,6 +3,7 @@ package com.valora.music.feature.share.studio
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.RectF
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -51,6 +52,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,6 +67,7 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -178,9 +181,19 @@ fun MusicToVideoDialog(
         }
     }
 
+    // Hoisted scroll state & focus manager (prevents scroll-to-top jumps on recomposition or focus steal)
+    val mainScrollState = rememberScrollState()
+    val snowScrollState = rememberScrollState()
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(mainScrollState.isScrollInProgress) {
+        if (mainScrollState.isScrollInProgress) {
+            focusManager.clearFocus(force = false)
+        }
+    }
+
     // Live audio snippet preview via dedicated ExoPlayer
     var previewPlaying by remember { mutableStateOf(false) }
-    var previewPosMs by remember { mutableLongStateOf(0L) }
+    val previewPosState = remember { mutableLongStateOf(0L) }
     var pausedMainPlayer by remember { mutableStateOf(false) }
 
     val previewPlayer = remember {
@@ -204,16 +217,8 @@ fun MusicToVideoDialog(
     LaunchedEffect(activeItem.mediaId, clipStartMs, clipEndMs) {
         previewPlayer.setMediaItem(VideoMaker.songItem(activeItem.mediaId, clipStartMs, clipEndMs))
         previewPlayer.prepare()
-        previewPosMs = 0L
+        previewPosState.longValue = 0L
         if (previewPlaying) previewPlayer.play()
-    }
-
-    // 30fps live animation loop driven by previewPlayer clock when playing
-    LaunchedEffect(previewPlaying, clipLenMs) {
-        while (previewPlaying) {
-            previewPosMs = previewPlayer.currentPosition.coerceIn(0L, clipLenMs)
-            delay(33L)
-        }
     }
 
     // Video export state
@@ -254,8 +259,8 @@ fun MusicToVideoDialog(
         }
     }
 
-    // Shared painter for live Canvas preview
-    val previewPainter = remember(activeItem.mediaId, title, artist, songDurationMs, syncedLines, coverBmp, photoBmp, config) {
+    // Persistent painter: NEVER torn down or reallocated when dragging sliders or switching rain/snow styles
+    val previewPainter = remember(activeItem.mediaId, title, artist, songDurationMs, syncedLines, coverBmp, photoBmp) {
         ShareRenderers.MusicVideoPainter(
             context = context,
             title = title,
@@ -264,12 +269,89 @@ fun MusicToVideoDialog(
             syncedLines = syncedLines,
             coverBmp = coverBmp,
             photoBmp = photoBmp,
-            config = config,
+            initialConfig = config,
         )
+    }
+
+    // Double-buffered offscreen preview Bitmaps rendered strictly on Dispatchers.Default (zero Main-Thread jank)
+    val previewFrameState = remember { mutableStateOf<Bitmap?>(null) }
+    val previewFrameTick = remember { mutableIntStateOf(0) }
+    val renderBuffers = remember { arrayOfNulls<Bitmap>(2) }
+    val renderCanvases = remember { arrayOfNulls<Canvas>(2) }
+    var activeBufIdx by remember { mutableIntStateOf(0) }
+    var configVersion by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(config) {
+        withContext(Dispatchers.Default) {
+            previewPainter.updateConfig(config)
+        }
+        configVersion++
+    }
+
+    // Background frame renderer: renders at 540p off the Main Thread and pauses while user is actively scrolling
+    LaunchedEffect(previewPainter, previewPlaying, configVersion, clipLenMs) {
+        val isPortrait = config.visualStyle == VideoVisualStyle.APPLE_PLAYING
+        val targetW = if (isPortrait) 324 else 540
+        val targetH = if (isPortrait) 576 else 304
+
+        fun ensurePreviewBuf(idx: Int): Pair<Bitmap, Canvas> {
+            val cur = renderBuffers[idx]
+            if (cur != null && !cur.isRecycled && cur.width == targetW && cur.height == targetH && renderCanvases[idx] != null) {
+                return cur to renderCanvases[idx]!!
+            }
+            cur?.let { runCatching { it.recycle() } }
+            val created = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+            val c = Canvas(created)
+            renderBuffers[idx] = created
+            renderCanvases[idx] = c
+            return created to c
+        }
+
+        // Render an immediate frame (when config changes or paused)
+        if (!previewPlaying) {
+            val t = previewPosState.longValue.toFloat()
+            val nextIdx = (activeBufIdx + 1) % 2
+            val bmp = withContext(Dispatchers.Default) {
+                val (b, c) = ensurePreviewBuf(nextIdx)
+                previewPainter.draw(c, t)
+                b
+            }
+            activeBufIdx = nextIdx
+            previewFrameState.value = bmp
+            previewFrameTick.intValue++
+            return@LaunchedEffect
+        }
+
+        // Smooth background animation loop when playing (yields immediately during active touch scrolling)
+        while (previewPlaying) {
+            val pos = previewPlayer.currentPosition.coerceIn(0L, clipLenMs)
+            previewPosState.longValue = pos
+            if (!mainScrollState.isScrollInProgress && mainScrollState.value < 900) {
+                val nextIdx = (activeBufIdx + 1) % 2
+                val bmp = withContext(Dispatchers.Default) {
+                    val (b, c) = ensurePreviewBuf(nextIdx)
+                    previewPainter.draw(c, pos.toFloat())
+                    b
+                }
+                activeBufIdx = nextIdx
+                previewFrameState.value = bmp
+                previewFrameTick.intValue++
+            }
+            delay(33L)
+        }
     }
 
     DisposableEffect(previewPainter) {
         onDispose { previewPainter.release() }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            renderBuffers.forEachIndexed { i, b ->
+                b?.let { runCatching { it.recycle() } }
+                renderBuffers[i] = null
+                renderCanvases[i] = null
+            }
+        }
     }
 
     fun startGenerate() {
@@ -292,7 +374,7 @@ fun MusicToVideoDialog(
             syncedLines = syncedLines,
             coverBmp = coverBmp,
             photoBmp = photoBmp,
-            config = config,
+            initialConfig = config,
         )
         val spec = VideoMaker.Spec(
             width = config.visualStyle.width,
@@ -390,7 +472,7 @@ fun MusicToVideoDialog(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(mainScrollState)
                         .padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -459,13 +541,19 @@ fun MusicToVideoDialog(
                                 .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(18.dp))
                                 .clickable { togglePreview() },
                         ) {
+                            // Ultra-lightweight Canvas: ONLY blits the background-rendered bitmap (<0.3ms on Main Thread)
+                            val dstRect = remember { RectF() }
                             Canvas(Modifier.fillMaxSize()) {
-                                val t = previewPosMs.toFloat()
-                                drawIntoCanvas { c ->
-                                    previewPainter.draw(c.nativeCanvas, t)
+                                val tick = previewFrameTick.intValue // subscribe only inside DrawScope
+                                val bmp = previewFrameState.value
+                                if (tick >= 0 && bmp != null && !bmp.isRecycled) {
+                                    dstRect.set(0f, 0f, size.width, size.height)
+                                    drawIntoCanvas { c ->
+                                        c.nativeCanvas.drawBitmap(bmp, null, dstRect, null)
+                                    }
                                 }
                             }
-                            // Top-left time pill
+                            // Top-left time pill (isolated recomposition scope)
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.TopStart)
@@ -474,11 +562,9 @@ fun MusicToVideoDialog(
                                     .background(Color(0x88000000))
                                     .padding(horizontal = 8.dp, vertical = 4.dp),
                             ) {
-                                Text(
-                                    "${ShareRenderers.formatTimeMs(previewPosMs)} / ${ShareRenderers.formatTimeMs(clipLenMs)}",
-                                    color = Color.White,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
+                                PreviewTimeText(
+                                    posProvider = { previewPosState.longValue },
+                                    clipLenMs = clipLenMs,
                                 )
                             }
                             // Top-right aspect badge
@@ -500,7 +586,7 @@ fun MusicToVideoDialog(
                         }
                     }
 
-                    // Audio preview transport strip
+                    // Audio preview transport strip (isolated slider recomposition so scrolling never stutters)
                     Column(Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -522,14 +608,14 @@ fun MusicToVideoDialog(
                                     modifier = Modifier.size(22.dp),
                                 )
                             }
-                            Slider(
-                                value = previewPosMs.toFloat().coerceIn(0f, clipLenMs.toFloat()),
-                                onValueChange = { pos ->
-                                    previewPosMs = pos.toLong()
-                                    previewPlayer.seekTo(previewPosMs)
+                            PreviewSeekSlider(
+                                posProvider = { previewPosState.longValue },
+                                clipLenMs = clipLenMs,
+                                onSeek = { pos ->
+                                    previewPosState.longValue = pos
+                                    previewPlayer.seekTo(pos)
+                                    if (!previewPlaying) configVersion++
                                 },
-                                valueRange = 0f..clipLenMs.toFloat().coerceAtLeast(1000f),
-                                colors = studioSliderColors(),
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -924,7 +1010,7 @@ fun MusicToVideoDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
+                                    .horizontalScroll(snowScrollState),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 snowCols.forEach { col ->
@@ -1285,4 +1371,33 @@ fun MusicToVideoDialog(
             onDismiss = { shareVideoUri = null },
         )
     }
+}
+
+@Composable
+private fun PreviewTimeText(
+    posProvider: () -> Long,
+    clipLenMs: Long,
+) {
+    Text(
+        "${ShareRenderers.formatTimeMs(posProvider())} / ${ShareRenderers.formatTimeMs(clipLenMs)}",
+        color = Color.White,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.SemiBold,
+    )
+}
+
+@Composable
+private fun PreviewSeekSlider(
+    posProvider: () -> Long,
+    clipLenMs: Long,
+    onSeek: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Slider(
+        value = posProvider().toFloat().coerceIn(0f, clipLenMs.toFloat()),
+        onValueChange = { onSeek(it.toLong()) },
+        valueRange = 0f..clipLenMs.toFloat().coerceAtLeast(1000f),
+        colors = studioSliderColors(),
+        modifier = modifier,
+    )
 }
