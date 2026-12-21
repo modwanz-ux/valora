@@ -260,16 +260,16 @@ fun MusicToVideoDialog(
         }
     }
 
-    // Persistent painter: NEVER torn down or reallocated when dragging sliders or switching rain/snow styles
-    val previewPainter = remember(activeItem.mediaId, title, artist, songDurationMs, syncedLines, coverBmp, photoBmp) {
+    // Persistent painter: NEVER torn down when coverBmp/photoBmp load or sliders drag (eliminates recycled-bitmap race)
+    val previewPainter = remember(activeItem.mediaId, title, artist, songDurationMs, syncedLines) {
         ShareRenderers.MusicVideoPainter(
             context = context,
             title = title,
             artist = artist,
             songDurationMs = songDurationMs,
             syncedLines = syncedLines,
-            coverBmp = coverBmp,
-            photoBmp = photoBmp,
+            initialCoverBmp = coverBmp,
+            initialPhotoBmp = photoBmp,
             initialConfig = config,
         )
     }
@@ -283,6 +283,14 @@ fun MusicToVideoDialog(
     val configVersionState = remember { mutableIntStateOf(0) }
     val latestVisualStyle = remember { mutableStateOf(config.visualStyle) }
     latestVisualStyle.value = config.visualStyle
+
+    // Sync asynchronously loaded cover/photo bitmaps into the persistent painter safely
+    LaunchedEffect(previewPainter, coverBmp, photoBmp) {
+        withContext(Dispatchers.Default) {
+            previewPainter.updateBitmaps(coverBmp, photoBmp)
+        }
+        configVersionState.intValue++
+    }
 
     // Debounced off-main-thread config sync so slider drags never stutter scrolling or restart playback loop
     LaunchedEffect(config) {
@@ -299,7 +307,6 @@ fun MusicToVideoDialog(
         if (cur != null && !cur.isRecycled && cur.width == targetW && cur.height == targetH && renderCanvases[idx] != null) {
             return cur to renderCanvases[idx]!!
         }
-        cur?.let { runCatching { it.recycle() } }
         val created = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
         val c = Canvas(created)
         renderBuffers[idx] = created
@@ -354,8 +361,8 @@ fun MusicToVideoDialog(
     }
     DisposableEffect(Unit) {
         onDispose {
-            renderBuffers.forEachIndexed { i, b ->
-                b?.let { runCatching { it.recycle() } }
+            previewFrameState.value = null
+            renderBuffers.indices.forEach { i ->
                 renderBuffers[i] = null
                 renderCanvases[i] = null
             }
@@ -380,8 +387,8 @@ fun MusicToVideoDialog(
             artist = artist,
             songDurationMs = songDurationMs,
             syncedLines = syncedLines,
-            coverBmp = coverBmp,
-            photoBmp = photoBmp,
+            initialCoverBmp = coverBmp,
+            initialPhotoBmp = photoBmp,
             initialConfig = config,
         )
         val spec = VideoMaker.Spec(
@@ -451,7 +458,7 @@ fun MusicToVideoDialog(
     }
     DisposableEffect(Unit) {
         onDispose {
-            flowerThumbs.forEach { runCatching { it.recycle() } }
+            flowerThumbs = emptyList()
         }
     }
 

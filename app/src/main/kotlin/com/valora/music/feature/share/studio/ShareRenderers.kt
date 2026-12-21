@@ -361,10 +361,21 @@ object ShareRenderers {
         private val artist: String,
         private val songDurationMs: Long,
         private val syncedLines: List<SyncedLyricLine>,
-        private val coverBmp: Bitmap?,
-        private val photoBmp: Bitmap?,
+        initialCoverBmp: Bitmap?,
+        initialPhotoBmp: Bitmap?,
         initialConfig: MusicVideoConfig,
     ) : VideoMaker.FramePainter {
+
+        private val renderLock = Any()
+
+        @Volatile
+        private var released: Boolean = false
+
+        @Volatile
+        private var coverBmp: Bitmap? = initialCoverBmp
+
+        @Volatile
+        private var photoBmp: Bitmap? = initialPhotoBmp
 
         @Volatile
         private var config: MusicVideoConfig = initialConfig
@@ -379,13 +390,25 @@ object ShareRenderers {
         @Volatile
         private var blurredBg: Bitmap? = buildBlurredBg(initialConfig)
 
+        @Volatile
+        private var coverAccent: Int = computeAccent(initialCoverBmp)
+
+        private fun computeAccent(bmp: Bitmap?): Int =
+            if (bmp != null && !bmp.isRecycled) {
+                Gfx.vibrant(bmp) ?: Gfx.mean(bmp)
+            } else {
+                0xFF3A4F7A.toInt()
+            }
+
         private fun buildBlurredBg(cfg: MusicVideoConfig): Bitmap? {
+            val cSnap = coverBmp?.takeIf { !it.isRecycled }
+            val pSnap = photoBmp?.takeIf { !it.isRecycled }
             val src = when (cfg.appleBgMode) {
-                AppleBgMode.PHOTO -> photoBmp ?: coverBmp
-                AppleBgMode.COVER_BLUR -> coverBmp
+                AppleBgMode.PHOTO -> pSnap ?: cSnap
+                AppleBgMode.COVER_BLUR -> cSnap
                 AppleBgMode.PRESET -> null
             }
-            return if (src != null) {
+            return if (src != null && !src.isRecycled) {
                 val r = (cfg.appleBgBlur * 38f).coerceAtLeast(1f)
                 if (r > 2f) Gfx.blurred(src, r, keepSize = false) else src
             } else {
@@ -393,25 +416,40 @@ object ShareRenderers {
             }
         }
 
-        /** Updates visual config in-place without reallocating pixel buffers or tearing down the painter. */
-        fun updateConfig(newConfig: MusicVideoConfig) {
-            val prev = config
-            config = newConfig
-            if (prev.font != newConfig.font) {
-                lyricFace = newConfig.font.typeface(context)
-            }
-            if (prev.appleBgMode != newConfig.appleBgMode ||
-                kotlin.math.abs(prev.appleBgBlur - newConfig.appleBgBlur) > 0.02f
-            ) {
-                val oldBg = blurredBg
-                blurredBg = buildBlurredBg(newConfig)
-                if (oldBg != null && oldBg !== coverBmp && oldBg !== photoBmp && oldBg !== blurredBg) {
-                    runCatching { oldBg.recycle() }
+        /** Updates cover/photo bitmaps in-place under renderLock so the painter is never torn down mid-frame. */
+        fun updateBitmaps(newCover: Bitmap?, newPhoto: Bitmap?) {
+            synchronized(renderLock) {
+                if (released) return
+                val coverChanged = coverBmp !== newCover
+                val photoChanged = photoBmp !== newPhoto
+                if (!coverChanged && !photoChanged) return
+                coverBmp = newCover
+                photoBmp = newPhoto
+                if (coverChanged) {
+                    coverAccent = computeAccent(newCover)
+                }
+                if (config.appleBgMode != AppleBgMode.PRESET) {
+                    blurredBg = buildBlurredBg(config)
                 }
             }
         }
 
-        private val coverAccent: Int = Gfx.vibrant(coverBmp) ?: coverBmp?.let { Gfx.mean(it) } ?: 0xFF3A4F7A.toInt()
+        /** Updates visual config in-place under renderLock without reallocating pixel buffers or tearing down the painter. */
+        fun updateConfig(newConfig: MusicVideoConfig) {
+            synchronized(renderLock) {
+                if (released) return
+                val prev = config
+                config = newConfig
+                if (prev.font != newConfig.font) {
+                    lyricFace = newConfig.font.typeface(context)
+                }
+                if (prev.appleBgMode != newConfig.appleBgMode ||
+                    kotlin.math.abs(prev.appleBgBlur - newConfig.appleBgBlur) > 0.02f
+                ) {
+                    blurredBg = buildBlurredBg(newConfig)
+                }
+            }
+        }
 
         // Deterministic starfield for Bunga PNG
         private val stars = Array(70) { idx ->
@@ -527,7 +565,6 @@ object ShareRenderers {
                 cur.eraseColor(Color.TRANSPARENT)
                 return cur to fxCanvas!!
             }
-            cur?.let { runCatching { it.recycle() } }
             val created = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             val c = Canvas(created)
             fxBuffer = created
@@ -545,7 +582,6 @@ object ShareRenderers {
             if (curOut != null && !curOut.isRecycled && curOut.width == w && curOut.height == h) {
                 return curOut
             }
-            curOut?.let { runCatching { it.recycle() } }
             val created = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             outBuffer = created
             return created
@@ -576,27 +612,31 @@ object ShareRenderers {
         }
 
         override fun draw(canvas: Canvas, tMs: Float) {
-            val w = canvas.width
-            val h = canvas.height
-            if (w <= 0 || h <= 0) return
+            synchronized(renderLock) {
+                if (released) return
+                val w = canvas.width
+                val h = canvas.height
+                if (w <= 0 || h <= 0) return
 
-            val tSec = tMs / 1000f
-            val rainActive = config.enableRaindrops && config.rainOpacity > 0.01f && config.rainIntensity > 0.01f
-            val snowActive = config.enableSnow && config.snowOpacity > 0.01f
+                val tSec = tMs / 1000f
+                val rainActive = config.enableRaindrops && config.rainOpacity > 0.01f && config.rainIntensity > 0.01f
+                val snowActive = config.enableSnow && config.snowOpacity > 0.01f
 
-            if (!rainActive) {
-                drawBaseScene(canvas, w, h, tMs, includeText = true)
-            } else {
-                // Pass 1: Render scene backdrop, artwork & glass card, then apply photorealistic optical rain refraction
-                val (buf, bufCanvas) = ensureFxBuffer(w, h)
-                drawBaseScene(bufCanvas, w, h, tMs, includeText = false)
-                drawRealOpticalRain(canvas, buf, w, h, tSec)
-                // Pass 2: Render razor-sharp title, artist & lyrics above rain/fog so text is NEVER blurry
-                drawForegroundTypography(canvas, w, h, tMs)
-            }
+                if (!rainActive) {
+                    drawBaseScene(canvas, w, h, tMs, includeText = true)
+                } else {
+                    // Pass 1: Render scene backdrop, artwork & glass card, then apply photorealistic optical rain refraction
+                    val (buf, bufCanvas) = ensureFxBuffer(w, h)
+                    if (released || buf.isRecycled) return
+                    drawBaseScene(bufCanvas, w, h, tMs, includeText = false)
+                    drawRealOpticalRain(canvas, buf, w, h, tSec)
+                    // Pass 2: Render razor-sharp title, artist & lyrics above rain/fog so text is NEVER blurry
+                    drawForegroundTypography(canvas, w, h, tMs)
+                }
 
-            if (snowActive) {
-                drawSnowOverlay(canvas, w, h, tSec)
+                if (snowActive) {
+                    drawSnowOverlay(canvas, w, h, tSec)
+                }
             }
         }
 
@@ -972,6 +1012,7 @@ object ShareRenderers {
             val sizeFactor = 0.42f + sizePct * 1.15f
 
             val outBmp = ensurePixelBuffers(w, h)
+            if (released || baseBmp.isRecycled || outBmp.isRecycled) return
             baseBmp.getPixels(srcPixels, 0, w, 0, 0, w, h)
             System.arraycopy(srcPixels, 0, dstPixels, 0, srcPixels.size)
 
@@ -1304,6 +1345,7 @@ object ShareRenderers {
                 }
             }
 
+            if (released || outBmp.isRecycled) return
             outBmp.setPixels(dstPixels, 0, w, 0, 0, w, h)
             canvas.drawBitmap(outBmp, 0f, 0f, null)
         }
@@ -1626,8 +1668,9 @@ object ShareRenderers {
             val clipPath = Path().apply { addCircle(0f, 0f, artR, Path.Direction.CW) }
             canvas.save()
             canvas.clipPath(clipPath)
-            if (coverBmp != null) {
-                Gfx.drawCrop(canvas, coverBmp, artRect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+            val coverSnap = coverBmp
+            if (coverSnap != null && !coverSnap.isRecycled) {
+                Gfx.drawCrop(canvas, coverSnap, artRect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
             } else {
                 canvas.drawCircle(0f, 0f, artR, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = coverAccent })
             }
@@ -1878,8 +1921,9 @@ object ShareRenderers {
             val artClip = Path().apply { addRoundRect(artRect, artCorner, artCorner, Path.Direction.CW) }
             canvas.save()
             canvas.clipPath(artClip)
-            if (coverBmp != null) {
-                Gfx.drawCrop(canvas, coverBmp, artRect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+            val coverSnap = coverBmp
+            if (coverSnap != null && !coverSnap.isRecycled) {
+                Gfx.drawCrop(canvas, coverSnap, artRect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
             } else {
                 canvas.drawRect(artRect, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = coverAccent })
             }
@@ -2362,17 +2406,17 @@ object ShareRenderers {
         }
 
         override fun release() {
-            val bg = blurredBg
-            if (bg != null && bg !== coverBmp && bg !== photoBmp) {
-                runCatching { bg.recycle() }
+            synchronized(renderLock) {
+                released = true
+                blurredBg = null
+                fxBuffer = null
+                fxCanvas = null
+                outBuffer = null
+                rainBlurBuffer = null
+                srcPixels = IntArray(0)
+                dstPixels = IntArray(0)
+                blurPixels = IntArray(0)
             }
-            fxBuffer?.let { runCatching { it.recycle() } }
-            fxBuffer = null
-            fxCanvas = null
-            outBuffer?.let { runCatching { it.recycle() } }
-            outBuffer = null
-            rainBlurBuffer?.let { runCatching { it.recycle() } }
-            rainBlurBuffer = null
         }
     }
 
