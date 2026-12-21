@@ -635,7 +635,28 @@ object ShareRenderers {
             }
         }
 
-        /** Organic meandering X offset for a raindrop at vertical position [yNorm] with optional diagonal slant. */
+        /** Zero-allocation bilinear channel sampler (shift: 16=R, 8=G, 0=B) for silky glass optics & RGB dispersion. */
+        private fun sampleBilinearChannel(src: IntArray, w: Int, h: Int, sx: Float, sy: Float, shift: Int): Float {
+            val cx = sx.coerceIn(0f, (w - 1).toFloat() - 0.001f)
+            val cy = sy.coerceIn(0f, (h - 1).toFloat() - 0.001f)
+            val x0 = cx.toInt()
+            val y0 = cy.toInt()
+            val x1 = (x0 + 1).coerceAtMost(w - 1)
+            val y1 = (y0 + 1).coerceAtMost(h - 1)
+            val fx = cx - x0
+            val fy = cy - y0
+            val r0 = y0 * w
+            val r1 = y1 * w
+            val c00 = (src[r0 + x0] ushr shift) and 0xFF
+            val c10 = (src[r0 + x1] ushr shift) and 0xFF
+            val c01 = (src[r1 + x0] ushr shift) and 0xFF
+            val c11 = (src[r1 + x1] ushr shift) and 0xFF
+            val top = c00 + (c10 - c00) * fx
+            val bot = c01 + (c11 - c01) * fx
+            return top + (bot - top) * fy
+        }
+
+        /** Multi-octave erratic glass-friction path (organic S-curves + micro-kinks, never a robotic sine wave). */
         private fun meanderX(
             baseX: Float,
             yNorm: Float,
@@ -644,16 +665,23 @@ object ShareRenderers {
             seedIdx: Int,
             slantPx: Float = 0f,
         ): Float {
-            val w1 = sin(yNorm * freq * 6.283185f + seedIdx * 1.73f)
-            val w2 = 0.45f * sin(yNorm * freq * 13.5f + seedIdx * 3.11f)
-            return baseX + (w1 + w2) * ampPx + (yNorm - 0.5f) * slantPx
+            val sd = seedIdx.toFloat()
+            val a = yNorm * (freq * 1.45f) + sd * 1.91f
+            val b = yNorm * (freq * 3.85f) + sd * 4.37f
+            val c = yNorm * (freq * 8.10f) + sd * 7.13f
+            val d = yNorm * (freq * 14.5f) + sd * 2.71f
+            val w1 = sin(a) * 0.54f + sin(a * 1.63f + 0.8f) * 0.30f
+            val w2 = sin(b + sin(a * 2.1f) * 0.9f) * 0.32f
+            val w3 = sin(c) * 0.11f + sin(d) * 0.04f
+            return baseX + (w1 + w2 + w3) * ampPx + (yNorm - 0.5f) * slantPx
         }
 
         /**
-         * True pixel-level optical refraction water droplet:
-         * - Clean over pure black (no fake white stickers on dark backgrounds)
-         * - Refracts, magnifies, and bends underlying petals & text with realistic water meniscus
-         * - Supports optional color reflection tints (neon, gold, moonlight, city lights, crimson) & inverted gravity
+         * Photorealistic normal-mapped optical glass water droplet:
+         * - Organic multi-harmonic asymmetric surface-tension silhouette (never mathematical ovals)
+         * - Bilinear Snell's-law water-dome refraction with subtle RGB chromatic dispersion
+         * - 3D contact shadow, deep Total Internal Reflection (TIR) shadow crescent,
+         *   razor-sharp bright inner caustic meniscus crescent, and Blinn-Phong studio specular pinpoint
          */
         private fun refractDropletPixels(
             src: IntArray,
@@ -664,6 +692,7 @@ object ShareRenderers {
             cy: Float,
             rx: Float,
             ry: Float,
+            seedIdx: Int,
             opacity: Float,
             glowAmt: Float,
             refractScale: Float,
@@ -673,11 +702,12 @@ object ShareRenderers {
             tintStrength: Float = 0f,
             inverted: Boolean = false,
         ) {
-            if (rx < 1.4f || ry < 1.4f) return
-            val x0 = (cx - rx - 1f).toInt().coerceIn(0, w - 1)
-            val x1 = (cx + rx + 1f).toInt().coerceIn(0, w - 1)
-            val y0 = (cy - ry - 1f).toInt().coerceIn(0, h - 1)
-            val y1 = (cy + ry + 1f).toInt().coerceIn(0, h - 1)
+            if (rx < 1.5f || ry < 1.5f) return
+            val pad = max(rx, ry) * 1.42f + 2.5f
+            val x0 = (cx - pad).toInt().coerceIn(0, w - 1)
+            val x1 = (cx + pad).toInt().coerceIn(0, w - 1)
+            val y0 = (cy - pad).toInt().coerceIn(0, h - 1)
+            val y1 = (cy + pad).toInt().coerceIn(0, h - 1)
             if (x0 >= x1 || y0 >= y1) return
 
             val invRx = 1f / rx
@@ -685,82 +715,102 @@ object ShareRenderers {
             val refractX = rx * refractScale
             val refractY = ry * refractScale
             val hasTint = tintStrength > 0.01f && tintColor != 0
-            val tR = if (hasTint) (tintColor ushr 16) and 0xFF else 255
-            val tG = if (hasTint) (tintColor ushr 8) and 0xFF else 255
-            val tB = if (hasTint) tintColor and 0xFF else 255
+            val tR = if (hasTint) ((tintColor ushr 16) and 0xFF).toFloat() else 255f
+            val tG = if (hasTint) ((tintColor ushr 8) and 0xFF).toFloat() else 255f
+            val tB = if (hasTint) (tintColor and 0xFF).toFloat() else 255f
             val gravSign = if (inverted) -1f else 1f
+            val p1 = seedIdx * 2.13f + 0.7f
+            val p2 = seedIdx * 4.71f + 1.9f
+            val p3 = seedIdx * 7.39f + 3.1f
 
             for (py in y0..y1) {
-                val ny = (py - cy) * invRy // -1 (top) .. +1 (bottom)
-                val sagWidth = 1f + ny * 0.22f * gravSign
+                val dy = (py - cy) * invRy
+                val sagWidth = 1f + dy * 0.24f * gravSign
                 val rowOff = py * w
                 for (px in x0..x1) {
-                    val nx = ((px - cx) * invRx) / sagWidth
+                    val dx = ((px - cx) * invRx) / sagWidth
+                    val ang = kotlin.math.atan2(dy, dx)
+                    val wobble = 1f +
+                        0.10f * cos(2f * ang + p1) +
+                        0.07f * sin(3f * ang + p2) +
+                        0.04f * cos(5f * ang + p3)
+                    val nx = dx / wobble
+                    val ny = dy / wobble
                     val r2 = nx * nx + ny * ny
-                    if (r2 >= 1f) continue
+                    if (r2 >= 1.24f) continue
+
+                    val dIdx = rowOff + px
+                    // Soft 3D contact shadow on glass just below-right of the water dome
+                    if (r2 >= 1f) {
+                        if (ny * gravSign > -0.10f && nx > -0.22f) {
+                            val sr = sqrt(r2)
+                            val sh = (1f - (sr - 1f) / 0.14f).coerceIn(0f, 1f) * 0.48f * opacity
+                            if (sh > 0.01f) {
+                                val dp = dst[dIdx]
+                                val keep = 1f - sh
+                                val dr = (((dp ushr 16) and 0xFF) * keep).toInt()
+                                val dg = (((dp ushr 8) and 0xFF) * keep).toInt()
+                                val db = ((dp and 0xFF) * keep).toInt()
+                                dst[dIdx] = (0xFF shl 24) or (dr shl 16) or (dg shl 8) or db
+                            }
+                        }
+                        continue
+                    }
 
                     val r = sqrt(r2)
                     val nz = sqrt((1f - r2).coerceAtLeast(0.001f))
-                    val edgeAlpha = ((1f - r) / 0.14f).coerceIn(0f, 1f) * opacity
+                    val edgeAlpha = ((1f - r) / 0.12f).coerceIn(0f, 1f) * opacity
                     if (edgeAlpha <= 0.01f) continue
 
-                    // Convex water lens displacement
-                    val bend = (1f - nz * 0.45f) * (1f + r2 * 0.65f)
-                    val sx = (px - nx * refractX * bend).roundToInt().coerceIn(0, w - 1)
-                    val sy = (py - ny * refractY * bend).roundToInt().coerceIn(0, h - 1)
-                    val sIdx = sy * w + sx
-                    var sp = src[sIdx]
+                    // True Snell's-law convex lens refraction with subtle RGB chromatic dispersion
+                    val bend = (1f - nz * 0.35f) * (1.22f + r2 * 0.92f)
+                    val dxRef = nx * refractX * bend
+                    val dyRef = ny * refractY * bend
+                    var rIn = sampleBilinearChannel(src, w, h, px - dxRef * 1.05f, py - dyRef * 1.05f, 16)
+                    var gIn = sampleBilinearChannel(src, w, h, px - dxRef, py - dyRef, 8)
+                    var bIn = sampleBilinearChannel(src, w, h, px - dxRef * 0.95f, py - dyRef * 0.95f, 0)
 
                     if (blurSrc != null && blurMix > 0.02f) {
-                        val bp = blurSrc[sIdx]
-                        val sr0 = (sp ushr 16) and 0xFF
-                        val sg0 = (sp ushr 8) and 0xFF
-                        val sb0 = sp and 0xFF
-                        val br0 = (bp ushr 16) and 0xFF
-                        val bg0 = (bp ushr 8) and 0xFF
-                        val bb0 = bp and 0xFF
-                        val rr = (sr0 + (br0 - sr0) * blurMix).toInt()
-                        val gg = (sg0 + (bg0 - sg0) * blurMix).toInt()
-                        val bb = (sb0 + (bb0 - sb0) * blurMix).toInt()
-                        sp = (0xFF shl 24) or (rr shl 16) or (gg shl 8) or bb
+                        val sxB = (px - dxRef).roundToInt().coerceIn(0, w - 1)
+                        val syB = (py - dyRef).roundToInt().coerceIn(0, h - 1)
+                        val bp = blurSrc[syB * w + sxB]
+                        rIn += (((bp ushr 16) and 0xFF) - rIn) * blurMix
+                        gIn += (((bp ushr 8) and 0xFF) - gIn) * blurMix
+                        bIn += ((bp and 0xFF) - bIn) * blurMix
                     }
 
-                    val rIn = (sp ushr 16) and 0xFF
-                    val gIn = (sp ushr 8) and 0xFF
-                    val bIn = sp and 0xFF
-                    val luma = (rIn * 77 + gIn * 150 + bIn * 29) ushr 8
+                    val luma = (rIn * 0.299f + gIn * 0.587f + bIn * 0.114f) / 255f
 
-                    // 1) Crisp dark Fresnel meniscus rim
-                    val rimFactor = ((r - 0.62f) / 0.38f).coerceIn(0f, 1f)
-                    val darkSide = ((ny * 0.72f * gravSign + nx * 0.45f) + 0.35f).coerceIn(0f, 1f)
-                    val rimDarken = 1f - rimFactor * darkSide * 0.68f
+                    // 1) Deep dark Total Internal Reflection (TIR) crescent on upper-right shadow side
+                    val tirDir = ((-ny * 0.72f * gravSign + nx * 0.55f) + 0.18f).coerceIn(0f, 1f)
+                    val tirRim = ((r - 0.34f) / 0.66f).coerceIn(0f, 1f)
+                    val darkMult = 1f - tirRim * tirDir * 0.86f
 
-                    // 2) Internal refractive caustic crescent
-                    val causticDot = (nx * -0.45f + ny * 0.78f * gravSign).coerceIn(0f, 1f)
-                    val causticBoost = 1f + (causticDot * causticDot * (0.28f + glowAmt * 0.45f)) * (0.35f + (luma / 255f) * 0.65f)
+                    // 2) Signature crisp bright inner caustic crescent along lower-left meniscus
+                    val cBand = (1f - kotlin.math.abs(r - 0.80f) / 0.22f).coerceIn(0f, 1f)
+                    val cArc = (ny * 0.85f * gravSign - nx * 0.38f).coerceIn(0f, 1f)
+                    val causticGlint = (cBand * cBand) * (cArc * cArc) * (135f + luma * 145f + glowAmt * 55f)
 
-                    // 3) Specular highlight glint on upper-left curve
-                    val specDx = nx + 0.34f
-                    val specDy = ny + 0.34f * gravSign
-                    val specDist2 = specDx * specDx + specDy * specDy
-                    val spec = if (specDist2 < 0.085f) {
-                        val s = 1f - specDist2 / 0.085f
-                        s * s * (24f + luma * 0.55f + glowAmt * 55f)
+                    // 3) Razor-sharp Blinn-Phong studio specular pinpoint on upper-left
+                    val specDx = nx + 0.36f
+                    val specDy = ny + 0.38f * gravSign
+                    val specD2 = specDx * specDx + specDy * specDy
+                    val spec = if (specD2 < 0.055f) {
+                        val s = 1f - specD2 / 0.055f
+                        s * s * s * (92f + luma * 155f + glowAmt * 65f)
                     } else 0f
 
-                    // 4) Delicate edge rim reflection
-                    val topRim = if (r > 0.76f && ny * gravSign < -0.15f) {
-                        ((r - 0.76f) / 0.24f) * (-ny * gravSign) * (16f + luma * 0.30f + glowAmt * 32f)
-                    } else 0f
+                    // 4) Subtle dark outer contact outline at very edge of dome
+                    val outerRim = 1f - ((r - 0.86f) / 0.14f).coerceIn(0f, 1f) * 0.45f
 
-                    var rOutF = rIn * rimDarken * causticBoost + spec + topRim
-                    var gOutF = gIn * rimDarken * causticBoost + spec + topRim
-                    var bOutF = bIn * rimDarken * causticBoost + spec + topRim
+                    var rOutF = rIn * darkMult * outerRim + causticGlint + spec
+                    var gOutF = gIn * darkMult * outerRim + causticGlint + spec
+                    var bOutF = bIn * darkMult * outerRim + causticGlint + spec
 
                     if (hasTint) {
-                        val tAmt = (rimFactor * 0.46f + causticDot * causticDot * 0.34f + (if (spec > 1f) 0.28f else 0f)) *
+                        val tAmt = (cBand * cArc * 0.55f + tirRim * 0.35f + (if (spec > 1f) 0.30f else 0f)) *
                             tintStrength * (0.55f + glowAmt * 0.65f)
-                        val tScale = (tAmt * 0.65f).coerceIn(0f, 0.72f)
+                        val tScale = (tAmt * 0.62f).coerceIn(0f, 0.72f)
                         rOutF += tR * tScale
                         gOutF += tG * tScale
                         bOutF += tB * tScale
@@ -770,7 +820,6 @@ object ShareRenderers {
                     val gOut = gOutF.roundToInt().coerceIn(0, 255)
                     val bOut = bOutF.roundToInt().coerceIn(0, 255)
 
-                    val dIdx = rowOff + px
                     if (edgeAlpha >= 0.98f) {
                         dst[dIdx] = (0xFF shl 24) or (rOut shl 16) or (gOut shl 8) or bOut
                     } else {
@@ -788,8 +837,9 @@ object ShareRenderers {
         }
 
         /**
-         * True pixel-level optical refraction along an organic curving wet trail
-         * left behind a sliding raindrop (supports diagonal slant, inverted flow, and tinted reflections).
+         * Photorealistic sinuous glass rivulet with organic pinch-and-swell thickness,
+         * bilinear cylindrical Snell refraction, RGB dispersion, deep dark glass trough,
+         * and razor-sharp pure-white specular highlight ridge.
          */
         private fun refractWetTrailPixels(
             src: IntArray,
@@ -810,50 +860,76 @@ object ShareRenderers {
             tintStrength: Float = 0f,
             inverted: Boolean = false,
         ) {
-            if (maxHalfW < 1f || trailLen < 2f) return
+            if (maxHalfW < 1.1f || trailLen < 3f) return
             val yStart = if (!inverted) (headY - trailLen).toInt().coerceIn(0, h - 1) else headY.toInt().coerceIn(0, h - 1)
             val yEnd = if (!inverted) headY.toInt().coerceIn(0, h - 1) else (headY + trailLen).toInt().coerceIn(0, h - 1)
             if (yStart >= yEnd) return
             val hf = h.toFloat()
             val hasTint = tintStrength > 0.01f && tintColor != 0
-            val tR = if (hasTint) (tintColor ushr 16) and 0xFF else 255
-            val tG = if (hasTint) (tintColor ushr 8) and 0xFF else 255
-            val tB = if (hasTint) tintColor and 0xFF else 255
+            val tR = if (hasTint) ((tintColor ushr 16) and 0xFF).toFloat() else 255f
+            val tG = if (hasTint) ((tintColor ushr 8) and 0xFF).toFloat() else 255f
+            val tB = if (hasTint) (tintColor and 0xFF).toFloat() else 255f
+            val sd = seedIdx.toFloat()
 
             for (py in yStart..yEnd) {
                 val fracFromHead = (kotlin.math.abs(headY - py) / trailLen).coerceIn(0f, 1f)
-                val fade = (1f - fracFromHead) * (1f - fracFromHead * 0.45f) * opacity
+                val fade = (1f - fracFromHead * fracFromHead * 0.78f) * opacity
                 if (fade <= 0.02f) continue
 
-                val halfW = (maxHalfW * (1f - fracFromHead * 0.62f)).coerceAtLeast(1.1f)
+                // Organic pinch-and-swell surface tension width along the glass stream
+                val pinch = (0.62f + 0.36f * sin(py * 0.038f + sd * 3.1f) + 0.20f * sin(py * 0.105f + sd * 1.7f))
+                    .coerceIn(0.38f, 1.32f)
+                val halfW = (maxHalfW * (1f - fracFromHead * 0.65f) * pinch).coerceAtLeast(1.75f)
                 val cx = meanderX(baseX, py / hf, freq, ampPx, seedIdx, slantPx)
-                val x0 = (cx - halfW).toInt().coerceIn(0, w - 1)
-                val x1 = (cx + halfW).toInt().coerceIn(0, w - 1)
+                val x0 = (cx - halfW - 2f).toInt().coerceIn(0, w - 1)
+                val x1 = (cx + halfW + 2f).toInt().coerceIn(0, w - 1)
                 val invHw = 1f / halfW
                 val rowOff = py * w
 
                 for (px in x0..x1) {
                     val nx = (px - cx) * invHw
                     val absNx = kotlin.math.abs(nx)
-                    if (absNx >= 1f) continue
+                    if (absNx >= 1.20f) continue
 
-                    val alpha = (1f - absNx * absNx) * fade
-                    val sx = (px - nx * halfW * 1.65f).roundToInt().coerceIn(0, w - 1)
-                    val sy = (py - (1f - absNx) * halfW * 0.45f).roundToInt().coerceIn(0, h - 1)
-                    val sp = src[sy * w + sx]
-                    val rIn = (sp ushr 16) and 0xFF
-                    val gIn = (sp ushr 8) and 0xFF
-                    val bIn = sp and 0xFF
-                    val luma = (rIn * 77 + gIn * 150 + bIn * 29) ushr 8
+                    val dIdx = rowOff + px
+                    // Subtle contact shadow outside right edge of stream
+                    if (absNx >= 1f) {
+                        if (nx > 0f) {
+                            val sh = ((1.20f - nx) / 0.20f) * 0.36f * fade
+                            val dp = dst[dIdx]
+                            val keep = 1f - sh
+                            val dr = (((dp ushr 16) and 0xFF) * keep).toInt()
+                            val dg = (((dp ushr 8) and 0xFF) * keep).toInt()
+                            val db = ((dp and 0xFF) * keep).toInt()
+                            dst[dIdx] = (0xFF shl 24) or (dr shl 16) or (dg shl 8) or db
+                        }
+                        continue
+                    }
 
-                    val shade = if (nx > 0.15f) 1f - nx * 0.48f else 1f + (-nx) * (0.24f + glowAmt * 0.25f)
-                    val glint = if (nx < -0.35f) (-nx - 0.35f) * (10f + luma * 0.25f + glowAmt * 22f) else 0f
+                    val nz = sqrt((1f - nx * nx).coerceAtLeast(0.001f))
+                    val edgeAA = ((1f - absNx) / 0.26f).coerceIn(0f, 1f) * fade
 
-                    var rOutF = rIn * shade + glint
-                    var gOutF = gIn * shade + glint
-                    var bOutF = bIn * shade + glint
+                    // Strong cylindrical glass-ridge refraction with subtle RGB dispersion
+                    val shift = nx * halfW * 2.95f * (1f - nz * 0.25f)
+                    val shiftY = (1f - absNx) * halfW * 0.65f
+                    val rIn = sampleBilinearChannel(src, w, h, px - shift * 1.06f, py - shiftY, 16)
+                    val gIn = sampleBilinearChannel(src, w, h, px - shift, py - shiftY, 8)
+                    val bIn = sampleBilinearChannel(src, w, h, px - shift * 0.94f, py - shiftY, 0)
+                    val luma = (rIn * 0.299f + gIn * 0.587f + bIn * 0.114f) / 255f
+
+                    // High-contrast 3D glass bevel: deep dark TIR trough on right, crisp pure-white highlight ridge on left
+                    val darkTrough = 1f - (nx + 0.05f).coerceIn(0f, 1f) * (nx + 0.05f).coerceIn(0f, 1f) * 0.82f
+                    val caustic = 1f + (-nx - 0.10f).coerceIn(0f, 1f) * (0.52f + luma * 0.52f + glowAmt * 0.28f)
+                    val specCore = (1f - kotlin.math.abs(nx + 0.56f) / 0.28f).coerceIn(0f, 1f)
+                    val spec = (specCore * specCore * specCore) * (48f + luma * 205f + glowAmt * 65f)
+                    val rim2Core = (1f - kotlin.math.abs(nx - 0.80f) / 0.18f).coerceIn(0f, 1f)
+                    val rim2 = (rim2Core * rim2Core) * (16f + luma * 62f + glowAmt * 25f)
+
+                    var rOutF = rIn * darkTrough * caustic + spec + rim2
+                    var gOutF = gIn * darkTrough * caustic + spec + rim2
+                    var bOutF = bIn * darkTrough * caustic + spec + rim2
                     if (hasTint) {
-                        val tScale = (1f - absNx) * tintStrength * (0.28f + glowAmt * 0.35f)
+                        val tScale = (1f - absNx) * tintStrength * (0.30f + glowAmt * 0.35f)
                         rOutF += tR * tScale
                         gOutF += tG * tScale
                         bOutF += tB * tScale
@@ -863,14 +939,13 @@ object ShareRenderers {
                     val gOut = gOutF.roundToInt().coerceIn(0, 255)
                     val bOut = bOutF.roundToInt().coerceIn(0, 255)
 
-                    val dIdx = rowOff + px
                     val dp = dst[dIdx]
                     val dr = (dp ushr 16) and 0xFF
                     val dg = (dp ushr 8) and 0xFF
                     val db = dp and 0xFF
-                    val mr = (dr + (rOut - dr) * alpha).roundToInt().coerceIn(0, 255)
-                    val mg = (dg + (gOut - dg) * alpha).roundToInt().coerceIn(0, 255)
-                    val mb = (db + (bOut - db) * alpha).roundToInt().coerceIn(0, 255)
+                    val mr = (dr + (rOut - dr) * edgeAA).roundToInt().coerceIn(0, 255)
+                    val mg = (dg + (gOut - dg) * edgeAA).roundToInt().coerceIn(0, 255)
+                    val mb = (db + (bOut - db) * edgeAA).roundToInt().coerceIn(0, 255)
                     dst[dIdx] = (0xFF shl 24) or (mr shl 16) or (mg shl 8) or mb
                 }
             }
@@ -907,7 +982,7 @@ object ShareRenderers {
 
             if (isFoggedGlass && blurSrcArr != null) {
                 val fogMix = (0.34f * opacity).coerceIn(0f, 0.45f)
-                val mistLift = (18f * opacity).roundToInt()
+                val mistLift = (16f * opacity).roundToInt()
                 for (k in dstPixels.indices) {
                     val sp = srcPixels[k]
                     val bp = blurSrcArr[k]
@@ -924,18 +999,18 @@ object ShareRenderers {
                 }
             }
 
-            val refractStrength = 2.25f * style.refractMul
+            val refractStrength = 2.40f * style.refractMul
             val slantPx = style.slant * hf
             val musicPulse = if (style == RainAnimationStyle.GETARAN_MUSIK) {
                 val beat = sin(tSec * 11.5f) * 0.5f + 0.5f
-                0.85f + beat * 0.35f
+                0.86f + beat * 0.34f
             } else 1.0f
 
-            // 1. Static clinging optical micro-beads on the glass
+            // 1. Static clinging organic water beads on the glass
             val targetBeads = when (style) {
-                RainAnimationStyle.TETESAN_SENDIRIAN -> 6
+                RainAnimationStyle.TETESAN_SENDIRIAN -> 5
                 RainAnimationStyle.HUJAN_RINTIK_MIKRO -> microBeads.size
-                else -> (microBeads.size * (0.40f + 0.60f * opacity) * style.countMul)
+                else -> (microBeads.size * (0.35f + 0.65f * opacity) * style.countMul)
                     .roundToInt()
                     .coerceIn(6, microBeads.size)
             }
@@ -944,10 +1019,10 @@ object ShareRenderers {
                 var bx = b[0] * wf
                 var by = b[1] * hf
                 if (style == RainAnimationStyle.GETARAN_MUSIK) {
-                    bx += sin(tSec * 24f + i * 1.7f) * unit * 0.0022f
-                    by += cos(tSec * 21f + i * 2.3f) * unit * 0.0022f
+                    bx += sin(tSec * 24f + i * 1.7f) * unit * 0.0020f
+                    by += cos(tSec * 21f + i * 2.3f) * unit * 0.0020f
                 }
-                val br = unit * 0.0052f * b[2] * style.sizeMul.coerceAtMost(1.35f) * musicPulse
+                val br = unit * 0.0056f * b[2] * style.sizeMul.coerceAtMost(1.35f) * musicPulse
                 val beadTint = if (i % 2 == 0) style.tintA else style.tintB
                 refractDropletPixels(
                     src = srcPixels,
@@ -958,9 +1033,10 @@ object ShareRenderers {
                     cy = by,
                     rx = br,
                     ry = br * b[3],
-                    opacity = opacity * 0.85f,
+                    seedIdx = i + 7,
+                    opacity = opacity * 0.90f,
                     glowAmt = glowAmt,
-                    refractScale = refractStrength * 0.85f,
+                    refractScale = refractStrength * 0.90f,
                     blurSrc = if (isFoggedGlass) null else blurSrcArr,
                     blurMix = if (isFoggedGlass) 0f else effectiveBlur,
                     tintColor = beadTint,
@@ -977,7 +1053,7 @@ object ShareRenderers {
                     val u = rainProgress(s[5], speed * (0.9f + s[4] * 0.8f), tSec, 7.5f)
                     val cx = s[0] * wf + sin(u * 6.283f + i) * unit * 0.004f
                     val cy = (u * 1.16f - 0.08f) * hf
-                    val br = unit * 0.0036f * s[3]
+                    val br = unit * 0.0038f * s[3]
                     refractDropletPixels(
                         src = srcPixels,
                         dst = dstPixels,
@@ -987,19 +1063,20 @@ object ShareRenderers {
                         cy = cy,
                         rx = br,
                         ry = br * 1.25f,
-                        opacity = opacity * 0.82f,
+                        seedIdx = i + 53,
+                        opacity = opacity * 0.86f,
                         glowAmt = glowAmt,
-                        refractScale = refractStrength * 0.9f,
+                        refractScale = refractStrength * 0.92f,
                         blurSrc = blurSrcArr,
                         blurMix = effectiveBlur,
                     )
                 }
             }
 
-            // 2. Sliding hero raindrops with style-tailored physics & optical wet trails
+            // 2. Sliding hero raindrops with stick-slip physics & photorealistic sinuous glass rivulets
             val dropCount = when (style) {
                 RainAnimationStyle.TETESAN_SENDIRIAN -> 1
-                else -> (opticalDrops.size * (0.50f + 0.50f * opacity) * style.countMul)
+                else -> (opticalDrops.size * (0.45f + 0.55f * opacity) * style.countMul)
                     .roundToInt()
                     .coerceIn(3, opticalDrops.size)
             }
@@ -1018,11 +1095,13 @@ object ShareRenderers {
                 val phase = d[2]
                 val rScale = d[3] * (if (style == RainAnimationStyle.SIMFONI_HUJAN) (1.35f - (i % 3) * 0.28f) else 1f)
                 val freq = d[4]
-                val ampPx = d[5] * unit * (if (style == RainAnimationStyle.AIR_TERJUN_DERAS) 0.55f else 1.0f)
+                val ampPx = d[5] * unit * (if (style == RainAnimationStyle.AIR_TERJUN_DERAS) 0.55f else 1.25f)
                 val trailFrac = d[6] * style.trailMul
 
+                // Realistic stick-slip glass surface tension progression (hesitates then glides)
                 val uRaw = rainProgress(phase, speed * dropSpeed * 11f, tSec, 9.5f)
-                val stickSlip = (uRaw + 0.032f * sin(uRaw * 18.8495f + i * 1.9f)).coerceIn(0f, 1.05f)
+                val stickSlip = (uRaw + 0.036f * sin(uRaw * 18.8495f + i * 1.9f) + 0.014f * sin(uRaw * 37.699f + i * 3.3f))
+                    .coerceIn(0f, 1.05f)
                 val yNorm = if (style.inverted) {
                     1.12f - stickSlip * 1.24f
                 } else {
@@ -1036,7 +1115,7 @@ object ShareRenderers {
 
                 // Giant drops grow as they sweep down & absorb smaller beads
                 val growMul = if (style == RainAnimationStyle.TETESAN_RAKSASA) {
-                    1.0f + uRaw * 0.42f
+                    1.0f + uRaw * 0.44f
                 } else 1.0f
 
                 // Merging pair behavior for TETESAN_MENYATU
@@ -1057,6 +1136,7 @@ object ShareRenderers {
                             cy = partnerY,
                             rx = pRx,
                             ry = pRx * 1.32f,
+                            seedIdx = i + 91,
                             opacity = opacity * (0.95f - mergeProgress * 0.15f),
                             glowAmt = glowAmt,
                             refractScale = refractStrength,
@@ -1064,29 +1144,29 @@ object ShareRenderers {
                             blurMix = effectiveBlur,
                         )
                     } else {
-                        mergeScale = 1.38f
+                        mergeScale = 1.40f
                     }
                 }
 
-                val rx = unit * 0.0098f * rScale * style.sizeMul * growMul * mergeScale * musicPulse
-                val ry = rx * (1.36f + motionBlurAmt * 0.45f)
-                val trailLen = hf * trailFrac * (0.45f + motionBlurAmt * 1.35f)
+                val rx = unit * 0.0102f * rScale * style.sizeMul * growMul * mergeScale * musicPulse
+                val ry = rx * (1.32f + motionBlurAmt * 0.42f)
+                val trailLen = hf * trailFrac * (0.55f + motionBlurAmt * 1.45f)
                 val dropTint = if (i % 2 == 0) style.tintA else style.tintB
 
-                // Primary optical wet trail
+                // Primary sinuous glass rivulet behind the drop
                 refractWetTrailPixels(
                     src = srcPixels,
                     dst = dstPixels,
                     w = w,
                     h = h,
                     baseX = baseX,
-                    headY = if (style.inverted) cy + ry * 0.45f else cy - ry * 0.45f,
+                    headY = if (style.inverted) cy + ry * 0.42f else cy - ry * 0.42f,
                     trailLen = trailLen,
-                    maxHalfW = rx * 0.44f,
+                    maxHalfW = rx * 0.46f,
                     freq = freq,
                     ampPx = ampPx,
                     seedIdx = i,
-                    opacity = opacity * 0.90f,
+                    opacity = opacity * 0.94f,
                     glowAmt = glowAmt,
                     slantPx = slantPx,
                     tintColor = dropTint,
@@ -1105,11 +1185,11 @@ object ShareRenderers {
                         baseX = baseX + branchDir * unit * 0.022f,
                         headY = cy - ry * 0.55f - trailLen * 0.22f,
                         trailLen = trailLen * 0.62f,
-                        maxHalfW = rx * 0.28f,
+                        maxHalfW = rx * 0.30f,
                         freq = freq * 1.35f,
                         ampPx = ampPx * 0.85f,
                         seedIdx = i + 31,
-                        opacity = opacity * 0.72f,
+                        opacity = opacity * 0.78f,
                         glowAmt = glowAmt * 0.8f,
                         slantPx = slantPx + branchDir * hf * 0.08f,
                         tintColor = dropTint,
@@ -1118,14 +1198,14 @@ object ShareRenderers {
                     )
                 }
 
-                // Lingering micro-beads along the curved trail
+                // Lingering organic micro-beads left along the curved rivulet
                 val trailBeads = if (style == RainAnimationStyle.KACA_MINIMALIS) 1 else 3
                 for (mb in 1..trailBeads) {
                     val dirSign = if (style.inverted) 1f else -1f
                     val by = cy + dirSign * (ry + trailLen * (mb * 0.27f))
                     if (by in 0f..hf) {
                         val bx = meanderX(baseX, by / hf, freq, ampPx, i, slantPx)
-                        val br = rx * (0.36f - mb * 0.05f)
+                        val br = rx * (0.38f - mb * 0.05f)
                         refractDropletPixels(
                             src = srcPixels,
                             dst = dstPixels,
@@ -1135,9 +1215,10 @@ object ShareRenderers {
                             cy = by,
                             rx = br,
                             ry = br * 1.18f,
-                            opacity = opacity * (0.78f - mb * 0.15f),
-                            glowAmt = glowAmt * 0.7f,
-                            refractScale = refractStrength * 0.85f,
+                            seedIdx = i * 5 + mb,
+                            opacity = opacity * (0.82f - mb * 0.14f),
+                            glowAmt = glowAmt * 0.75f,
+                            refractScale = refractStrength * 0.90f,
                             blurSrc = if (isFoggedGlass) null else blurSrcArr,
                             blurMix = if (isFoggedGlass) 0f else effectiveBlur,
                             tintColor = dropTint,
@@ -1147,7 +1228,7 @@ object ShareRenderers {
                     }
                 }
 
-                // Hero gravity-weighted optical water drop
+                // Hero gravity-weighted organic water drop
                 if (cy in -ry..(hf + ry)) {
                     refractDropletPixels(
                         src = srcPixels,
@@ -1158,6 +1239,7 @@ object ShareRenderers {
                         cy = cy,
                         rx = rx,
                         ry = ry,
+                        seedIdx = i + 17,
                         opacity = opacity,
                         glowAmt = glowAmt,
                         refractScale = refractStrength,
