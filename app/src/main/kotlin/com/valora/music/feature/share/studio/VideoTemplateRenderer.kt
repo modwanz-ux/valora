@@ -89,6 +89,7 @@ internal object VideoTemplateRenderer {
             topFadeFrac = 0.13f,
             bottomFadeFrac = 0.86f,
             shadowRadiusPx = hf * 0.012f,
+            preset = LyricAnimations.byId(config.lyricAnimationId),
         )
 
         // Rock-solid, non-jumping Artist & Song Title footer with subtle accent hairline

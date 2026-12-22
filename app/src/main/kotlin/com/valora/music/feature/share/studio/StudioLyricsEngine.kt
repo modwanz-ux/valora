@@ -12,24 +12,22 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import com.valora.music.feature.share.Gfx
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * Pure deterministic Android Canvas lyrics animation engine for Music to Video.
  *
- * Replicates VALORA's main Lyrics screen (Reference 1: LyricsBody + LyricsDraw + LyricsMotion):
- * 1. Continuous left-to-right karaoke ink sweep with soft feathered edge (DST_OUT gradient),
- *    driven by word/syllable timestamps when available (BetterLyrics) or smooth line sweep fallback.
- * 2. Critically-damped multi-line vertical scroll glide (OMEGA = 9 rad/s, halfway ~0.19s,
- *    settled ~0.75s) with 20 ms per-row wave lag for upcoming rows.
- * 3. Exact depth hierarchy (active 1.0 alpha / 1.0 scale, inactive max(0.56 - 0.09*d, 0.18) / 0.94 scale)
- *    with smooth transitions and soft vertical viewport edge fade (13% / 86% DST_IN mask).
- * 4. 100% deterministic function of [songPosMs]: live preview, paused seek, and MP4 export
- *    render pixel-identical frames at every timestamp with zero drift or flicker.
+ * Powers all 100 lyric animation presets (50 Gaya iPhone + 50 Premium) on top of VALORA's
+ * Reference 1 karaoke sweep + critically-damped multi-line scroll architecture:
+ * - Zero per-frame layout allocations (bounded StaticLayout cache).
+ * - 100% deterministic function of [songPosMs]: live preview, paused seek, and MP4 export
+ *   produce pixel-identical frames at every timestamp with zero drift or flicker.
  */
 internal class StudioLyricsEngine {
 
@@ -49,11 +47,12 @@ internal class StudioLyricsEngine {
         val textSizeBucket: Int,
         val typeface: Typeface?,
         val alignment: Layout.Alignment,
+        val letterSpacingBucket: Int,
+        val lineSpacingBucket: Int,
     )
 
     private var cache: MeasuredCache? = null
 
-    // Reusable paints & shaders (zero per-frame allocations)
     private val sharpFlags = Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG
     private val sweepEdgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
@@ -67,6 +66,14 @@ internal class StudioLyricsEngine {
     private var cachedTopFadeFrac = -1f
     private var cachedBotFadeFrac = -1f
 
+    private val accentBarPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val shimmerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
+    }
+
     // Reusable 8-segment buffer for deterministic critically-damped scroll glide
     private val segStartMs = LongArray(MAX_SEGMENTS)
     private val segFrom = FloatArray(MAX_SEGMENTS)
@@ -74,10 +81,6 @@ internal class StudioLyricsEngine {
     private val segTo = FloatArray(MAX_SEGMENTS)
     private var segCount = 0
 
-    /**
-     * Renders the Reference 1 multi-line sweeping & gliding lyrics inside [left..left+maxWidth]
-     * x [top..bottom] at exact [songPosMs].
-     */
     fun draw(
         canvas: Canvas,
         lines: List<SyncedLyricLine>,
@@ -93,39 +96,45 @@ internal class StudioLyricsEngine {
         topFadeFrac: Float = 0.13f,
         bottomFadeFrac: Float = 0.86f,
         shadowRadiusPx: Float = 6f,
+        preset: LyricAnimationSpec = LyricAnimations.default,
     ) {
         if (lines.isEmpty()) return
         val viewportH = (bottom - top)
         if (viewportH <= 8f || maxWidth <= 24f) return
 
         val widthInt = maxWidth.roundToInt().coerceAtLeast(32)
-        val measured = ensureMeasured(lines, widthInt, textSizePx, typeface, alignment)
+        val measured = ensureMeasured(
+            lines = lines,
+            maxWidthPx = widthInt,
+            textSizePx = textSizePx,
+            typeface = typeface,
+            alignment = alignment,
+            letterSpacingExtra = preset.letterSpacingExtra,
+            lineSpacingMult = preset.lineSpacingMult,
+        )
         val layouts = measured.layouts
         val tops = measured.tops
         val heights = measured.heights
         val rowPad = measured.rowPadPx
 
-        // Determine if word-level timing exists on this track
         val hasWordTiming = lines.any { it.words.isNotEmpty() }
-        // Match LyricsBody.kt: line-synced lyrics lead scroll slightly (220 ms) so glide arrives on beat
         val scrollLeadMs = if (hasWordTiming) 0L else 220L
 
         val anchorIdx = findAnchorIndex(lines, songPosMs, scrollLeadMs)
         val clampedAnchor = anchorIdx.coerceIn(0, lines.lastIndex)
 
-        // Build deterministic critically-damped scroll trajectory up to clampedAnchor
-        buildGlideTrajectory(lines, tops, viewportH, anchorFrac, clampedAnchor, scrollLeadMs)
+        val omega = preset.omega.coerceIn(5.0f, 18.0f)
+        buildGlideTrajectory(lines, tops, viewportH, anchorFrac, clampedAnchor, scrollLeadMs, omega)
 
-        // Prepare sweep soft edge (14dp @ ~25sp -> ~0.56 * textSize)
-        val edgePx = (textSizePx * 0.56f).coerceIn(10f, 46f)
+        val edgePx = (textSizePx * preset.edgeWidthFactor).coerceIn(4f, 52f)
         val wordOffsetPx = edgePx * 0.50f
         ensureEdgeShader(edgePx)
         ensureViewportMask(viewportH, topFadeFrac, bottomFadeFrac)
 
-        // Draw all visible rows inside a single offscreen layer so top/bottom edges fade softly
-        val layerSave = canvas.saveLayer(left - edgePx, top, left + maxWidth + edgePx, bottom, null)
+        val padX = max(edgePx, textSizePx * 0.7f)
+        val layerSave = canvas.saveLayer(left - padX, top, left + maxWidth + padX, bottom, null)
         canvas.translate(left, top)
-        canvas.clipRect(-edgePx, 0f, maxWidth + edgePx, viewportH)
+        canvas.clipRect(-padX, 0f, maxWidth + padX, viewportH)
 
         val pivotX = when (alignment) {
             Layout.Alignment.ALIGN_CENTER -> maxWidth * 0.5f
@@ -133,9 +142,9 @@ internal class StudioLyricsEngine {
             else -> 0f
         }
 
-        // Only evaluate rows near anchor for O(1) per-frame cost even on 200-line songs
         val minRow = (clampedAnchor - 6).coerceAtLeast(0)
         val maxRow = (clampedAnchor + 8).coerceAtMost(lines.lastIndex)
+        val tSec = songPosMs / 1000f
 
         for (i in minRow..maxRow) {
             val line = lines[i]
@@ -143,40 +152,129 @@ internal class StudioLyricsEngine {
             val rowTop = tops[i]
             val rowH = heights[i]
 
-            // Exact Reference 1 wave delay (20 ms per waveRefPx, capped at 200 ms) for upcoming rows
-            val waveDelayMs = if (i > clampedAnchor) {
+            val waveDelayMs = if (i > clampedAnchor && preset.waveDelayMs > 0f) {
                 val distPx = (rowTop - tops[clampedAnchor]).coerceAtLeast(0f)
-                ((distPx / measured.waveRefPx) * 20f).coerceIn(0f, 200f).toLong()
+                ((distPx / measured.waveRefPx) * preset.waveDelayMs).coerceIn(0f, 240f).toLong()
             } else {
                 0L
             }
 
-            val scrollY = evaluateGlide(songPosMs - waveDelayMs)
-            val drawY = rowTop - scrollY
+            val scrollY = evaluateGlide(songPosMs - waveDelayMs, omega)
+            var drawY = rowTop - scrollY
 
-            // Cull rows completely outside viewport
-            if (drawY + rowH < -rowPad || drawY > viewportH + rowPad) continue
+            if (drawY + rowH < -rowPad * 2f || drawY > viewportH + rowPad * 2f) continue
 
-            // Exact Reference 1 depth (alpha & scale) with smooth 260 ms transition at boundaries
             val activeWeight = computeActiveWeight(lines, i, clampedAnchor, songPosMs)
             val dist = abs(i - clampedAnchor).coerceAtMost(5)
-            val restAlpha = max(0.56f - 0.09f * max(dist, 1), 0.18f)
-            val rowAlpha = lerp(restAlpha, 1.0f, activeWeight).coerceIn(0.05f, 1.0f)
-            val rowScale = lerp(0.94f, 1.0f, activeWeight)
+            val restAlpha = if (preset.singleFocus) {
+                if (dist == 1) 0.16f else 0.04f
+            } else {
+                max(preset.inactiveBaseAlpha - preset.inactiveStepAlpha * max(dist, 1), preset.inactiveMinAlpha)
+            }
+            var rowAlpha = lerp(restAlpha, 1.0f, activeWeight).coerceIn(0.02f, 1.0f)
+            var rowScale = lerp(preset.inactiveScale, 1.0f + preset.activeScaleBoost, activeWeight)
+            var extraTx = 0f
+            var extraTy = 0f
+            var curtainFrac = 1f
 
             val isSungNow = i == clampedAnchor && songPosMs >= line.startMs && songPosMs <= line.endMs + 260L
+            val sinceStartMs = (songPosMs - line.startMs).coerceAtLeast(0L).toFloat()
+            val enterT = (sinceStartMs / 380f).coerceIn(0f, 1f)
+            val enterEase = smoothstep01(enterT)
+
+            // Apply per-preset deterministic motion modulation
+            when (preset.motionMode) {
+                LyricMotionMode.APPLE_GLIDE, LyricMotionMode.SNAP_GLIDE -> {
+                    // Pure Reference 1 critically-damped glide
+                }
+                LyricMotionMode.ELASTIC_GLIDE -> {
+                    if (i == clampedAnchor && songPosMs >= line.startMs) {
+                        val dt = sinceStartMs / 1000f
+                        val bounce = exp(-7.5f * dt) * sin(14f * dt) * textSizePx * 0.14f
+                        extraTy -= bounce
+                        rowScale += (exp(-8f * dt) * sin(12f * dt) * 0.028f)
+                    }
+                }
+                LyricMotionMode.SILK_FLOAT -> {
+                    extraTy += sin(tSec * 1.45f + i * 0.7f) * textSizePx * 0.055f
+                }
+                LyricMotionMode.CINEMA_FADE -> {
+                    if (i == clampedAnchor) {
+                        extraTy += (1f - enterEase) * textSizePx * 0.24f
+                        rowAlpha *= (0.35f + 0.65f * enterEase)
+                    }
+                }
+                LyricMotionMode.SLIDE_LEFT -> {
+                    if (i == clampedAnchor && songPosMs >= line.startMs) {
+                        extraTx += (1f - enterEase) * textSizePx * 0.62f
+                    }
+                }
+                LyricMotionMode.SLIDE_RIGHT -> {
+                    if (i == clampedAnchor && songPosMs >= line.startMs) {
+                        extraTx -= (1f - enterEase) * textSizePx * 0.62f
+                    }
+                }
+                LyricMotionMode.ZOOM_FOCUS -> {
+                    if (i == clampedAnchor && songPosMs >= line.startMs) {
+                        rowScale *= lerp(0.88f, 1.0f, enterEase)
+                    }
+                }
+                LyricMotionMode.BEAT_BOUNCE -> {
+                    if (isSungNow) {
+                        val pulse = abs(sin(tSec * PI.toFloat() * 2.1f))
+                        val bump = pulse * pulse * 0.028f * activeWeight
+                        rowScale += bump
+                        extraTy -= pulse * textSizePx * 0.04f * activeWeight
+                    }
+                }
+                LyricMotionMode.TYPE_REVEAL -> {
+                    // Crisp typewriter sweep handled via narrow edgeWidthFactor
+                }
+                LyricMotionMode.WAVE_SWING -> {
+                    if (isSungNow) {
+                        extraTx += sin(tSec * 2.1f + i * 0.6f) * textSizePx * 0.10f * activeWeight
+                        extraTy += cos(tSec * 1.7f + i * 0.5f) * textSizePx * 0.04f * activeWeight
+                    }
+                }
+                LyricMotionMode.CURTAIN_RISE -> {
+                    if (i == clampedAnchor && songPosMs >= line.startMs) {
+                        curtainFrac = (0.18f + 0.82f * enterEase).coerceIn(0f, 1f)
+                        extraTy += (1f - enterEase) * textSizePx * 0.18f
+                    }
+                }
+            }
+
+            drawY += extraTy
 
             canvas.save()
-            canvas.translate(0f, drawY + rowPad)
+            canvas.translate(extraTx, drawY + rowPad)
+            if (curtainFrac < 0.999f) {
+                val clipTop = layout.height * (1f - curtainFrac)
+                canvas.clipRect(-padX, clipTop - 4f, maxWidth + padX, layout.height + 12f)
+            }
             if (abs(rowScale - 1f) > 0.0005f) {
                 canvas.scale(rowScale, rowScale, pivotX, layout.height * 0.5f)
             }
 
+            // Optional Premium glowing vertical accent bar next to active line
+            if (preset.accentBar && activeWeight > 0.05f && alignment == Layout.Alignment.ALIGN_NORMAL) {
+                val barW = max(3f, textSizePx * 0.09f)
+                val barX = -barW * 2.4f
+                val barCol = if (preset.glowColor != Color.BLACK) preset.glowColor else preset.sungColor
+                accentBarPaint.color = Gfx.withAlpha(barCol, activeWeight * 0.92f)
+                val barH = layout.height * (0.35f + 0.65f * activeWeight)
+                val barTop = (layout.height - barH) * 0.5f
+                canvas.drawRoundRect(barX, barTop, barX + barW, barTop + barH, barW * 0.5f, barW * 0.5f, accentBarPaint)
+            }
+
+            val effShadow = shadowRadiusPx * preset.glowRadiusFactor
+            val effGlowCol = preset.glowColor
+            val effGlowAlpha = preset.glowAlpha
+
             if (isSungNow) {
-                // Active row: exact Reference 1 sweep (40% unsung dim -> 100% crisp sung white)
                 val along = computeAlongPx(line, layout, songPosMs, edgePx, wordOffsetPx)
-                val fullColor = Gfx.withAlpha(Color.WHITE, rowAlpha)
-                val dimColor = Gfx.withAlpha(Color.WHITE, rowAlpha * 0.40f)
+                val fullColor = Gfx.withAlpha(preset.sungColor, rowAlpha)
+                val dimColor = Gfx.withAlpha(preset.unsungColor, rowAlpha * preset.unsungAlpha)
                 drawSweptLayout(
                     canvas = canvas,
                     layout = layout,
@@ -184,19 +282,22 @@ internal class StudioLyricsEngine {
                     fullColor = fullColor,
                     dimColor = dimColor,
                     edgePx = edgePx,
-                    shadowRadiusPx = shadowRadiusPx,
+                    shadowRadiusPx = effShadow,
+                    glowColor = effGlowCol,
+                    glowAlpha = effGlowAlpha,
                     rowAlpha = rowAlpha,
+                    shimmer = preset.shimmer,
+                    tSec = tSec,
                 )
             } else {
-                // Inactive (past or upcoming) row: crisp dimmed ink at Reference 1 depth alpha
                 val tp = layout.paint
-                tp.color = Gfx.withAlpha(Color.WHITE, rowAlpha)
+                tp.color = Gfx.withAlpha(preset.unsungColor, rowAlpha)
                 if (shadowRadiusPx > 0.5f) {
                     tp.setShadowLayer(
-                        shadowRadiusPx * 0.7f,
+                        shadowRadiusPx * 0.65f,
                         0f,
-                        shadowRadiusPx * 0.25f,
-                        Gfx.withAlpha(Color.BLACK, 0.45f * rowAlpha),
+                        shadowRadiusPx * 0.22f,
+                        Gfx.withAlpha(Color.BLACK, 0.42f * rowAlpha),
                     )
                 } else {
                     tp.clearShadowLayer()
@@ -208,13 +309,10 @@ internal class StudioLyricsEngine {
         }
 
         // Apply Reference 1 soft vertical fade mask at top (0..13%) and bottom (86..100%)
-        canvas.drawRect(-edgePx, 0f, maxWidth + edgePx, viewportH, viewportMaskPaint)
+        canvas.drawRect(-padX, 0f, maxWidth + padX, viewportH, viewportMaskPaint)
         canvas.restoreToCount(layerSave)
     }
 
-    /**
-     * Exact Android Canvas port of `SweepPainter.drawAlong` from `LyricsDraw.kt`.
-     */
     private fun drawSweptLayout(
         canvas: Canvas,
         layout: StaticLayout,
@@ -223,19 +321,23 @@ internal class StudioLyricsEngine {
         dimColor: Int,
         edgePx: Float,
         shadowRadiusPx: Float,
+        glowColor: Int,
+        glowAlpha: Float,
         rowAlpha: Float,
+        shimmer: Boolean,
+        tSec: Float,
     ) {
         val tp = layout.paint
         val total = sweepLength(layout, edgePx)
+        val shadowDy = if (glowColor == Color.BLACK) shadowRadiusPx * 0.30f else 0f
 
-        // 1. Completely unsung
         if (along <= 0.5f) {
             tp.color = dimColor
             if (shadowRadiusPx > 0.5f) {
                 tp.setShadowLayer(
-                    shadowRadiusPx * 0.65f,
+                    shadowRadiusPx * 0.55f,
                     0f,
-                    shadowRadiusPx * 0.22f,
+                    shadowRadiusPx * 0.20f,
                     Gfx.withAlpha(Color.BLACK, 0.35f * rowAlpha),
                 )
             } else {
@@ -245,15 +347,14 @@ internal class StudioLyricsEngine {
             return
         }
 
-        // 2. Completely sung
         if (along >= total - 0.5f) {
             tp.color = fullColor
             if (shadowRadiusPx > 0.5f) {
                 tp.setShadowLayer(
                     shadowRadiusPx,
                     0f,
-                    shadowRadiusPx * 0.30f,
-                    Gfx.withAlpha(Color.BLACK, 0.65f * rowAlpha),
+                    shadowDy,
+                    Gfx.withAlpha(glowColor, glowAlpha * rowAlpha),
                 )
             } else {
                 tp.clearShadowLayer()
@@ -262,13 +363,13 @@ internal class StudioLyricsEngine {
             return
         }
 
-        // 3. Base pass: unsung text in 40% dim ink
+        // Base pass: unsung text in dimmed ink
         tp.color = dimColor
         if (shadowRadiusPx > 0.5f) {
             tp.setShadowLayer(
-                shadowRadiusPx * 0.65f,
+                shadowRadiusPx * 0.55f,
                 0f,
-                shadowRadiusPx * 0.22f,
+                shadowRadiusPx * 0.20f,
                 Gfx.withAlpha(Color.BLACK, 0.35f * rowAlpha),
             )
         } else {
@@ -276,10 +377,10 @@ internal class StudioLyricsEngine {
         }
         layout.draw(canvas)
 
-        // 4. Swept pass: full white ink clipped per visual line with DST_OUT soft leading edge
+        // Swept pass: sung text in full ink clipped per visual line with DST_OUT soft leading edge
         val w = layout.width.toFloat()
         val h = layout.height.toFloat()
-        val padY = shadowRadiusPx + 4f
+        val padY = shadowRadiusPx + 6f
         val sweepSave = canvas.saveLayer(-edgePx, -padY, w + edgePx, h + padY, null)
 
         tp.color = fullColor
@@ -287,8 +388,8 @@ internal class StudioLyricsEngine {
             tp.setShadowLayer(
                 shadowRadiusPx,
                 0f,
-                shadowRadiusPx * 0.30f,
-                Gfx.withAlpha(Color.BLACK, 0.68f * rowAlpha),
+                shadowDy,
+                Gfx.withAlpha(glowColor, glowAlpha * rowAlpha),
             )
         } else {
             tp.clearShadowLayer()
@@ -318,7 +419,6 @@ internal class StudioLyricsEngine {
             layout.draw(canvas)
             canvas.restore()
 
-            // Soft feathered gradient edge (full ink at x - edgePx fading to transparent at x)
             canvas.save()
             canvas.translate(x - edgePx, top - padY * 0.5f)
             canvas.drawRect(0f, 0f, edgePx, (bottom - top) + padY, sweepEdgePaint)
@@ -326,12 +426,26 @@ internal class StudioLyricsEngine {
             break
         }
 
+        // Optional subtle travelling specular shimmer across sung text (Luxury/Premium presets)
+        if (shimmer && w > 20f) {
+            val bandW = w * 0.28f
+            val cycle = ((tSec * 0.55f) % 1f)
+            val sx = -bandW + cycle * (w + bandW * 2f)
+            shimmerPaint.shader = LinearGradient(
+                sx,
+                0f,
+                sx + bandW,
+                0f,
+                intArrayOf(Color.TRANSPARENT, 0x55FFFFFF, Color.TRANSPARENT),
+                floatArrayOf(0f, 0.5f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+            canvas.drawRect(0f, -padY * 0.5f, w, h + padY * 0.5f, shimmerPaint)
+        }
+
         canvas.restoreToCount(sweepSave)
     }
 
-    /**
-     * Exact port of `LyricsBodyModel.along(...)` from `LyricsBody.kt`.
-     */
     private fun computeAlongPx(
         line: SyncedLyricLine,
         layout: StaticLayout,
@@ -418,10 +532,6 @@ internal class StudioLyricsEngine {
         return best
     }
 
-    /**
-     * Smoothly blends row [index] between inactive (0f) and active (1f) over 260 ms
-     * so scale and alpha never snap abruptly on line change.
-     */
     private fun computeActiveWeight(
         lines: List<SyncedLyricLine>,
         index: Int,
@@ -432,14 +542,12 @@ internal class StudioLyricsEngine {
         val transMs = 260f
         if (index == anchorIdx) {
             if (songPosMs < line.startMs) {
-                // Before the first line starts, stay softly dimmed until vocal begins
                 val pre = ((songPosMs - (line.startMs - transMs.toLong())).toFloat() / transMs).coerceIn(0f, 1f)
                 return smoothstep01(pre) * 0.35f
             }
             val sinceStart = (songPosMs - line.startMs).coerceAtLeast(0L).toFloat()
             return smoothstep01((sinceStart / transMs).coerceIn(0f, 1f))
         }
-        // Outgoing previous line smoothly steps back over 260 ms after next line begins
         if (index == anchorIdx - 1) {
             val nextStart = lines[anchorIdx].startMs
             val sinceNext = (songPosMs - nextStart).coerceAtLeast(0L).toFloat()
@@ -448,10 +556,6 @@ internal class StudioLyricsEngine {
         return 0f
     }
 
-    /**
-     * Deterministic critically-damped glide trajectory (`OMEGA = 9f`, exact match to `ScrollGlide`).
-     * Simulates at most the last [MAX_SEGMENTS] line transitions up to [anchorIdx].
-     */
     private fun buildGlideTrajectory(
         lines: List<SyncedLyricLine>,
         tops: FloatArray,
@@ -459,13 +563,13 @@ internal class StudioLyricsEngine {
         anchorFrac: Float,
         anchorIdx: Int,
         leadMs: Long,
+        omega: Float,
     ) {
         val firstIdx = (anchorIdx - (MAX_SEGMENTS - 1)).coerceAtLeast(0)
         segCount = 0
 
         fun targetFor(idx: Int): Float = tops[idx] - viewportH * anchorFrac
 
-        // Initial settled segment at firstIdx
         val initTarget = targetFor(firstIdx)
         val initStart = (lines[firstIdx].startMs - leadMs).coerceAtLeast(0L)
         segStartMs[0] = if (firstIdx == 0) 0L else initStart
@@ -479,10 +583,10 @@ internal class StudioLyricsEngine {
             val prevIdx = segCount - 1
             val dt = ((tMs - segStartMs[prevIdx]).coerceAtLeast(0L)) / 1000f
             val c1 = segFrom[prevIdx] - segTo[prevIdx]
-            val c2 = segVel[prevIdx] + OMEGA * c1
-            val decay = exp(-OMEGA * dt)
+            val c2 = segVel[prevIdx] + omega * c1
+            val decay = exp(-omega * dt)
             val curVal = segTo[prevIdx] + (c1 + c2 * dt) * decay
-            val curVel = (c2 - OMEGA * (c1 + c2 * dt)) * decay
+            val curVel = (c2 - omega * (c1 + c2 * dt)) * decay
             val nextTarget = targetFor(i)
 
             if (segCount < MAX_SEGMENTS) {
@@ -495,7 +599,7 @@ internal class StudioLyricsEngine {
         }
     }
 
-    private fun evaluateGlide(evalMs: Long): Float {
+    private fun evaluateGlide(evalMs: Long, omega: Float): Float {
         if (segCount <= 0) return 0f
         var s = segCount - 1
         while (s > 0 && segStartMs[s] > evalMs) {
@@ -504,8 +608,8 @@ internal class StudioLyricsEngine {
         if (segStartMs[s] > evalMs) return segFrom[s]
         val dt = ((evalMs - segStartMs[s]).coerceAtLeast(0L)) / 1000f
         val c1 = segFrom[s] - segTo[s]
-        val c2 = segVel[s] + OMEGA * c1
-        return segTo[s] + (c1 + c2 * dt) * exp(-OMEGA * dt)
+        val c2 = segVel[s] + omega * c1
+        return segTo[s] + (c1 + c2 * dt) * exp(-omega * dt)
     }
 
     private fun ensureMeasured(
@@ -514,14 +618,18 @@ internal class StudioLyricsEngine {
         textSizePx: Float,
         typeface: Typeface,
         alignment: Layout.Alignment,
+        letterSpacingExtra: Float,
+        lineSpacingMult: Float,
     ): MeasuredCache {
         val textSizeBucket = (textSizePx * 4f).roundToInt()
+        val lsBucket = (letterSpacingExtra * 1000f).roundToInt()
+        val lineMultBucket = (lineSpacingMult * 100f).roundToInt()
         var hash = 17
         for (i in lines.indices) {
             hash = 31 * hash + lines[i].text.hashCode()
             hash = 31 * hash + lines[i].startMs.toInt()
         }
-        val key = CacheKey(lines.size, hash, maxWidthPx, textSizeBucket, typeface, alignment)
+        val key = CacheKey(lines.size, hash, maxWidthPx, textSizeBucket, typeface, alignment, lsBucket, lineMultBucket)
         cache?.let { if (it.key == key) return it }
 
         val rowPadPx = (textSizePx * 0.36f).coerceAtLeast(6f)
@@ -531,12 +639,12 @@ internal class StudioLyricsEngine {
                 color = Color.WHITE
                 this.typeface = typeface
                 textSize = textSizePx
-                letterSpacing = 0.006f
+                letterSpacing = letterSpacingExtra
             }
             val text = lines[idx].text
             StaticLayout.Builder.obtain(text, 0, text.length, tp, maxWidthPx)
                 .setAlignment(alignment)
-                .setLineSpacing(0f, 1.18f)
+                .setLineSpacing(0f, lineSpacingMult)
                 .setIncludePad(false)
                 .build()
         }
@@ -597,8 +705,6 @@ internal class StudioLyricsEngine {
     private fun lerp(a: Float, b: Float, t: Float): Float = a + (b - a) * t
 
     companion object {
-        /** Exact critically-damped frequency from VALORA ScrollGlide (halfway ~0.19s, settled ~0.75s). */
-        private const val OMEGA = 9.0f
         private const val MAX_SEGMENTS = 8
     }
 }

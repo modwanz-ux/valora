@@ -53,7 +53,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.painterResource
+import androidx.core.content.res.ResourcesCompat
+import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -253,14 +256,33 @@ fun AppIconSettingsPage(scope: ScreenScope) {
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Image(
-                                    painter = painterResource(icon.mipmap),
-                                    contentDescription = label,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .size(52.dp)
-                                        .clip(RoundedCornerShape(14.dp)),
-                                )
+                                val iconBmp = remember(icon.id) {
+                                    runCatching {
+                                        ResourcesCompat.getDrawable(ctx.resources, icon.mipmap, ctx.theme)
+                                            ?.toBitmap(144, 144)
+                                            ?.asImageBitmap()
+                                    }.getOrNull()
+                                }
+                                if (iconBmp != null) {
+                                    Image(
+                                        bitmap = iconBmp,
+                                        contentDescription = label,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(52.dp)
+                                            .clip(RoundedCornerShape(14.dp)),
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(52.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(Color(0xFF22252C)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        ValoraWaveformGlyph(color = Color.White, modifier = Modifier.size(24.dp))
+                                    }
+                                }
                                 Text(
                                     text = label,
                                     style = Au.type.small.copy(

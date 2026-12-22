@@ -74,6 +74,7 @@ data class LyricCardConfig(
     val preset: SharePreset = SharePreset.OLIVE_SMOKE,
     val bgDarken: Float = 0.30f,
     val font: StudioFont = StudioFont.JAKARTA,
+    val lyricAnimationId: String = LyricAnimations.default.id,
     val align: CardAlign = CardAlign.LEFT,
     val textScale: Float = 1.00f,
     val showHeader: Boolean = true,

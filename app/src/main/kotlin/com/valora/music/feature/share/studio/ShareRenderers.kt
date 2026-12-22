@@ -734,6 +734,7 @@ object ShareRenderers {
                     topFadeFrac = 0.13f,
                     bottomFadeFrac = 0.86f,
                     shadowRadiusPx = hf * 0.010f,
+                    preset = LyricAnimations.byId(config.lyricAnimationId),
                 )
             }
         }
@@ -1099,6 +1100,7 @@ object ShareRenderers {
                 topFadeFrac = 0.13f,
                 bottomFadeFrac = 0.86f,
                 shadowRadiusPx = wf * 0.006f,
+                preset = LyricAnimations.byId(config.lyricAnimationId),
             )
         }
 
