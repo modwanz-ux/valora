@@ -978,6 +978,13 @@
       "include": [
         "ofl-caveat.txt"
       ]
+    },
+    {
+      "name": "VALORA Anime Night Street Background",
+      "license": "Apache-2.0",
+      "files": [
+        "src/main/res/drawable-nodpi/bg_anime_night_street.webp"
+      ]
     }
   ],
   "own": {

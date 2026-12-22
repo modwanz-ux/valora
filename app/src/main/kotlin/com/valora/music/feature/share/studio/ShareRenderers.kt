@@ -469,10 +469,10 @@ object ShareRenderers {
                         w = w,
                         h = h,
                         tSec = tMs / 1000f,
-                        style = config.animeStyle,
-                        intensity = config.effectIntensity,
-                        mirrorForRightText = config.textSide == VideoTextSide.RIGHT,
-                        customAnimeUri = config.customAnimeMediaUri,
+                        config = config,
+                        coverBitmap = cover,
+                        mediaCache = gayaMediaCache,
+                        exactExport = exactExport,
                     )
                     if (includeText) {
                         drawForegroundTypography(canvas, w, h, tMs)

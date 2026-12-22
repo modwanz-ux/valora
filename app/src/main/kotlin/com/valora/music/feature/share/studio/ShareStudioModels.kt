@@ -127,6 +127,20 @@ enum class VideoEditMotion(val label: String) {
     SMOOTH("Halus"),
 }
 
+enum class AnimeBgPreset(val label: String) {
+    NIGHT_STREET("Jalan Malam"),
+    MIDNIGHT_BLUE("Biru Malam"),
+    PURE_DARK("Gelap Polos"),
+    ALBUM_COVER("Sampul Lagu"),
+}
+
+enum class AnimeColorTone(val label: String) {
+    ORIGINAL("Asli"),
+    MONOCHROME("Monokrom"),
+    COOL_NIGHT("Biru Malam"),
+    WARM_DUSK("Hangat"),
+}
+
 enum class AppleBgMode(val label: String) {
     PRESET("Preset"),
     COVER_BLUR("Sampul Blur"),
@@ -166,8 +180,20 @@ data class MusicVideoConfig(
     val videoTemplate: VideoTemplatePreset = VideoTemplatePreset.BUNGA,
     val visualStyle: VideoVisualStyle = VideoVisualStyle.FLOWER_PNG,
     val flower: FlowerStyle = FlowerStyle.AMBER_LILY,
-    val animeStyle: AnimeStyle = AnimeStyle.CYAN_RAIN,
+    val animeStyle: AnimeStyle = AnimeStyle.DUSK_STREET,
     val customAnimeMediaUri: String? = null,
+    val animeBgPreset: AnimeBgPreset = AnimeBgPreset.NIGHT_STREET,
+    val animeCustomBgUri: String? = null,
+    val animeCustomBgIsVideo: Boolean = false,
+    val animeBgDim: Float = 0.42f,
+    val animeBgBlur: Float = 0.0f,
+    val animeBgZoom: Float = 1.0f,
+    val animeCharScale: Float = 1.0f,
+    val animeCharOffsetX: Float = 0.0f,
+    val animeCharOffsetY: Float = 0.0f,
+    val animeCharOpacity: Float = 1.0f,
+    val animeCharGlow: Float = 0.72f,
+    val animeCharTone: AnimeColorTone = AnimeColorTone.ORIGINAL,
     val rotateFlower: Boolean = true,
     val editMotion: VideoEditMotion = VideoEditMotion.WAVE,
     val effectIntensity: Float = 0.55f,
@@ -198,7 +224,7 @@ data class MusicVideoConfig(
             VideoTemplatePreset.ANIME_CINEMATIC -> copy(
                 videoTemplate = VideoTemplatePreset.ANIME_CINEMATIC,
                 visualStyle = VideoVisualStyle.ANIME,
-                textSide = VideoTextSide.LEFT,
+                textSide = VideoTextSide.RIGHT,
                 font = VideoTemplatePreset.ANIME_CINEMATIC.recommendedFont,
                 gayaProject = gayaProject.copy(enabled = false),
             )

@@ -249,6 +249,26 @@ fun MusicToVideoDialog(
         }
     }
 
+    val animeBgPhotoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            takePersistableRead(uri)
+            config = config.copy(
+                animeCustomBgUri = uri.toString(),
+                animeCustomBgIsVideo = false,
+            )
+        }
+    }
+
+    val animeBgVideoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            takePersistableRead(uri)
+            config = config.copy(
+                animeCustomBgUri = uri.toString(),
+                animeCustomBgIsVideo = true,
+            )
+        }
+    }
+
     val gayaFontPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val lid = pendingGayaLayerId ?: return@rememberLauncherForActivityResult
         if (uri != null) {
@@ -957,16 +977,16 @@ fun MusicToVideoDialog(
                                                 Box(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
-                                                        .aspectRatio(16f / 10f)
-                                                        .background(Color(0xFF0B0E14)),
+                                                        .aspectRatio(3f / 4f)
+                                                        .background(Color(0xFF0D111A)),
                                                 ) {
                                                     animeThumbs.getOrNull(idx)?.let { thumbBmp ->
                                                         if (!thumbBmp.isRecycled) {
                                                             Image(
                                                                 bitmap = thumbBmp.asImageBitmap(),
                                                                 contentDescription = an.label,
-                                                                contentScale = ContentScale.Crop,
-                                                                modifier = Modifier.fillMaxSize(),
+                                                                contentScale = ContentScale.Fit,
+                                                                modifier = Modifier.fillMaxSize().padding(top = 4.dp),
                                                             )
                                                         }
                                                     }
@@ -988,22 +1008,184 @@ fun MusicToVideoDialog(
                             Spacer(Modifier.height(10.dp))
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 StudioPillButton(
-                                    text = if (config.customAnimeMediaUri != null) "Ganti Anime GIF / WebP" else "Upload Anime GIF / WebP",
+                                    text = if (config.customAnimeMediaUri != null) "Ganti Anime PNG / GIF / WebP" else "Upload Anime PNG / GIF / WebP",
                                     selected = config.customAnimeMediaUri != null,
                                     modifier = Modifier.weight(1f),
                                 ) {
-                                    animeGifPicker.launch(arrayOf("image/gif", "image/webp", "image/*"))
+                                    animeGifPicker.launch(arrayOf("image/png", "image/gif", "image/webp", "image/*"))
                                 }
                                 if (config.customAnimeMediaUri != null) {
                                     StudioPillButton(
                                         text = "Reset",
                                         selected = false,
-                                        modifier = Modifier.width(78.dp),
+                                        modifier = Modifier.width(74.dp),
                                     ) {
                                         config = config.copy(customAnimeMediaUri = null)
                                     }
                                 }
                             }
+
+                            Spacer(Modifier.height(14.dp))
+                            Text(
+                                text = "BACKGROUND ANIME (CUSTOM MANUAL)",
+                                color = Color(0xAAFFFFFF),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 0.8.sp,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                AnimeBgPreset.entries.chunked(2).forEach { row ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        row.forEach { bgPreset ->
+                                            StudioPillButton(
+                                                text = bgPreset.label,
+                                                selected = config.animeCustomBgUri == null && config.animeBgPreset == bgPreset,
+                                                modifier = Modifier.weight(1f),
+                                            ) {
+                                                config = config.copy(
+                                                    animeBgPreset = bgPreset,
+                                                    animeCustomBgUri = null,
+                                                    animeCustomBgIsVideo = false,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                StudioPillButton(
+                                    text = if (config.animeCustomBgUri != null && !config.animeCustomBgIsVideo) "Ganti Foto BG" else "Upload Foto BG",
+                                    selected = config.animeCustomBgUri != null && !config.animeCustomBgIsVideo,
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    animeBgPhotoPicker.launch(arrayOf("image/*"))
+                                }
+                                StudioPillButton(
+                                    text = if (config.animeCustomBgUri != null && config.animeCustomBgIsVideo) "Ganti Video BG" else "Upload Video BG",
+                                    selected = config.animeCustomBgUri != null && config.animeCustomBgIsVideo,
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    animeBgVideoPicker.launch(arrayOf("video/*"))
+                                }
+                            }
+                            if (config.animeCustomBgUri != null) {
+                                Spacer(Modifier.height(6.dp))
+                                StudioPillButton(
+                                    text = "Reset ke Background Bawaan",
+                                    selected = false,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    config = config.copy(animeCustomBgUri = null, animeCustomBgIsVideo = false)
+                                }
+                            }
+
+                            Spacer(Modifier.height(10.dp))
+                            AnimeSliderRow(
+                                label = "Gelap Background",
+                                valueText = "${(config.animeBgDim * 100).toInt()}%",
+                                value = config.animeBgDim,
+                                valueRange = 0f..0.90f,
+                                onValueChange = { config = config.copy(animeBgDim = it) },
+                            )
+                            AnimeSliderRow(
+                                label = "Blur Background",
+                                valueText = "${(config.animeBgBlur * 100).toInt()}%",
+                                value = config.animeBgBlur,
+                                valueRange = 0f..1.0f,
+                                onValueChange = { config = config.copy(animeBgBlur = it) },
+                            )
+                            AnimeSliderRow(
+                                label = "Zoom Background",
+                                valueText = "${(config.animeBgZoom * 100).toInt()}%",
+                                value = config.animeBgZoom,
+                                valueRange = 1.0f..2.0f,
+                                onValueChange = { config = config.copy(animeBgZoom = it) },
+                            )
+
+                            Spacer(Modifier.height(14.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "KARAKTER ANIME TRANSPARAN",
+                                    color = Color(0xAAFFFFFF),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    letterSpacing = 0.8.sp,
+                                )
+                                Text(
+                                    text = "Reset Posisi",
+                                    color = Color(0xFF7CE8FF),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.clickable {
+                                        config = config.copy(
+                                            animeCharScale = 1.0f,
+                                            animeCharOffsetX = 0.0f,
+                                            animeCharOffsetY = 0.0f,
+                                            animeCharOpacity = 1.0f,
+                                            animeCharGlow = 0.72f,
+                                            animeCharTone = AnimeColorTone.ORIGINAL,
+                                        )
+                                    },
+                                )
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                AnimeColorTone.entries.chunked(2).forEach { row ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        row.forEach { tone ->
+                                            StudioPillButton(
+                                                text = tone.label,
+                                                selected = config.animeCharTone == tone,
+                                                modifier = Modifier.weight(1f),
+                                            ) {
+                                                config = config.copy(animeCharTone = tone)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            AnimeSliderRow(
+                                label = "Aura / Glow Outline",
+                                valueText = "${(config.animeCharGlow * 100).toInt()}%",
+                                value = config.animeCharGlow,
+                                valueRange = 0f..1.0f,
+                                onValueChange = { config = config.copy(animeCharGlow = it) },
+                            )
+                            AnimeSliderRow(
+                                label = "Ukuran Karakter",
+                                valueText = "${(config.animeCharScale * 100).toInt()}%",
+                                value = config.animeCharScale,
+                                valueRange = 0.45f..1.55f,
+                                onValueChange = { config = config.copy(animeCharScale = it) },
+                            )
+                            AnimeSliderRow(
+                                label = "Posisi X Karakter",
+                                valueText = "${(config.animeCharOffsetX * 100).toInt()}%",
+                                value = config.animeCharOffsetX,
+                                valueRange = -0.50f..0.50f,
+                                onValueChange = { config = config.copy(animeCharOffsetX = it) },
+                            )
+                            AnimeSliderRow(
+                                label = "Posisi Y Karakter",
+                                valueText = "${(config.animeCharOffsetY * 100).toInt()}%",
+                                value = config.animeCharOffsetY,
+                                valueRange = -0.30f..0.30f,
+                                onValueChange = { config = config.copy(animeCharOffsetY = it) },
+                            )
+                            AnimeSliderRow(
+                                label = "Opacity Karakter",
+                                valueText = "${(config.animeCharOpacity * 100).toInt()}%",
+                                value = config.animeCharOpacity,
+                                valueRange = 0.20f..1.0f,
+                                onValueChange = { config = config.copy(animeCharOpacity = it) },
+                            )
                         }
 
                         // 2x5 Flower picker for Bunga PNG
@@ -1762,4 +1944,32 @@ private fun PreviewSeekSlider(
         colors = studioSliderColors(),
         modifier = modifier,
     )
+}
+
+
+@Composable
+private fun AnimeSliderRow(
+    label: String,
+    valueText: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(text = label, color = Color(0xCCFFFFFF), fontSize = 12.sp)
+            Text(text = valueText, color = Color(0x99FFFFFF), fontSize = 11.sp, fontWeight = FontWeight.Medium)
+        }
+        Slider(
+            value = value.coerceIn(valueRange.start, valueRange.endInclusive),
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            colors = studioSliderColors(),
+            modifier = Modifier.fillMaxWidth().height(28.dp),
+        )
+    }
 }

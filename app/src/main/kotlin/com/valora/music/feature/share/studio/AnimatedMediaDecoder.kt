@@ -19,7 +19,8 @@ import java.nio.ByteOrder
  * Pure-Kotlin looping Animated WebP (RIFF/ANMF) & Animated GIF decoder with deterministic
  * timestamp-based frame selection (`tMs`) for both Live Preview and Full HD MP4 Export.
  *
- * Uses a single active sequence cache to keep RAM usage minimal (~18-24 MB) even on low-end devices.
+ * Preserves full ARGB_8888 alpha transparency for transparent anime character cutouts,
+ * static PNGs, transparent GIFs, and transparent Animated WebP assets.
  */
 internal object AnimatedMediaDecoder {
 
@@ -30,6 +31,7 @@ internal object AnimatedMediaDecoder {
         val frames: List<Bitmap>,
         val durationsMs: IntArray,
         val totalDurationMs: Int,
+        val hasAlpha: Boolean = true,
     ) {
         fun frameAt(tMs: Float): Bitmap? {
             if (frames.isEmpty()) return null
@@ -48,7 +50,7 @@ internal object AnimatedMediaDecoder {
     private var cachedSequence: AnimatedSequence? = null
     private val decodeLock = Any()
 
-    /** Loads & caches an Animated WebP from app assets (e.g. `anime/anime_cyan_rain.webp`). */
+    /** Loads & caches an Animated WebP from app assets (e.g. `anime/anime_dusk_street.webp`). */
     fun loadAssetWebp(context: Context, assetPath: String): AnimatedSequence? {
         cachedSequence?.let { if (it.key == assetPath) return it }
         synchronized(decodeLock) {
@@ -62,7 +64,7 @@ internal object AnimatedMediaDecoder {
         }
     }
 
-    /** Loads & caches a user-selected Animated GIF or Animated WebP from a content [Uri]. */
+    /** Loads & caches a user-selected transparent PNG, Animated GIF, or Animated WebP from a [Uri]. */
     fun loadCustomUri(context: Context, uriString: String): AnimatedSequence? {
         cachedSequence?.let { if (it.key == uriString) return it }
         synchronized(decodeLock) {
@@ -76,9 +78,20 @@ internal object AnimatedMediaDecoder {
                 isWebp(bytes) -> decodeAnimatedWebp(uriString, bytes)
                 isGif(bytes) -> decodeAnimatedGif(uriString, bytes)
                 else -> {
-                    val single = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    val opts = BitmapFactory.Options().apply {
+                        inPreferredConfig = Bitmap.Config.ARGB_8888
+                    }
+                    val single = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
                     if (single != null) {
-                        AnimatedSequence(uriString, single.width, single.height, listOf(single), intArrayOf(1000), 1000)
+                        AnimatedSequence(
+                            key = uriString,
+                            width = single.width,
+                            height = single.height,
+                            frames = listOf(single),
+                            durationsMs = intArrayOf(1000),
+                            totalDurationMs = 1000,
+                            hasAlpha = single.hasAlpha(),
+                        )
                     } else {
                         null
                     }
@@ -99,7 +112,7 @@ internal object AnimatedMediaDecoder {
 
     /**
      * Parses RIFF/WEBP VP8X + ANMF chunks and reconstructs full composited loop frames.
-     * Supports delta-cropped ANMF subframes, alpha blending, disposal flags, and static fallback.
+     * Preserves 100% transparent alpha background when `hasAlpha` is set.
      */
     private fun decodeAnimatedWebp(key: String, data: ByteArray): AnimatedSequence? {
         if (!isWebp(data)) return null
@@ -108,7 +121,7 @@ internal object AnimatedMediaDecoder {
         var canvasW = 0
         var canvasH = 0
         var hasAlpha = false
-        var bgColor = Color.BLACK
+        var animBgColor = Color.TRANSPARENT
 
         data class RawFrame(
             val x: Int,
@@ -137,7 +150,7 @@ internal object AnimatedMediaDecoder {
                     canvasH = readUint24(data, dataStart + 7) + 1
                 }
                 "ANIM" -> if (chunkSize >= 6) {
-                    bgColor = buf.getInt(dataStart)
+                    animBgColor = buf.getInt(dataStart)
                 }
                 "ANMF" -> if (chunkSize > 16) {
                     val fx = readUint24(data, dataStart) * 2
@@ -167,8 +180,9 @@ internal object AnimatedMediaDecoder {
         }
 
         if (rawFrames.isEmpty()) {
-            val single = BitmapFactory.decodeByteArray(data, 0, data.size) ?: return null
-            return AnimatedSequence(key, single.width, single.height, listOf(single), intArrayOf(1000), 1000)
+            val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 }
+            val single = BitmapFactory.decodeByteArray(data, 0, data.size, opts) ?: return null
+            return AnimatedSequence(key, single.width, single.height, listOf(single), intArrayOf(1000), 1000, single.hasAlpha())
         }
 
         if (canvasW <= 0 || canvasH <= 0) {
@@ -176,23 +190,31 @@ internal object AnimatedMediaDecoder {
             canvasH = rawFrames.maxOf { it.y + it.h }
         }
 
-        // Cap decoded frame size cleanly to 854x480 to guarantee smooth RAM & decode speed on all phones
-        val scale = if (canvasW > 854) 854f / canvasW.toFloat() else 1f
+        val maxSide = 768
+        val scale = if (maxOf(canvasW, canvasH) > maxSide) maxSide.toFloat() / maxOf(canvasW, canvasH).toFloat() else 1f
         val outW = (canvasW * scale).toInt().coerceAtLeast(64)
         val outH = (canvasH * scale).toInt().coerceAtLeast(64)
         val outCfg = if (hasAlpha) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565
+        val clearColor = if (hasAlpha) Color.TRANSPARENT else animBgColor
 
         val workBmp = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
         val workCanvas = Canvas(workBmp)
-        workCanvas.drawColor(bgColor)
+        if (hasAlpha) {
+            workCanvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+        } else {
+            workCanvas.drawColor(clearColor)
+        }
 
         val blendPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         val copyPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
             xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC)
         }
         val clearPaint = Paint().apply {
-            color = bgColor
-            xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC)
+            color = clearColor
+            xfermode = PorterDuffXfermode(if (hasAlpha) PorterDuff.Mode.CLEAR else PorterDuff.Mode.SRC)
+        }
+        val decodeOpts = BitmapFactory.Options().apply {
+            inPreferredConfig = Bitmap.Config.ARGB_8888
         }
         val dstRect = RectF()
         val frames = ArrayList<Bitmap>(rawFrames.size)
@@ -202,7 +224,7 @@ internal object AnimatedMediaDecoder {
         for (i in rawFrames.indices) {
             val rf = rawFrames[i]
             val singleWebp = wrapSingleWebpFrame(data, rf.payloadStart, rf.payloadLen, rf.w, rf.h)
-            val subBmp = BitmapFactory.decodeByteArray(singleWebp, 0, singleWebp.size)
+            val subBmp = BitmapFactory.decodeByteArray(singleWebp, 0, singleWebp.size, decodeOpts)
             if (subBmp != null) {
                 dstRect.set(
                     rf.x * scale,
@@ -230,7 +252,7 @@ internal object AnimatedMediaDecoder {
         }
 
         if (frames.isEmpty()) return null
-        return AnimatedSequence(key, outW, outH, frames, durations, totalDur.coerceAtLeast(100))
+        return AnimatedSequence(key, outW, outH, frames, durations, totalDur.coerceAtLeast(100), hasAlpha)
     }
 
     /** Wraps an ANMF frame payload (`VP8 `, `VP8L`, or `ALPH`+`VP8 `) into a standalone RIFF/WEBP image. */
@@ -261,7 +283,7 @@ internal object AnimatedMediaDecoder {
         return out.toByteArray()
     }
 
-    /** Decodes a user-uploaded Animated GIF into a smooth looping frame sequence (max 48 frames). */
+    /** Decodes a user-uploaded Animated GIF preserving transparent background alpha (max 48 frames). */
     @Suppress("DEPRECATION")
     private fun decodeAnimatedGif(key: String, bytes: ByteArray): AnimatedSequence? {
         val movie = runCatching { Movie.decodeByteArray(bytes, 0, bytes.size) }.getOrNull() ?: return null
@@ -271,7 +293,8 @@ internal object AnimatedMediaDecoder {
         val dur = movie.duration().takeIf { it > 0 } ?: 2000
         val stepMs = (dur / 36).coerceIn(45, 90)
         val count = (dur / stepMs).coerceIn(1, 48)
-        val scale = if (mw > 854) 854f / mw.toFloat() else 1f
+        val maxSide = 768
+        val scale = if (maxOf(mw, mh) > maxSide) maxSide.toFloat() / maxOf(mw, mh).toFloat() else 1f
         val outW = (mw * scale).toInt().coerceAtLeast(64)
         val outH = (mh * scale).toInt().coerceAtLeast(64)
 
@@ -280,13 +303,13 @@ internal object AnimatedMediaDecoder {
         for (i in 0 until count) {
             val bmp = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
             val c = Canvas(bmp)
-            c.drawColor(Color.BLACK)
+            c.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
             c.scale(scale, scale)
             movie.setTime((i * stepMs) % dur)
             movie.draw(c, 0f, 0f)
             frames.add(bmp)
         }
-        return AnimatedSequence(key, outW, outH, frames, durs, count * stepMs)
+        return AnimatedSequence(key, outW, outH, frames, durs, count * stepMs, hasAlpha = true)
     }
 
     private fun readUint24(b: ByteArray, o: Int): Int =
