@@ -88,14 +88,14 @@ enum class VideoVisualStyle(
     val aspectBadge: String,
 ) {
     FLOWER_PNG(
-        "Bunga PNG",
+        "Bunga",
         "Bunga realistis bercahaya di latar gelap, teks & lirik di samping.",
         1920,
         1080,
         "16:9",
     ),
     VINYL_DISC(
-        "Kaset Bulat",
+        "Kaset",
         "Sampul lagu berbentuk piringan yang berputar, minimalis.",
         1920,
         1080,
@@ -171,6 +171,159 @@ enum class FlowerStyle(
     CREAM_MAGNOLIA(R.drawable.flower_cream_magnolia, 0xFFF5DEB3.toInt(), "Cream Magnolia"),
 }
 
+enum class VinylPattern {
+    CLASSIC_GROOVE,
+    METALLIC_CD,
+    TRANSLUCENT_FROST,
+    MARBLE_SWIRL,
+    SPLATTER_VINYL,
+    NEON_RING,
+    SPLIT_DUOTONE,
+    CASSETTE_REEL,
+    PICTURE_DISC,
+    SUNBURST_RADIAL,
+}
+
+/** 25 curated Kaset / Vinyl disc designs rendered at full resolution for live preview & MP4 export. */
+enum class VinylStyle(
+    val label: String,
+    val pattern: VinylPattern,
+    val discBaseColor: Int,
+    val discEdgeColor: Int,
+    val grooveColor: Int,
+    val rimColor: Int,
+    val glowColor: Int,
+    val bgTopColor: Int,
+    val bgBottomColor: Int,
+) {
+    CLASSIC_BLACK(
+        "Hitam Klasik", VinylPattern.CLASSIC_GROOVE,
+        0xFF101216.toInt(), 0xFF1A1D24.toInt(), 0x26FFFFFF, 0x44FFFFFF, 0,
+        0xFF0A0B0F.toInt(), 0xFF14161D.toInt(),
+    ),
+    HOLOGRAPHIC_CD(
+        "CD Pelangi", VinylPattern.METALLIC_CD,
+        0xFFD8DEE9.toInt(), 0xFF94A3B8.toInt(), 0x33FFFFFF, 0x88E2E8F0.toInt(), 0xFF7DD3FC.toInt(),
+        0xFF090D16.toInt(), 0xFF141B2B.toInt(),
+    ),
+    GOLD_PLATINUM(
+        "Emas 24K", VinylPattern.METALLIC_CD,
+        0xFFEAB308.toInt(), 0xFF854D0E.toInt(), 0x44FEF08A, 0xCCFEF08A.toInt(), 0xFFF59E0B.toInt(),
+        0xFF120E07.toInt(), 0xFF1F170A.toInt(),
+    ),
+    SILVER_CHROME(
+        "Perak Krom", VinylPattern.METALLIC_CD,
+        0xFFCBD5E1.toInt(), 0xFF475569.toInt(), 0x38FFFFFF, 0x99F8FAFC.toInt(), 0xFFCBD5E1.toInt(),
+        0xFF0B0D12.toInt(), 0xFF171B24.toInt(),
+    ),
+    RUBY_VINYL(
+        "Merah Ruby", VinylPattern.TRANSLUCENT_FROST,
+        0xFF9F1239.toInt(), 0xFF4C0519.toInt(), 0x30FDA4AF, 0x88FB7185.toInt(), 0xFFE11D48.toInt(),
+        0xFF13070B.toInt(), 0xFF210B12.toInt(),
+    ),
+    SAPPHIRE_BLUE(
+        "Biru Safir", VinylPattern.TRANSLUCENT_FROST,
+        0xFF1D4ED8.toInt(), 0xFF172554.toInt(), 0x3093C5FD, 0x8860A5FA.toInt(), 0xFF3B82F6.toInt(),
+        0xFF070C18.toInt(), 0xFF0D172E.toInt(),
+    ),
+    EMERALD_JADE(
+        "Zamrud Hijau", VinylPattern.TRANSLUCENT_FROST,
+        0xFF047857.toInt(), 0xFF022C22.toInt(), 0x306EE7B7, 0x8834D399.toInt(), 0xFF10B981.toInt(),
+        0xFF06120E.toInt(), 0xFF0B211A.toInt(),
+    ),
+    CLEAR_CRYSTAL(
+        "Kaca Bening", VinylPattern.TRANSLUCENT_FROST,
+        0x66E2E8F0, 0x3394A3B8, 0x40FFFFFF, 0xAAF1F5F9.toInt(), 0xFF94A3B8.toInt(),
+        0xFF0B0E14.toInt(), 0xFF161C26.toInt(),
+    ),
+    SAKURA_ROSE(
+        "Sakura Pink", VinylPattern.TRANSLUCENT_FROST,
+        0xFFF472B6.toInt(), 0xFF9D174D.toInt(), 0x35FCE7F3, 0x99FBCFE8.toInt(), 0xFFF472B6.toInt(),
+        0xFF140910.toInt(), 0xFF24101C.toInt(),
+    ),
+    LAVENDER_MIST(
+        "Ungu Lavender", VinylPattern.SUNBURST_RADIAL,
+        0xFFA855F7.toInt(), 0xFF3B0764.toInt(), 0x30E9D5FF, 0x99C084FC.toInt(), 0xFFA855F7.toInt(),
+        0xFF0F0818.toInt(), 0xFF1C0E2B.toInt(),
+    ),
+    VINTAGE_CREAM(
+        "Krem Vintage", VinylPattern.CLASSIC_GROOVE,
+        0xFFE7DFCF.toInt(), 0xFFC2B297.toInt(), 0x2A3F3220, 0x66786245, 0xFFD6B98C.toInt(),
+        0xFF12100C.toInt(), 0xFF1E1A13.toInt(),
+    ),
+    CYBER_CYAN(
+        "Karbon Neon", VinylPattern.NEON_RING,
+        0xFF0B111A.toInt(), 0xFF131D2B.toInt(), 0x2222D3EE, 0xFF22D3EE.toInt(), 0xFF06B6D4.toInt(),
+        0xFF050B12.toInt(), 0xFF0B1824.toInt(),
+    ),
+    NEON_MAGENTA(
+        "Synthwave Pink", VinylPattern.NEON_RING,
+        0xFF120A1A.toInt(), 0xFF1E102B.toInt(), 0x24F472B6, 0xFFEC4899.toInt(), 0xFFEC4899.toInt(),
+        0xFF0E0715.toInt(), 0xFF1C0C26.toInt(),
+    ),
+    NEON_AURORA(
+        "Aurora Hijau", VinylPattern.NEON_RING,
+        0xFF071412.toInt(), 0xFF0E2420.toInt(), 0x2434D399, 0xFF10B981.toInt(), 0xFF34D399.toInt(),
+        0xFF050F0D.toInt(), 0xFF0A1D19.toInt(),
+    ),
+    SOLAR_AMBER(
+        "Api Amber", VinylPattern.NEON_RING,
+        0xFF140D07.toInt(), 0xFF24160B.toInt(), 0x24FBBF24, 0xFFF59E0B.toInt(), 0xFFF97316.toInt(),
+        0xFF110A05.toInt(), 0xFF1F1208.toInt(),
+    ),
+    WHITE_MARBLE(
+        "Marmer Putih", VinylPattern.MARBLE_SWIRL,
+        0xFFF1F5F9.toInt(), 0xFF94A3B8.toInt(), 0x22334155, 0x99FFFFFF.toInt(), 0xFFE2E8F0.toInt(),
+        0xFF0C0E12.toInt(), 0xFF171A21.toInt(),
+    ),
+    GALAXY_NEBULA(
+        "Galaksi Nebula", VinylPattern.MARBLE_SWIRL,
+        0xFF312E81.toInt(), 0xFF7E22CE.toInt(), 0x28C4B5FD, 0x8838BDF8.toInt(), 0xFF818CF8.toInt(),
+        0xFF070614.toInt(), 0xFF130E29.toInt(),
+    ),
+    OCEAN_SWIRL(
+        "Ombak Laut", VinylPattern.MARBLE_SWIRL,
+        0xFF0E7490.toInt(), 0xFF155E75.toInt(), 0x2AA5F3FC, 0x8822D3EE.toInt(), 0xFF06B6D4.toInt(),
+        0xFF050E14.toInt(), 0xFF091B26.toInt(),
+    ),
+    SUNSET_BURST(
+        "Senja Oranye", VinylPattern.SUNBURST_RADIAL,
+        0xFFEA580C.toInt(), 0xFF7F1D1D.toInt(), 0x2EFDBA74, 0x99FB923C.toInt(), 0xFFF97316.toInt(),
+        0xFF140A06.toInt(), 0xFF24110A.toInt(),
+    ),
+    CONFETTI_SPLATTER(
+        "Percik Pelangi", VinylPattern.SPLATTER_VINYL,
+        0xFFF8FAFC.toInt(), 0xFFCBD5E1.toInt(), 0x201E293B, 0x88E2E8F0.toInt(), 0xFFF472B6.toInt(),
+        0xFF0C0D12.toInt(), 0xFF171923.toInt(),
+    ),
+    STARDUST_BLACK(
+        "Bintang Malam", VinylPattern.SPLATTER_VINYL,
+        0xFF0B0D14.toInt(), 0xFF151926.toInt(), 0x22FFFFFF, 0x66FDE68A, 0xFFFBBF24.toInt(),
+        0xFF07080D.toInt(), 0xFF111421.toInt(),
+    ),
+    SPLIT_CRIMSON(
+        "Split Hitam-Merah", VinylPattern.SPLIT_DUOTONE,
+        0xFF111318.toInt(), 0xFFDC2626.toInt(), 0x26FFFFFF, 0x88F87171.toInt(), 0xFFEF4444.toInt(),
+        0xFF11080A.toInt(), 0xFF1E0D10.toInt(),
+    ),
+    SPLIT_VAPOR(
+        "Split Biru-Pink", VinylPattern.SPLIT_DUOTONE,
+        0xFF38BDF8.toInt(), 0xFFF472B6.toInt(), 0x28FFFFFF, 0x99F8FAFC.toInt(), 0xFFC084FC.toInt(),
+        0xFF0B0A16.toInt(), 0xFF171329.toInt(),
+    ),
+    RETRO_REEL(
+        "Reel Pita Retro", VinylPattern.CASSETTE_REEL,
+        0xFFD4D8E0.toInt(), 0xFF6B7280.toInt(), 0x301F2937, 0xAAFFFFFF.toInt(), 0xFF9CA3AF.toInt(),
+        0xFF0B0C10.toInt(), 0xFF171920.toInt(),
+    ),
+    PICTURE_DISC(
+        "Picture Disc", VinylPattern.PICTURE_DISC,
+        0xFF12141A.toInt(), 0xFF1E222D.toInt(), 0x2CFFFFFF, 0x88FFFFFF.toInt(), 0,
+        0xFF090B10.toInt(), 0xFF131722.toInt(),
+    ),
+}
+
+
 data class SyncedLyricLine(
     val text: String,
     val startMs: Long,
@@ -186,6 +339,7 @@ data class MusicVideoConfig(
     val videoTemplate: VideoTemplatePreset = VideoTemplatePreset.BUNGA,
     val visualStyle: VideoVisualStyle = VideoVisualStyle.FLOWER_PNG,
     val flower: FlowerStyle = FlowerStyle.AMBER_LILY,
+    val vinylStyle: VinylStyle = VinylStyle.CLASSIC_BLACK,
     val animeStyle: AnimeStyle = AnimeStyle.DUSK_STREET,
     val customAnimeMediaUri: String? = null,
     val animeBgPreset: AnimeBgPreset = AnimeBgPreset.NIGHT_STREET,

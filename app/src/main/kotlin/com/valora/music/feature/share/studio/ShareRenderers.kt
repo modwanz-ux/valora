@@ -16,6 +16,7 @@ import android.graphics.PorterDuffXfermode
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.SweepGradient
 import android.graphics.Typeface
 import android.text.Layout
 import android.text.StaticLayout
@@ -427,7 +428,7 @@ object ShareRenderers {
             }
         }
 
-        // Deterministic starfield for Bunga PNG
+        // Deterministic starfield for Bunga
         private val stars = Array(70) { idx ->
             val seed1 = sin(idx * 12.9898 + 78.233) * 43758.5453
             val seed2 = sin(idx * 39.3468 + 11.135) * 24634.6345
@@ -598,10 +599,11 @@ object ShareRenderers {
             val wf = w.toFloat()
             val hf = h.toFloat()
             val tSec = tMs / 1000f
+            val vStyle = config.vinylStyle
 
-            // Minimalist dark studio backdrop with soft accent glow
+            // Minimalist dark studio backdrop tinted subtly to match the chosen Kaset style
             val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = LinearGradient(0f, 0f, wf, hf, 0xFF0A0B0F.toInt(), 0xFF14161D.toInt(), Shader.TileMode.CLAMP)
+                shader = LinearGradient(0f, 0f, wf, hf, vStyle.bgTopColor, vStyle.bgBottomColor, Shader.TileMode.CLAMP)
             }
             canvas.drawRect(0f, 0f, wf, hf, bgPaint)
 
@@ -610,71 +612,16 @@ object ShareRenderers {
             val discCy = hf * 0.50f + waveOffsetY(tSec, hf * 0.015f)
             val discR = hf * 0.34f
 
-            // Accent halo behind vinyl
-            val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = RadialGradient(
-                    discCx,
-                    discCy,
-                    discR * 1.35f,
-                    intArrayOf(Gfx.withAlpha(coverAccent, 0.32f), Color.TRANSPARENT),
-                    floatArrayOf(0.35f, 1f),
-                    Shader.TileMode.CLAMP,
-                )
-            }
-            canvas.drawCircle(discCx, discCy, discR * 1.35f, halo)
-
-            // Vinyl disc body
-            canvas.save()
-            canvas.translate(discCx, discCy)
-            canvas.rotate((tSec * 28f) % 360f)
-
-            val vinylPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF101216.toInt() }
-            canvas.drawCircle(0f, 0f, discR, vinylPaint)
-
-            // Grooves
-            val groovePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = max(1f, discR * 0.005f)
-                color = 0x22FFFFFF
-            }
-            for (g in 1..12) {
-                val gr = discR * (0.50f + g * 0.038f)
-                canvas.drawCircle(0f, 0f, gr, groovePaint)
-            }
-
-            // Specular highlight arc
-            val sheen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = LinearGradient(-discR, -discR, discR, discR, intArrayOf(0x00FFFFFF, 0x24FFFFFF, 0x00FFFFFF), floatArrayOf(0.25f, 0.5f, 0.75f), Shader.TileMode.CLAMP)
-            }
-            canvas.drawCircle(0f, 0f, discR, sheen)
-
-            // Circular album art center label
-            val artR = discR * 0.48f
-            val artRect = RectF(-artR, -artR, artR, artR)
-            val clipPath = Path().apply { addCircle(0f, 0f, artR, Path.Direction.CW) }
-            canvas.save()
-            canvas.clipPath(clipPath)
-            val coverSnap = coverBmp
-            if (coverSnap != null && !coverSnap.isRecycled) {
-                Gfx.drawCrop(canvas, coverSnap, artRect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
-            } else {
-                canvas.drawCircle(0f, 0f, artR, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = coverAccent })
-            }
-            canvas.restore()
-
-            // Center spindle hole
-            canvas.drawCircle(0f, 0f, discR * 0.065f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF0A0B0F.toInt() })
-            canvas.drawCircle(
-                0f,
-                0f,
-                discR * 0.065f,
-                Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    style = Paint.Style.STROKE
-                    strokeWidth = max(1.5f, discR * 0.01f)
-                    color = 0x55FFFFFF
-                },
+            drawVinylDisc(
+                canvas = canvas,
+                cx = discCx,
+                cy = discCy,
+                discR = discR,
+                style = vStyle,
+                coverBmp = coverBmp,
+                coverAccent = coverAccent,
+                rotationDeg = (tSec * 28f) % 360f,
             )
-            canvas.restore()
 
             if (includeText) {
                 drawSideLyricsBlock(
@@ -1426,4 +1373,321 @@ object ShareRenderers {
             .setLineSpacing(0f, 1.16f)
             .setIncludePad(false)
             .build()
+
+    /** Shared studio-quality renderer for all 25 Kaset / Vinyl styles (used in live preview, MP4 export & 5x5 picker). */
+    fun drawVinylDisc(
+        canvas: Canvas,
+        cx: Float,
+        cy: Float,
+        discR: Float,
+        style: VinylStyle,
+        coverBmp: Bitmap?,
+        coverAccent: Int,
+        rotationDeg: Float,
+    ) {
+        val activeGlow = if (style.glowColor != 0) style.glowColor else coverAccent
+
+        // Ambient halo behind disc
+        val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(
+                cx,
+                cy,
+                discR * 1.38f,
+                intArrayOf(Gfx.withAlpha(activeGlow, 0.36f), Color.TRANSPARENT),
+                floatArrayOf(0.32f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawCircle(cx, cy, discR * 1.38f, halo)
+
+        canvas.save()
+        canvas.translate(cx, cy)
+        canvas.rotate(rotationDeg)
+
+        val discClip = Path().apply { addCircle(0f, 0f, discR, Path.Direction.CW) }
+        val basePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        when (style.pattern) {
+            VinylPattern.CLASSIC_GROOVE -> {
+                basePaint.shader = RadialGradient(
+                    0f, 0f, discR,
+                    intArrayOf(style.discBaseColor, style.discEdgeColor, style.discBaseColor),
+                    floatArrayOf(0.25f, 0.78f, 1f),
+                    Shader.TileMode.CLAMP,
+                )
+                canvas.drawCircle(0f, 0f, discR, basePaint)
+            }
+            VinylPattern.METALLIC_CD -> {
+                basePaint.shader = RadialGradient(
+                    0f, 0f, discR,
+                    intArrayOf(style.discBaseColor, style.discEdgeColor),
+                    floatArrayOf(0.2f, 1f),
+                    Shader.TileMode.CLAMP,
+                )
+                canvas.drawCircle(0f, 0f, discR, basePaint)
+
+                val sweepColors = when (style) {
+                    VinylStyle.HOLOGRAPHIC_CD -> intArrayOf(
+                        0x6638BDF8, 0x66A855F7, 0x66F472B6, 0x66FACC15,
+                        0x6634D399, 0x6638BDF8, 0x66FFFFFF, 0x6638BDF8,
+                    )
+                    VinylStyle.GOLD_PLATINUM -> intArrayOf(
+                        0x66FEF08A, 0x44854D0E, 0x77FFFFFF, 0x44A16207,
+                        0x66FDE047, 0x44713F12, 0x77FFFFFF, 0x66FEF08A,
+                    )
+                    else -> intArrayOf(
+                        0x55FFFFFF, 0x33334155, 0x66F8FAFC, 0x331E293B,
+                        0x55E2E8F0, 0x33334155, 0x66FFFFFF, 0x55FFFFFF,
+                    )
+                }
+                val iridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = SweepGradient(0f, 0f, sweepColors, null)
+                }
+                canvas.drawCircle(0f, 0f, discR, iridPaint)
+            }
+            VinylPattern.TRANSLUCENT_FROST -> {
+                basePaint.shader = RadialGradient(
+                    0f, 0f, discR,
+                    intArrayOf(
+                        Gfx.withAlpha(style.discBaseColor, 0.85f),
+                        Gfx.withAlpha(style.discEdgeColor, 0.78f),
+                        Gfx.withAlpha(style.discBaseColor, 0.92f),
+                    ),
+                    floatArrayOf(0.3f, 0.82f, 1f),
+                    Shader.TileMode.CLAMP,
+                )
+                canvas.drawCircle(0f, 0f, discR, basePaint)
+                // Inner translucent light ring
+                val frostRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = max(2f, discR * 0.045f)
+                    color = 0x26FFFFFF
+                }
+                canvas.drawCircle(0f, 0f, discR * 0.72f, frostRing)
+            }
+            VinylPattern.MARBLE_SWIRL -> {
+                val c1 = style.discBaseColor
+                val c2 = style.discEdgeColor
+                val c3 = activeGlow
+                basePaint.shader = SweepGradient(
+                    0f, 0f,
+                    intArrayOf(c1, c2, c3, c1, c2, c1, c3, c1),
+                    null,
+                )
+                canvas.drawCircle(0f, 0f, discR, basePaint)
+                // Soft swirling radial blend
+                val swirlOverlay = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = RadialGradient(
+                        -discR * 0.18f, -discR * 0.14f, discR * 1.1f,
+                        intArrayOf(Gfx.withAlpha(c1, 0.55f), Color.TRANSPARENT, Gfx.withAlpha(c2, 0.45f)),
+                        floatArrayOf(0.2f, 0.65f, 1f),
+                        Shader.TileMode.CLAMP,
+                    )
+                }
+                canvas.drawCircle(0f, 0f, discR, swirlOverlay)
+            }
+            VinylPattern.SUNBURST_RADIAL -> {
+                basePaint.shader = RadialGradient(
+                    0f, 0f, discR,
+                    intArrayOf(activeGlow, style.discBaseColor, style.discEdgeColor),
+                    floatArrayOf(0.32f, 0.70f, 1f),
+                    Shader.TileMode.CLAMP,
+                )
+                canvas.drawCircle(0f, 0f, discR, basePaint)
+            }
+            VinylPattern.SPLATTER_VINYL -> {
+                basePaint.shader = RadialGradient(
+                    0f, 0f, discR,
+                    intArrayOf(style.discBaseColor, style.discEdgeColor),
+                    floatArrayOf(0.3f, 1f),
+                    Shader.TileMode.CLAMP,
+                )
+                canvas.drawCircle(0f, 0f, discR, basePaint)
+                canvas.save()
+                canvas.clipPath(discClip)
+                val palette = if (style == VinylStyle.CONFETTI_SPLATTER) {
+                    intArrayOf(0xFFEC4899.toInt(), 0xFF38BDF8.toInt(), 0xFFFACC15.toInt(), 0xFF34D399.toInt(), 0xFFA855F7.toInt())
+                } else {
+                    intArrayOf(0xFFFDE68A.toInt(), 0xFFFFFFFF.toInt(), 0xFF93C5FD.toInt(), 0xFFF59E0B.toInt(), 0xFFE2E8F0.toInt())
+                }
+                val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+                val seedBase = style.ordinal * 37 + 11
+                for (i in 0 until 46) {
+                    val a = ((i * 137.508f + seedBase) % 360f) * (PI.toFloat() / 180f)
+                    val rr = discR * (0.48f + ((i * 29 + seedBase) % 50) / 100f)
+                    val dotR = discR * (if (style == VinylStyle.CONFETTI_SPLATTER) (0.018f + (i % 4) * 0.011f) else (0.008f + (i % 3) * 0.006f))
+                    dotPaint.color = Gfx.withAlpha(palette[i % palette.size], if (style == VinylStyle.CONFETTI_SPLATTER) 0.85f else 0.78f)
+                    canvas.drawCircle(cos(a) * rr, sin(a) * rr, dotR, dotPaint)
+                }
+                canvas.restore()
+            }
+            VinylPattern.NEON_RING -> {
+                basePaint.shader = RadialGradient(
+                    0f, 0f, discR,
+                    intArrayOf(style.discBaseColor, style.discEdgeColor),
+                    floatArrayOf(0.3f, 1f),
+                    Shader.TileMode.CLAMP,
+                )
+                canvas.drawCircle(0f, 0f, discR, basePaint)
+                // Glowing dual neon rings
+                val neonOuter = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = max(2.2f, discR * 0.026f)
+                    color = style.rimColor
+                }
+                val neonGlow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = max(5f, discR * 0.065f)
+                    color = Gfx.withAlpha(style.rimColor, 0.28f)
+                }
+                canvas.drawCircle(0f, 0f, discR * 0.91f, neonGlow)
+                canvas.drawCircle(0f, 0f, discR * 0.91f, neonOuter)
+                canvas.drawCircle(0f, 0f, discR * 0.56f, neonGlow)
+                neonOuter.strokeWidth = max(1.4f, discR * 0.014f)
+                canvas.drawCircle(0f, 0f, discR * 0.56f, neonOuter)
+            }
+            VinylPattern.SPLIT_DUOTONE -> {
+                canvas.save()
+                canvas.clipPath(discClip)
+                val halfA = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = style.discBaseColor }
+                val halfB = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = style.discEdgeColor }
+                canvas.drawRect(-discR, -discR, 0f, discR, halfA)
+                canvas.drawRect(0f, -discR, discR, discR, halfB)
+                canvas.restore()
+            }
+            VinylPattern.CASSETTE_REEL -> {
+                // Brushed aluminum open-reel tape flange
+                basePaint.shader = SweepGradient(
+                    0f, 0f,
+                    intArrayOf(style.discBaseColor, style.discEdgeColor, 0xFFE5E7EB.toInt(), style.discEdgeColor, style.discBaseColor),
+                    null,
+                )
+                canvas.drawCircle(0f, 0f, discR, basePaint)
+                // Dark magnetic tape pack peeking through 3 classic reel windows
+                val windowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF14161D.toInt() }
+                val windowRim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = max(1.5f, discR * 0.012f)
+                    color = 0x55FFFFFF
+                }
+                val innerR = discR * 0.54f
+                val outerR = discR * 0.88f
+                val outerOval = RectF(-outerR, -outerR, outerR, outerR)
+                val innerOval = RectF(-innerR, -innerR, innerR, innerR)
+                for (i in 0 until 3) {
+                    val startDeg = i * 120f + 16f
+                    val sweepDeg = 76f
+                    val wPath = Path().apply {
+                        arcTo(outerOval, startDeg, sweepDeg, true)
+                        arcTo(innerOval, startDeg + sweepDeg, -sweepDeg, false)
+                        close()
+                    }
+                    canvas.drawPath(wPath, windowPaint)
+                    canvas.drawPath(wPath, windowRim)
+                }
+            }
+            VinylPattern.PICTURE_DISC -> {
+                canvas.save()
+                canvas.clipPath(discClip)
+                val fullRect = RectF(-discR, -discR, discR, discR)
+                if (coverBmp != null && !coverBmp.isRecycled) {
+                    Gfx.drawCrop(canvas, coverBmp, fullRect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+                    canvas.drawCircle(0f, 0f, discR, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x24000000 })
+                } else {
+                    basePaint.shader = SweepGradient(
+                        0f, 0f,
+                        intArrayOf(coverAccent, 0xFF1E293B.toInt(), activeGlow, coverAccent),
+                        null,
+                    )
+                    canvas.drawCircle(0f, 0f, discR, basePaint)
+                }
+                canvas.restore()
+            }
+        }
+
+        // Precision vinyl grooves (subtle on reel & picture disc, crisp on vinyls)
+        if (style.pattern != VinylPattern.CASSETTE_REEL) {
+            val groovePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = max(1f, discR * 0.005f)
+                color = style.grooveColor
+            }
+            for (g in 1..12) {
+                val gr = discR * (0.50f + g * 0.038f)
+                canvas.drawCircle(0f, 0f, gr, groovePaint)
+            }
+        }
+
+        // Specular diagonal light sheen
+        val sheen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                -discR, -discR, discR, discR,
+                intArrayOf(0x00FFFFFF, 0x2CFFFFFF, 0x00FFFFFF),
+                floatArrayOf(0.24f, 0.50f, 0.76f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawCircle(0f, 0f, discR, sheen)
+
+        // Outer rim bevel
+        canvas.drawCircle(
+            0f,
+            0f,
+            discR - max(1f, discR * 0.008f),
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = max(1.4f, discR * 0.014f)
+                color = style.rimColor
+            },
+        )
+
+        // Circular album art center label (except full-bleed Picture Disc which uses a compact center ring)
+        val artR = if (style.pattern == VinylPattern.PICTURE_DISC) discR * 0.28f else discR * 0.46f
+        val artRect = RectF(-artR, -artR, artR, artR)
+        val clipPath = Path().apply { addCircle(0f, 0f, artR, Path.Direction.CW) }
+        canvas.save()
+        canvas.clipPath(clipPath)
+        if (coverBmp != null && !coverBmp.isRecycled) {
+            Gfx.drawCrop(canvas, coverBmp, artRect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        } else {
+            val fallbackLabel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = RadialGradient(
+                    0f, 0f, artR,
+                    intArrayOf(activeGlow, style.discEdgeColor),
+                    floatArrayOf(0.15f, 1f),
+                    Shader.TileMode.CLAMP,
+                )
+            }
+            canvas.drawCircle(0f, 0f, artR, fallbackLabel)
+        }
+        canvas.restore()
+
+        // Thin ring around center label
+        canvas.drawCircle(
+            0f,
+            0f,
+            artR,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = max(1.2f, discR * 0.009f)
+                color = 0x44FFFFFF
+            },
+        )
+
+        // Center spindle hole
+        val holeR = discR * 0.068f
+        canvas.drawCircle(0f, 0f, holeR, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF0A0B0F.toInt() })
+        canvas.drawCircle(
+            0f,
+            0f,
+            holeR,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = max(1.5f, discR * 0.01f)
+                color = 0x66FFFFFF
+            },
+        )
+        canvas.restore()
+    }
+
 }

@@ -108,7 +108,7 @@ import kotlin.math.roundToInt
 
 /**
  * Full-screen "Music to Video" studio matching the reference video:
- * Bunga PNG (10 flowers, spin toggle), Kaset Bulat, Apple Playing (9:16 liquid glass),
+ * Bunga (10 flowers, spin toggle), Kaset (25 discs), Apple Playing (9:16 liquid glass),
  * Gelombang / Halus motion, 13 fonts, duration & start scrubber, live synced audio preview,
  * and Full HD MP4 export via Media3 Transformer ([VideoMaker]).
  */
@@ -501,11 +501,12 @@ fun MusicToVideoDialog(
 
     // Photorealistic thumbnails for the 10 flowers (2x5 grid) & 30 Anime Cinematic characters off Main Thread
     var flowerThumbs by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
+    var vinylThumbs by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
     var animeThumbs by remember { mutableStateOf<Map<AnimeStyle, Bitmap?>>(emptyMap()) }
     var animeGenderFilter by remember { mutableStateOf(AnimeGenderFilter.ALL) }
     var showAllAnimeChars by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        val (loadedFlowers, loadedAnimes) = withContext(Dispatchers.Default) {
+        val (loadedFlowers, loadedVinyls, loadedAnimes) = withContext(Dispatchers.Default) {
             val fls = FlowerStyle.entries.map { fl ->
                 val bmp = Bitmap.createBitmap(160, 160, Bitmap.Config.ARGB_8888)
                 val c = Canvas(bmp)
@@ -513,17 +514,35 @@ fun MusicToVideoDialog(
                 ShareRenderers.drawFlower(context, c, 80f, 80f, 58f, fl, 0f, 0f)
                 bmp
             }
+            val vns = VinylStyle.entries.map { vn ->
+                val bmp = Bitmap.createBitmap(144, 144, Bitmap.Config.ARGB_8888)
+                val c = Canvas(bmp)
+                c.drawColor(vn.bgTopColor)
+                ShareRenderers.drawVinylDisc(
+                    canvas = c,
+                    cx = 72f,
+                    cy = 72f,
+                    discR = 54f,
+                    style = vn,
+                    coverBmp = coverBmp?.takeIf { !it.isRecycled },
+                    coverAccent = 0xFF6366F1.toInt(),
+                    rotationDeg = -22f,
+                )
+                bmp
+            }
             val ans = AnimeStyle.entries.associateWith { an ->
                 AnimeCinematicRenderer.loadThumbnail(context, an)
             }
-            fls to ans
+            Triple(fls, vns, ans)
         }
         flowerThumbs = loadedFlowers
+        vinylThumbs = loadedVinyls
         animeThumbs = loadedAnimes
     }
     DisposableEffect(Unit) {
         onDispose {
             flowerThumbs = emptyList()
+            vinylThumbs = emptyList()
             animeThumbs = emptyMap()
         }
     }
@@ -898,7 +917,7 @@ fun MusicToVideoDialog(
                         StudioFontGrid(selected = config.font) { config = config.copy(font = it) }
                     }
 
-                    // GAYA VISUAL (Bunga PNG, Kaset Bulat, Apple Playing, Anime)
+                    // GAYA VISUAL (Bunga, Kaset, Apple Playing, Anime)
                     StudioSectionCard("GAYA VISUAL") {
                         val vsRows = VideoVisualStyle.entries.chunked(2)
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1292,7 +1311,66 @@ fun MusicToVideoDialog(
                             }
                         }
 
-                        // 2x5 Flower picker for Bunga PNG
+                        // 5x5 Kaset picker (25 curated disc styles)
+                        if (config.visualStyle == VideoVisualStyle.VINYL_DISC) {
+                            Spacer(Modifier.height(12.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "PILIH KASET (25)",
+                                    color = Color(0xAAFFFFFF),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    letterSpacing = 0.8.sp,
+                                )
+                                Text(
+                                    text = config.vinylStyle.label,
+                                    color = Color(0xFF7CE8FF),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            val vinylRows = VinylStyle.entries.chunked(5)
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                vinylRows.forEachIndexed { rIdx, row ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        row.forEachIndexed { cIdx, vn ->
+                                            val idx = rIdx * 5 + cIdx
+                                            val selected = config.vinylStyle == vn
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .aspectRatio(1f)
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .border(
+                                                        if (selected) 2.dp else 1.dp,
+                                                        if (selected) Color.White else Color(0x22FFFFFF),
+                                                        RoundedCornerShape(12.dp),
+                                                    )
+                                                    .clickable { config = config.copy(vinylStyle = vn) },
+                                            ) {
+                                                vinylThumbs.getOrNull(idx)?.let { thumbBmp ->
+                                                    if (!thumbBmp.isRecycled) {
+                                                        Image(
+                                                            bitmap = thumbBmp.asImageBitmap(),
+                                                            contentDescription = vn.label,
+                                                            contentScale = ContentScale.Crop,
+                                                            modifier = Modifier.fillMaxSize(),
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // 2x5 Flower picker for Bunga
                         if (config.visualStyle == VideoVisualStyle.FLOWER_PNG) {
                             Spacer(Modifier.height(12.dp))
                             val rows = FlowerStyle.entries.chunked(5)
@@ -1332,7 +1410,7 @@ fun MusicToVideoDialog(
                         }
                     }
 
-                    // PUTAR BUNGA (when Bunga PNG)
+                    // PUTAR BUNGA (when Bunga)
                     if (config.visualStyle == VideoVisualStyle.FLOWER_PNG) {
                         StudioSectionCard("PUTAR BUNGA") {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
