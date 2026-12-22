@@ -298,14 +298,19 @@ fun MusicToVideoDialog(
 
     fun togglePreview() {
         if (previewPlaying) {
-            previewPlayer.pause()
+            runCatching { previewPlayer.pause() }
             previewPlaying = false
         } else {
             if (player.isPlaying) {
-                player.pause()
+                runCatching { player.pause() }
                 pausedMainPlayer = true
             }
-            previewPlayer.play()
+            runCatching {
+                if (previewPlayer.playbackState == Player.STATE_IDLE) {
+                    previewPlayer.prepare()
+                }
+                previewPlayer.play()
+            }
             previewPlaying = true
         }
     }
@@ -327,6 +332,7 @@ fun MusicToVideoDialog(
     // Double-buffered offscreen preview Bitmaps rendered strictly on Dispatchers.Default (zero Main-Thread jank)
     val previewFrameState = remember { mutableStateOf<Bitmap?>(null) }
     val previewFrameTick = remember { mutableIntStateOf(0) }
+    val previewRenderLock = remember { Any() }
     val renderBuffers = remember { arrayOfNulls<Bitmap>(2) }
     val renderCanvases = remember { arrayOfNulls<Canvas>(2) }
     var activeBufIdx by remember { mutableIntStateOf(0) }
@@ -337,7 +343,7 @@ fun MusicToVideoDialog(
     // Sync asynchronously loaded cover/photo bitmaps into the persistent painter safely
     LaunchedEffect(previewPainter, coverBmp, photoBmp) {
         withContext(Dispatchers.Default) {
-            previewPainter.updateBitmaps(coverBmp, photoBmp)
+            runCatching { previewPainter.updateBitmaps(coverBmp, photoBmp) }
         }
         configVersionState.intValue++
     }
@@ -346,61 +352,74 @@ fun MusicToVideoDialog(
     LaunchedEffect(config) {
         delay(16L)
         withContext(Dispatchers.Default) {
-            previewPainter.updateConfig(config)
+            runCatching { previewPainter.updateConfig(config) }
         }
         configVersionState.intValue++
     }
 
-    // Helper for crisp high-res preview buffer (540x960 portrait / 854x480 landscape so text & lyrics stay razor-sharp)
-    fun ensurePreviewBuf(idx: Int, targetW: Int, targetH: Int): Pair<Bitmap, Canvas> {
-        val cur = renderBuffers[idx]
-        if (cur != null && !cur.isRecycled && cur.width == targetW && cur.height == targetH && renderCanvases[idx] != null) {
-            return cur to renderCanvases[idx]!!
+    // Thread-safe helper for crisp preview buffer (540x960 portrait / 854x480 landscape)
+    fun renderPreviewFrameLocked(targetW: Int, targetH: Int, tMs: Float): Bitmap? {
+        if (targetW <= 0 || targetH <= 0) return null
+        return synchronized(previewRenderLock) {
+            val nextIdx = (activeBufIdx + 1) % 2
+            val cur = renderBuffers[nextIdx]
+            val pair = if (cur != null && !cur.isRecycled && cur.width == targetW && cur.height == targetH && renderCanvases[nextIdx] != null) {
+                cur to renderCanvases[nextIdx]!!
+            } else {
+                val created = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+                val c = Canvas(created)
+                renderBuffers[nextIdx] = created
+                renderCanvases[nextIdx] = c
+                created to c
+            }
+            val (b, c) = pair
+            val ok = runCatching { previewPainter.draw(c, tMs) }.isSuccess
+            if (ok && !b.isRecycled) {
+                activeBufIdx = nextIdx
+                b
+            } else {
+                null
+            }
         }
-        val created = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
-        val c = Canvas(created)
-        renderBuffers[idx] = created
-        renderCanvases[idx] = c
-        return created to c
     }
 
-    // Immediate frame render whenever config changes while paused
-    LaunchedEffect(previewPainter, configVersionState.intValue, previewPlaying) {
+    // Immediate frame render whenever config or seek position changes while paused
+    val pausedSeekPos = if (previewPlaying) -1L else previewPosState.longValue
+    LaunchedEffect(previewPainter, configVersionState.intValue, previewPlaying, pausedSeekPos) {
         if (previewPlaying) return@LaunchedEffect
         val targetW = latestConfig.value.previewWidth()
         val targetH = latestConfig.value.previewHeight()
         val t = previewPosState.longValue.toFloat()
-        val nextIdx = (activeBufIdx + 1) % 2
         val bmp = withContext(Dispatchers.Default) {
-            val (b, c) = ensurePreviewBuf(nextIdx, targetW, targetH)
-            previewPainter.draw(c, t)
-            b
+            renderPreviewFrameLocked(targetW, targetH, t)
         }
-        activeBufIdx = nextIdx
-        previewFrameState.value = bmp
-        previewFrameTick.intValue++
+        if (bmp != null && !bmp.isRecycled) {
+            previewFrameState.value = bmp
+            previewFrameTick.intValue++
+        }
     }
 
-    // Continuous smooth background animation loop when playing (yields immediately during active touch scrolling)
+    // Continuous smooth 30fps background animation loop with adaptive frame pacing (yields during active scrolling)
     LaunchedEffect(previewPainter, previewPlaying, clipLenMs) {
         if (!previewPlaying) return@LaunchedEffect
         while (previewPlaying) {
-            val pos = previewPlayer.currentPosition.coerceIn(0L, clipLenMs)
+            val frameStartMs = android.os.SystemClock.uptimeMillis()
+            val pos = runCatching { previewPlayer.currentPosition }.getOrDefault(previewPosState.longValue)
+                .coerceIn(0L, clipLenMs)
             previewPosState.longValue = pos
             if (showFullscreenPreview || (!mainScrollState.isScrollInProgress && mainScrollState.value < 950)) {
                 val targetW = latestConfig.value.previewWidth()
                 val targetH = latestConfig.value.previewHeight()
-                val nextIdx = (activeBufIdx + 1) % 2
                 val bmp = withContext(Dispatchers.Default) {
-                    val (b, c) = ensurePreviewBuf(nextIdx, targetW, targetH)
-                    previewPainter.draw(c, pos.toFloat())
-                    b
+                    renderPreviewFrameLocked(targetW, targetH, pos.toFloat())
                 }
-                activeBufIdx = nextIdx
-                previewFrameState.value = bmp
-                previewFrameTick.intValue++
+                if (bmp != null && !bmp.isRecycled) {
+                    previewFrameState.value = bmp
+                    previewFrameTick.intValue++
+                }
             }
-            delay(33L)
+            val elapsed = android.os.SystemClock.uptimeMillis() - frameStartMs
+            delay((33L - elapsed).coerceAtLeast(8L))
         }
     }
 
