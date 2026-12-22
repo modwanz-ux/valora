@@ -446,6 +446,7 @@ object ShareRenderers {
         private val studioMediaCache = StudioMediaCache(context)
 
         // Lightweight bounded StaticLayout cache (eliminates per-frame text layout allocation jank)
+        private val lyricsEngine = StudioLyricsEngine()
         private val lyricLayoutCache = object : LinkedHashMap<String, StaticLayout>(32, 0.75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, StaticLayout>?): Boolean = size > 24
         }
@@ -685,7 +686,7 @@ object ShareRenderers {
                 textSize = hf * 0.032f
                 setShadowLayer(4f, 0f, 1.5f, 0x88000000.toInt())
             }
-            val titleY = hf * 0.34f + waveY
+            val titleY = hf * 0.19f + waveY
             canvas.drawText(ellipsize(title.ifBlank { "VALORA" }, titlePaint, blockW.toFloat()), blockX, titleY, titlePaint)
             val artistY = titleY + hf * 0.046f
             val handleText = config.username.trim().removePrefix("@")
@@ -713,92 +714,27 @@ object ShareRenderers {
                 }
             }
 
-            // Studio-Grade 2-Phase Soft Cinematic Crossfade (zero text collision, smooth settle)
+            // Reference 1 Lyrics Engine: continuous word/line karaoke sweep + critically-damped scroll glide
             val songPosMs = (if (config.fullSong) 0L else config.startMs) + tMs.toLong()
-            val activeIdx = findActiveLineIndex(songPosMs)
-            val activeLine = syncedLines.getOrNull(activeIdx)
-            val prevText = syncedLines.getOrNull(activeIdx - 1)?.text?.trim().orEmpty()
-            val activeText = activeLine?.text?.trim().orEmpty()
-            val nextText = syncedLines.getOrNull(activeIdx + 1)?.text?.trim().orEmpty()
-
-            if (activeText.isNotBlank() && activeLine != null) {
-                val crossfadeMs = 520f
-                val elapsedMs = (songPosMs - activeLine.startMs).coerceAtLeast(0L).toFloat()
-                val lineDurMs = (activeLine.endMs - activeLine.startMs).coerceIn(1_000L, 8_000L).toFloat()
-                val u = (elapsedMs / crossfadeMs).coerceIn(0f, 1f)
-                val baseY = titleY + hf * 0.11f
-                val driftPx = hf * 0.020f
-
-                val lyricSize = when {
-                    activeText.length <= 24 -> hf * 0.062f
-                    activeText.length <= 46 -> hf * 0.056f
-                    else -> hf * 0.048f
-                }
-                val lyricTemplate = TextPaint(sharpFlags).apply {
-                    color = Color.WHITE
-                    typeface = lyricFace
-                    textSize = lyricSize
-                    letterSpacing = 0.01f
-                }
-
-                // 1. Outgoing previous line dissolves cleanly before new line peaks
-                if (activeIdx > 0 && u < 0.48f && prevText.isNotBlank()) {
-                    val outEase = smootherstep01(u / 0.48f)
-                    val outAlpha = (1f - outEase).coerceIn(0f, 1f)
-                    if (outAlpha > 0.01f) {
-                        val prevSize = when {
-                            prevText.length <= 24 -> hf * 0.062f
-                            prevText.length <= 46 -> hf * 0.056f
-                            else -> hf * 0.048f
-                        }
-                        val prevTemplate = TextPaint(sharpFlags).apply {
-                            color = Color.WHITE
-                            typeface = lyricFace
-                            textSize = prevSize
-                            letterSpacing = 0.01f
-                        }
-                        val prevLayout = cachedLyricLayout(prevText, prevTemplate, blockW, Layout.Alignment.ALIGN_NORMAL)
-                        prevLayout.paint.color = Gfx.withAlpha(Color.WHITE, outAlpha)
-                        prevLayout.paint.setShadowLayer(6f, 0f, 2.5f, Gfx.withAlpha(Color.BLACK, 0.68f * outAlpha))
-                        canvas.save()
-                        canvas.translate(blockX, baseY - driftPx * outEase)
-                        prevLayout.draw(canvas)
-                        canvas.restore()
-                    }
-                }
-
-                // 2. Active line fades in smoothly with subtle scale settle
-                val inT = if (activeIdx == 0 && elapsedMs < 50f) 1f else ((u - 0.20f) / 0.80f).coerceIn(0f, 1f)
-                val inEase = smootherstep01(inT)
-                val activeLayout = cachedLyricLayout(activeText, lyricTemplate, blockW, Layout.Alignment.ALIGN_NORMAL)
-                if (inEase > 0.01f) {
-                    val holdFrac = (elapsedMs / lineDurMs).coerceIn(0f, 1f)
-                    val scale = (0.980f + 0.020f * inEase) + 0.008f * holdFrac
-                    activeLayout.paint.color = Gfx.withAlpha(Color.WHITE, inEase)
-                    activeLayout.paint.setShadowLayer(7f, 0f, 2.5f, Gfx.withAlpha(Color.BLACK, 0.72f * inEase))
-                    canvas.save()
-                    canvas.translate(blockX, baseY + driftPx * (1f - inEase))
-                    canvas.scale(scale, scale, 0f, activeLayout.height * 0.5f)
-                    activeLayout.draw(canvas)
-                    canvas.restore()
-                }
-
-                // 3. Subtle upcoming next line softly fades in after active line settles
-                if (nextText.isNotBlank()) {
-                    val nextTemplate = TextPaint(sharpFlags).apply {
-                        color = 0x5EFFFFFF
-                        typeface = lyricFace
-                        textSize = hf * 0.035f
-                    }
-                    val nextAlpha = (0.14f + 0.26f * inEase).coerceIn(0f, 0.40f)
-                    val nextLayout = cachedLyricLayout(nextText, nextTemplate, blockW, Layout.Alignment.ALIGN_NORMAL)
-                    nextLayout.paint.color = Gfx.withAlpha(Color.WHITE, nextAlpha)
-                    nextLayout.paint.clearShadowLayer()
-                    canvas.save()
-                    canvas.translate(blockX, baseY + activeLayout.height + hf * 0.030f + driftPx * 0.35f * (1f - inEase))
-                    nextLayout.draw(canvas)
-                    canvas.restore()
-                }
+            if (syncedLines.isNotEmpty()) {
+                val lyricsTop = (artistY + hf * 0.040f).coerceAtLeast(hf * 0.24f)
+                val lyricsBottom = hf * 0.875f
+                lyricsEngine.draw(
+                    canvas = canvas,
+                    lines = syncedLines,
+                    songPosMs = songPosMs,
+                    left = blockX,
+                    top = lyricsTop,
+                    maxWidth = blockW.toFloat(),
+                    bottom = lyricsBottom,
+                    textSizePx = hf * 0.052f,
+                    typeface = lyricFace,
+                    alignment = Layout.Alignment.ALIGN_NORMAL,
+                    anchorFrac = 0.28f,
+                    topFadeFrac = 0.13f,
+                    bottomFadeFrac = 0.86f,
+                    shadowRadiusPx = hf * 0.010f,
+                )
             }
         }
 
@@ -1145,82 +1081,25 @@ object ShareRenderers {
                 },
             )
 
-            // Soft Cinematic Crossfade Lyrics viewport (smooth & lightweight with cached layouts)
-            val lyricTop = divY + cardH * 0.014f
-            val lyricBoxH = cardH * 0.104f
-            val activeIdx = findActiveLineIndex(songPosMs).coerceIn(0, syncedLines.lastIndex)
-            val activeLine = syncedLines[activeIdx]
-            val prevText = syncedLines.getOrNull(activeIdx - 1)?.text?.trim().orEmpty()
-            val activeText = activeLine.text.trim()
-            val nextText = syncedLines.getOrNull(activeIdx + 1)?.text?.trim().orEmpty()
-
-            val elapsedMs = (songPosMs - activeLine.startMs).coerceAtLeast(0L).toFloat()
-            val u = (elapsedMs / 520f).coerceIn(0f, 1f)
-            val driftY = cardH * 0.014f
-            val lineGap = cardH * 0.008f
-            val maxWInt = contentW.toInt().coerceAtLeast(80)
-
-            val activeTemplate = TextPaint(sharpFlags).apply {
-                color = Color.WHITE
-                typeface = lyricFace
-                textSize = wf * 0.035f
-            }
-            val dimTemplate = TextPaint(sharpFlags).apply {
-                color = 0x8CFFFFFF.toInt()
-                typeface = lyricFace
-                textSize = wf * 0.027f
-            }
-
-            canvas.save()
-            canvas.clipRect(contentL - 4f, lyricTop - 2f, contentR + 4f, lyricTop + lyricBoxH)
-
-            // Outgoing previous line dissolves cleanly before active peaks
-            if (activeIdx > 0 && u < 0.48f && prevText.isNotEmpty()) {
-                val outEase = smootherstep01(u / 0.48f)
-                val outAlpha = (1f - outEase).coerceIn(0f, 1f)
-                if (outAlpha > 0.01f) {
-                    val prevLay = cachedLyricLayout(prevText, activeTemplate, maxWInt, Layout.Alignment.ALIGN_NORMAL)
-                    prevLay.paint.color = Gfx.withAlpha(Color.WHITE, outAlpha)
-                    prevLay.paint.setShadowLayer(4f, 0f, 1.5f, Gfx.withAlpha(Color.BLACK, 0.55f * outAlpha))
-                    canvas.save()
-                    canvas.translate(contentL, lyricTop - driftY * outEase)
-                    prevLay.draw(canvas)
-                    canvas.restore()
-                }
-            }
-
-            // Active line gently crossfades in
-            val inT = if (activeIdx == 0 && elapsedMs < 50f) 1f else ((u - 0.20f) / 0.80f).coerceIn(0f, 1f)
-            val inEase = smootherstep01(inT)
-            var activeH = 0f
-            if (activeText.isNotEmpty()) {
-                val actLay = cachedLyricLayout(activeText, activeTemplate, maxWInt, Layout.Alignment.ALIGN_NORMAL)
-                activeH = actLay.height.toFloat()
-                if (inEase > 0.01f) {
-                    actLay.paint.color = Gfx.withAlpha(Color.WHITE, inEase)
-                    actLay.paint.setShadowLayer(4f, 0f, 1.5f, Gfx.withAlpha(Color.BLACK, 0.55f * inEase))
-                    canvas.save()
-                    canvas.translate(contentL, lyricTop + driftY * (1f - inEase))
-                    actLay.draw(canvas)
-                    canvas.restore()
-                }
-            }
-
-            // Upcoming next line softly appears below
-            if (nextText.isNotEmpty()) {
-                val nextLay = cachedLyricLayout(nextText, dimTemplate, maxWInt, Layout.Alignment.ALIGN_NORMAL)
-                val nextAlpha = (0.18f + 0.30f * inEase).coerceIn(0f, 0.48f)
-                nextLay.paint.color = Gfx.withAlpha(Color.WHITE, nextAlpha)
-                nextLay.paint.clearShadowLayer()
-                val nextY = lyricTop + activeH + lineGap + driftY * 0.35f * (1f - inEase)
-                if (nextY <= lyricTop + lyricBoxH) {
-                    canvas.save()
-                    canvas.translate(contentL, nextY)
-                    nextLay.draw(canvas)
-                    canvas.restore()
-                }
-            }
-            canvas.restore()
+            // Reference 1 Lyrics Engine viewport inside Apple Playing glass card
+            val lyricTop = divY + cardH * 0.008f
+            val lyricBottom = lyricTop + cardH * 0.114f
+            lyricsEngine.draw(
+                canvas = canvas,
+                lines = syncedLines,
+                songPosMs = songPosMs,
+                left = contentL,
+                top = lyricTop,
+                maxWidth = contentW,
+                bottom = lyricBottom,
+                textSizePx = wf * 0.036f,
+                typeface = lyricFace,
+                alignment = Layout.Alignment.ALIGN_NORMAL,
+                anchorFrac = 0.26f,
+                topFadeFrac = 0.13f,
+                bottomFadeFrac = 0.86f,
+                shadowRadiusPx = wf * 0.006f,
+            )
         }
 
         private fun drawStatusIcons(canvas: Canvas, rightX: Float, centerY: Float, unit: Float) {

@@ -162,13 +162,27 @@ internal fun buildSyncedLines(lyrics: SongLyrics?, songDurationMs: Long): List<S
         val offset = lyrics?.offsetMs ?: 0L
         return raw.mapIndexed { idx, line ->
             val start = (line.startMs - offset).coerceAtLeast(0L)
-            val nextStart = raw.getOrNull(idx + 1)?.startMs?.let { (it - offset).coerceAtLeast(start + 1000L) }
+            val nextStart = raw.getOrNull(idx + 1)?.startMs?.let { (it - offset).coerceAtLeast(start + 600L) }
+            val words = if (line.hasPieces) {
+                line.pieces.mapNotNull { piece ->
+                    val wStart = (piece.startMs - offset).coerceAtLeast(0L)
+                    val wEnd = (piece.endMs - offset).coerceAtLeast(wStart + 40L)
+                    val cStart = piece.charStart.coerceIn(0, line.text.length)
+                    val cEnd = piece.charEnd.coerceIn(cStart, line.text.length)
+                    if (cEnd > cStart) SyncedLyricWord(cStart, cEnd, wStart, wEnd) else null
+                }
+            } else {
+                emptyList()
+            }
+            val pieceEnd = words.lastOrNull()?.endMs ?: 0L
+            val rawLineEnd = (line.endMs - offset).coerceAtLeast(0L)
             val end = when {
-                line.endMs > start -> line.endMs - offset
+                pieceEnd > start -> pieceEnd
+                rawLineEnd > start -> rawLineEnd
                 nextStart != null -> nextStart
                 else -> start + 4000L
             }
-            SyncedLyricLine(line.text, start, end)
+            SyncedLyricLine(line.text, start, end, words)
         }
     }
     // Fallback even spacing when only plain lyrics exist

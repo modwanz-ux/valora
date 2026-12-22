@@ -324,10 +324,18 @@ enum class VinylStyle(
 }
 
 
+data class SyncedLyricWord(
+    val charStart: Int,
+    val charEnd: Int,
+    val startMs: Long,
+    val endMs: Long,
+)
+
 data class SyncedLyricLine(
     val text: String,
     val startMs: Long,
     val endMs: Long,
+    val words: List<SyncedLyricWord> = emptyList(),
 )
 
 data class MusicVideoConfig(
