@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.RectF
+import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -40,8 +41,12 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -178,6 +183,73 @@ fun MusicToVideoDialog(
         }
     }
 
+    // GAYA Studio media & custom font pickers (Photo, Video, Multi-Overlay, TTF/OTF Font)
+    var pendingGayaLayerId by remember { mutableStateOf<String?>(null) }
+    var pendingGayaOverlayKind by remember { mutableStateOf(GayaMediaKind.IMAGE) }
+    var showFullscreenPreview by remember { mutableStateOf(false) }
+
+    fun takePersistableRead(uri: Uri) {
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    }
+
+    val gayaBgPhotoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val lid = pendingGayaLayerId ?: return@rememberLauncherForActivityResult
+        if (uri != null) {
+            takePersistableRead(uri)
+            config = config.copy(
+                gayaProject = config.gayaProject.updateLayer(lid) { lyr ->
+                    val bg = lyr.background ?: GayaBackgroundConfig()
+                    lyr.copy(background = bg.copy(mediaKind = GayaMediaKind.IMAGE, mediaUri = uri.toString()))
+                },
+            )
+        }
+    }
+
+    val gayaBgVideoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val lid = pendingGayaLayerId ?: return@rememberLauncherForActivityResult
+        if (uri != null) {
+            takePersistableRead(uri)
+            config = config.copy(
+                gayaProject = config.gayaProject.updateLayer(lid) { lyr ->
+                    val bg = lyr.background ?: GayaBackgroundConfig()
+                    lyr.copy(background = bg.copy(mediaKind = GayaMediaKind.VIDEO, mediaUri = uri.toString()))
+                },
+            )
+        }
+    }
+
+    val gayaOverlayPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val lid = pendingGayaLayerId ?: return@rememberLauncherForActivityResult
+        if (uri != null) {
+            takePersistableRead(uri)
+            val kind = pendingGayaOverlayKind
+            config = config.copy(
+                gayaProject = config.gayaProject.updateLayer(lid) { lyr ->
+                    val ov = lyr.overlay ?: GayaOverlayConfig()
+                    lyr.copy(
+                        kind = if (kind == GayaMediaKind.VIDEO) GayaLayerKind.VIDEO_OVERLAY else GayaLayerKind.IMAGE_OVERLAY,
+                        overlay = ov.copy(mediaKind = kind, mediaUri = uri.toString()),
+                    )
+                },
+            )
+        }
+    }
+
+    val gayaFontPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val lid = pendingGayaLayerId ?: return@rememberLauncherForActivityResult
+        if (uri != null) {
+            takePersistableRead(uri)
+            config = config.copy(
+                gayaProject = config.gayaProject.updateLayer(lid) { lyr ->
+                    val ts = lyr.text ?: GayaTextStyle()
+                    lyr.copy(text = ts.copy(customFontUri = uri.toString()))
+                },
+            )
+        }
+    }
+
     LaunchedEffect(coverUrl) {
         withContext(Dispatchers.IO) {
             val loaded = Gfx.loadBitmap(context, coverUrl, 900)
@@ -234,7 +306,6 @@ fun MusicToVideoDialog(
     var generatedFile by remember { mutableStateOf<File?>(null) }
     var savedToGallery by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf<String?>(null) }
-    val templateScrollState = rememberScrollState()
     var shareVideoUri by remember { mutableStateOf<Uri?>(null) }
 
     LaunchedEffect(exporting) {
@@ -288,8 +359,8 @@ fun MusicToVideoDialog(
     val renderCanvases = remember { arrayOfNulls<Canvas>(2) }
     var activeBufIdx by remember { mutableIntStateOf(0) }
     val configVersionState = remember { mutableIntStateOf(0) }
-    val latestVisualStyle = remember { mutableStateOf(config.visualStyle) }
-    latestVisualStyle.value = config.visualStyle
+    val latestConfig = remember { mutableStateOf(config) }
+    latestConfig.value = config
 
     // Sync asynchronously loaded cover/photo bitmaps into the persistent painter safely
     LaunchedEffect(previewPainter, coverBmp, photoBmp) {
@@ -324,9 +395,8 @@ fun MusicToVideoDialog(
     // Immediate frame render whenever config changes while paused
     LaunchedEffect(previewPainter, configVersionState.intValue, previewPlaying) {
         if (previewPlaying) return@LaunchedEffect
-        val isPortrait = latestVisualStyle.value == VideoVisualStyle.APPLE_PLAYING
-        val targetW = if (isPortrait) 540 else 854
-        val targetH = if (isPortrait) 960 else 480
+        val targetW = latestConfig.value.previewWidth()
+        val targetH = latestConfig.value.previewHeight()
         val t = previewPosState.longValue.toFloat()
         val nextIdx = (activeBufIdx + 1) % 2
         val bmp = withContext(Dispatchers.Default) {
@@ -345,10 +415,9 @@ fun MusicToVideoDialog(
         while (previewPlaying) {
             val pos = previewPlayer.currentPosition.coerceIn(0L, clipLenMs)
             previewPosState.longValue = pos
-            if (!mainScrollState.isScrollInProgress && mainScrollState.value < 950) {
-                val isPortrait = latestVisualStyle.value == VideoVisualStyle.APPLE_PLAYING
-                val targetW = if (isPortrait) 540 else 854
-                val targetH = if (isPortrait) 960 else 480
+            if (showFullscreenPreview || (!mainScrollState.isScrollInProgress && mainScrollState.value < 950)) {
+                val targetW = latestConfig.value.previewWidth()
+                val targetH = latestConfig.value.previewHeight()
                 val nextIdx = (activeBufIdx + 1) % 2
                 val bmp = withContext(Dispatchers.Default) {
                     val (b, c) = ensurePreviewBuf(nextIdx, targetW, targetH)
@@ -398,6 +467,7 @@ fun MusicToVideoDialog(
             initialCoverBmp = coverBmp,
             initialPhotoBmp = photoBmp,
             initialConfig = config,
+            exactExport = true,
         )
         val spec = VideoMaker.Spec(
             width = config.exportWidth(),
@@ -501,7 +571,7 @@ fun MusicToVideoDialog(
                     Column(Modifier.weight(1f)) {
                         Text("Music to Video", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         Text(
-                            "Ekspor klip lirik ${config.visualStyle.aspectBadge} ke Galeri",
+                            "Ekspor klip lirik ${config.aspectBadge()} ke Galeri",
                             color = Color(0x88FFFFFF),
                             fontSize = 12.sp,
                         )
@@ -562,7 +632,7 @@ fun MusicToVideoDialog(
                     }
 
                     // Live Video Preview Canvas
-                    val aspectRatio = config.visualStyle.width.toFloat() / config.visualStyle.height.toFloat()
+                    val aspectRatio = config.previewWidth().toFloat() / config.previewHeight().toFloat()
                     Box(
                         modifier = Modifier.fillMaxWidth(),
                         contentAlignment = Alignment.Center,
@@ -570,7 +640,7 @@ fun MusicToVideoDialog(
                         Box(
                             modifier = Modifier
                                 .then(
-                                    if (config.visualStyle == VideoVisualStyle.APPLE_PLAYING) {
+                                    if (config.isPortraitMode() || aspectRatio <= 1.05f) {
                                         Modifier.heightIn(max = 360.dp).aspectRatio(aspectRatio)
                                     } else {
                                         Modifier.fillMaxWidth().aspectRatio(aspectRatio)
@@ -611,21 +681,42 @@ fun MusicToVideoDialog(
                                     clipLenMs = clipLenMs,
                                 )
                             }
-                            // Top-right aspect badge
-                            Box(
+                            // Top-right aspect badge + Fullscreen Preview button
+                            Row(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
-                                    .padding(10.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color(0x88000000))
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    .padding(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(
-                                    config.visualStyle.aspectBadge,
-                                    color = Color.White,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color(0x88000000))
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                ) {
+                                    Text(
+                                        config.aspectBadge(),
+                                        color = Color.White,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(26.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color(0x99000000))
+                                        .clickable { showFullscreenPreview = true },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Fullscreen,
+                                        contentDescription = "Preview Fullscreen",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -662,6 +753,45 @@ fun MusicToVideoDialog(
                                 },
                                 modifier = Modifier.weight(1f),
                             )
+                            val frameStepMs = (1000L / config.exportFps.coerceAtLeast(24)).coerceAtLeast(16L)
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF1F222A))
+                                    .clickable {
+                                        if (previewPlaying) {
+                                            previewPlayer.pause()
+                                            previewPlaying = false
+                                        }
+                                        val nextPos = (previewPosState.longValue - frameStepMs).coerceAtLeast(0L)
+                                        previewPosState.longValue = nextPos
+                                        previewPlayer.seekTo(nextPos)
+                                        configVersionState.intValue++
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Rounded.SkipPrevious, contentDescription = "Mundur 1 frame", tint = Color.White, modifier = Modifier.size(17.dp))
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF1F222A))
+                                    .clickable {
+                                        if (previewPlaying) {
+                                            previewPlayer.pause()
+                                            previewPlaying = false
+                                        }
+                                        val nextPos = (previewPosState.longValue + frameStepMs).coerceAtMost(clipLenMs)
+                                        previewPosState.longValue = nextPos
+                                        previewPlayer.seekTo(nextPos)
+                                        configVersionState.intValue++
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Rounded.SkipNext, contentDescription = "Maju 1 frame", tint = Color.White, modifier = Modifier.size(17.dp))
+                            }
                         }
                         Text(
                             if (previewPlaying) "Sedang memutar pratinjau musik" else "Tekan putar untuk pratinjau musik",
@@ -676,86 +806,35 @@ fun MusicToVideoDialog(
                         )
                     }
 
-                    // TEMPLATE / PRESET VIDEO (8 Preset Estetik + Manual)
-                    StudioSectionCard("TEMPLATE / PRESET VIDEO") {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(templateScrollState),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            VideoTemplatePreset.entries.forEach { tpl ->
-                                val selected = config.videoTemplate == tpl
-                                Column(
-                                    modifier = Modifier
-                                        .width(128.dp)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(Color(0xFF121316))
-                                        .border(
-                                            width = if (selected) 1.5.dp else 1.dp,
-                                            color = if (selected) Color.White else Color(0x22FFFFFF),
-                                            shape = RoundedCornerShape(14.dp),
-                                        )
-                                        .clickable { config = config.withVideoTemplate(tpl) },
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(64.dp)
-                                            .background(
-                                                Brush.linearGradient(
-                                                    listOf(Color(tpl.thumbTop), Color(tpl.thumbMid), Color(tpl.thumbBot)),
-                                                ),
-                                            ),
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .align(Alignment.Center)
-                                                .size(34.dp)
-                                                .clip(CircleShape)
-                                                .background(
-                                                    Brush.radialGradient(
-                                                        listOf(Color(tpl.accentColor).copy(alpha = 0.55f), Color.Transparent),
-                                                    ),
-                                                ),
-                                        )
-                                        Box(
-                                            modifier = Modifier
-                                                .align(Alignment.TopStart)
-                                                .padding(6.dp)
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .background(if (selected) Color.White else Color(0x66000000))
-                                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                                        ) {
-                                            Text(
-                                                if (tpl == VideoTemplatePreset.CUSTOM) "Manual" else "Preset ${tpl.number}",
-                                                color = if (selected) Color(0xFF0E0F12) else Color.White,
-                                                fontSize = 9.sp,
-                                                fontWeight = FontWeight.Bold,
-                                            )
-                                        }
-                                    }
-                                    Column(Modifier.padding(horizontal = 8.dp, vertical = 7.dp)) {
-                                        Text(
-                                            tpl.label,
-                                            color = if (selected) Color.White else Color(0xDDFFFFFF),
-                                            fontSize = 11.sp,
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
+                    // GAYA (Editor Visual Multi-Layer, Timeline, Keyframe, Efek Sinematik & Preset)
+                    GayaStudioPanel(
+                        config = config,
+                        clipDurSec = (clipLenMs / 1000f).coerceAtLeast(5f),
+                        previewPosMs = previewPosState.longValue,
+                        onConfigChange = { config = it },
+                        onPickBackgroundPhoto = { layerId ->
+                            pendingGayaLayerId = layerId
+                            gayaBgPhotoPicker.launch(arrayOf("image/png", "image/jpeg", "image/webp", "image/*"))
+                        },
+                        onPickBackgroundVideo = { layerId ->
+                            pendingGayaLayerId = layerId
+                            gayaBgVideoPicker.launch(arrayOf("video/mp4", "video/quicktime", "video/*"))
+                        },
+                        onPickOverlayMedia = { layerId, kind ->
+                            pendingGayaLayerId = layerId
+                            pendingGayaOverlayKind = kind
+                            val mimes = if (kind == GayaMediaKind.VIDEO) {
+                                arrayOf("video/mp4", "video/quicktime", "video/*")
+                            } else {
+                                arrayOf("image/png", "image/jpeg", "image/webp", "image/*")
                             }
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            config.videoTemplate.shortDesc,
-                            color = Color(0x99FFFFFF),
-                            fontSize = 11.sp,
-                            lineHeight = 15.sp,
-                        )
-                    }
+                            gayaOverlayPicker.launch(mimes)
+                        },
+                        onPickCustomFont = { layerId ->
+                            pendingGayaLayerId = layerId
+                            gayaFontPicker.launch(arrayOf("font/ttf", "font/otf", "application/octet-stream", "*/*"))
+                        },
+                    )
 
                     // USERNAME (OPSIONAL)
                     StudioSectionCard("USERNAME (OPSIONAL)") {
@@ -794,7 +873,7 @@ fun MusicToVideoDialog(
                                     text = vs.label,
                                     selected = config.visualStyle == vs,
                                     modifier = Modifier.weight(1f),
-                                    onClick = { config = config.copy(videoTemplate = VideoTemplatePreset.CUSTOM, visualStyle = vs) },
+                                    onClick = { config = config.copy(videoTemplate = VideoTemplatePreset.CUSTOM, visualStyle = vs, gayaProject = config.gayaProject.copy(enabled = false)) },
                                 )
                             }
                         }
@@ -1415,6 +1494,107 @@ fun MusicToVideoDialog(
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+
+    if (showFullscreenPreview) {
+        Dialog(
+            onDismissRequest = { showFullscreenPreview = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) {
+            val fsAspect = config.previewWidth().toFloat() / config.previewHeight().toFloat()
+            val fsRect = remember { RectF() }
+            val fsPaint = remember {
+                android.graphics.Paint(
+                    android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black)
+                    .systemBarsPadding(),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .fillMaxWidth()
+                        .aspectRatio(fsAspect)
+                        .clickable { togglePreview() },
+                ) {
+                    Canvas(Modifier.fillMaxSize().graphicsLayer()) {
+                        val tick = previewFrameTick.intValue
+                        val bmp = previewFrameState.value
+                        if (tick >= 0 && bmp != null && !bmp.isRecycled) {
+                            fsRect.set(0f, 0f, size.width, size.height)
+                            drawIntoCanvas { c ->
+                                c.nativeCanvas.drawBitmap(bmp, null, fsRect, fsPaint)
+                            }
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0x99000000))
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                    ) {
+                        PreviewTimeText(posProvider = { previewPosState.longValue }, clipLenMs = clipLenMs)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xAA000000))
+                            .clickable { showFullscreenPreview = false },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Rounded.FullscreenExit, contentDescription = "Tutup Fullscreen", tint = Color.White, modifier = Modifier.size(20.dp))
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(Color(0xB3000000))
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(Color.White)
+                            .clickable { togglePreview() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            if (previewPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = null,
+                            tint = Color(0xFF0E0F12),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    PreviewSeekSlider(
+                        posProvider = { previewPosState.longValue },
+                        clipLenMs = clipLenMs,
+                        onSeek = { pos ->
+                            previewPosState.longValue = pos
+                            previewPlayer.seekTo(pos)
+                            if (!previewPlaying) configVersionState.intValue++
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
         }

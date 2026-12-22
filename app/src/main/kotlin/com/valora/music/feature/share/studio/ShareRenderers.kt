@@ -338,6 +338,7 @@ object ShareRenderers {
         initialCoverBmp: Bitmap?,
         initialPhotoBmp: Bitmap?,
         initialConfig: MusicVideoConfig,
+        private val exactExport: Boolean = false,
     ) : VideoMaker.FramePainter {
 
         private val renderLock = Any()
@@ -445,6 +446,7 @@ object ShareRenderers {
         private var fxBuffer: Bitmap? = null
         private var fxCanvas: Canvas? = null
         private val vfxRenderer = VisualEffectsRenderer()
+        private val gayaMediaCache = GayaMediaCache(context)
 
         private fun ensureFxBuffer(w: Int, h: Int): Pair<Bitmap, Canvas> {
             val cur = fxBuffer
@@ -524,6 +526,29 @@ object ShareRenderers {
                 val w = canvas.width
                 val h = canvas.height
                 if (w <= 0 || h <= 0) return
+
+                if (config.gayaProject.enabled) {
+                    val (buf, bufCanvas) = ensureFxBuffer(w, h)
+                    if (released || buf.isRecycled) return
+                    GayaProjectRenderer.drawProject(
+                        context = context,
+                        canvas = canvas,
+                        workBmp = buf,
+                        workCanvas = bufCanvas,
+                        w = w,
+                        h = h,
+                        tMs = tMs,
+                        config = config,
+                        title = title,
+                        artist = artist,
+                        syncedLines = syncedLines,
+                        mediaCache = gayaMediaCache,
+                        vfxRenderer = vfxRenderer,
+                        drawVerifiedBadge = { c, bx, by, br -> drawVerifiedBadge(c, bx, by, br) },
+                        exactExport = exactExport,
+                    )
+                    return
+                }
 
                 val tSec = tMs / 1000f
                 val hasActiveVfx = config.vfxLayers.any {
@@ -1405,6 +1430,7 @@ object ShareRenderers {
                 fxBuffer = null
                 fxCanvas = null
                 vfxRenderer.release()
+                gayaMediaCache.release()
             }
         }
     }

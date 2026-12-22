@@ -176,10 +176,15 @@ data class MusicVideoConfig(
     val fullSong: Boolean = false,
     val startMs: Long = 0L,
     val durationSec: Int = 30,
+    /** Full manual multi-layer & timeline GAYA Studio project. */
+    val gayaProject: GayaProject = GayaProject(),
 ) {
-    fun withVideoTemplate(template: VideoTemplatePreset): MusicVideoConfig =
+    fun withVideoTemplate(template: VideoTemplatePreset, clipDurSec: Float = durationSec.toFloat()): MusicVideoConfig =
         if (template == VideoTemplatePreset.CUSTOM) {
-            copy(videoTemplate = VideoTemplatePreset.CUSTOM)
+            copy(
+                videoTemplate = VideoTemplatePreset.CUSTOM,
+                gayaProject = gayaProject.copy(enabled = false),
+            )
         } else {
             copy(
                 videoTemplate = template,
@@ -187,17 +192,35 @@ data class MusicVideoConfig(
                 font = template.recommendedFont,
                 flower = template.recommendedFlower ?: flower,
                 vfxLayers = template.defaultVfxLayers(),
+                gayaProject = GayaProject.fromPreset(template, clipDurSec),
             )
         }
 
     fun isPortraitMode(): Boolean =
-        videoTemplate == VideoTemplatePreset.CUSTOM && visualStyle == VideoVisualStyle.APPLE_PLAYING
+        if (gayaProject.enabled) {
+            gayaProject.aspectRatio == GayaAspectRatio.RATIO_9_16 || gayaProject.aspectRatio == GayaAspectRatio.RATIO_4_5
+        } else {
+            videoTemplate == VideoTemplatePreset.CUSTOM && visualStyle == VideoVisualStyle.APPLE_PLAYING
+        }
+
+    fun aspectBadge(): String =
+        if (gayaProject.enabled) gayaProject.aspectRatio.label else visualStyle.aspectBadge
+
+    fun previewWidth(): Int =
+        if (gayaProject.enabled) gayaProject.aspectRatio.previewWidth()
+        else if (isPortraitMode()) 540 else 854
+
+    fun previewHeight(): Int =
+        if (gayaProject.enabled) gayaProject.aspectRatio.previewHeight()
+        else if (isPortraitMode()) 960 else 480
 
     fun exportWidth(): Int =
-        if (isPortraitMode()) exportQuality.shortSide else exportQuality.longSide
+        if (gayaProject.enabled) gayaProject.aspectRatio.widthFor(exportQuality)
+        else if (isPortraitMode()) exportQuality.shortSide else exportQuality.longSide
 
     fun exportHeight(): Int =
-        if (isPortraitMode()) exportQuality.longSide else exportQuality.shortSide
+        if (gayaProject.enabled) gayaProject.aspectRatio.heightFor(exportQuality)
+        else if (isPortraitMode()) exportQuality.longSide else exportQuality.shortSide
 
     fun clipEndMs(songDurationMs: Long): Long {
         val safeDur = songDurationMs.coerceAtLeast(15_000L)
