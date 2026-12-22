@@ -1308,6 +1308,90 @@ fun MusicToVideoDialog(
                                         },
                                     )
                                 }
+
+                                Spacer(Modifier.height(14.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "MEMEJAMKAN MATA",
+                                        color = Color(0xAAFFFFFF),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        letterSpacing = 0.8.sp,
+                                    )
+                                    Text(
+                                        text = "Reset",
+                                        color = Color(0xFF7CE8FF),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.clickable {
+                                            config = config.copy(
+                                                animeSlowCloseEnabled = false,
+                                                animeSlowCloseTransitionSec = 1.4f,
+                                                animeSlowCloseHoldSec = 2.0f,
+                                                animeSlowCloseIntervalSec = 3.5f,
+                                            )
+                                        },
+                                    )
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = "Menutup dan membuka kedua mata secara perlahan & halus.",
+                                    color = Color(0x80FFFFFF),
+                                    fontSize = 11.sp,
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    StudioPillButton(
+                                        text = "Aktif",
+                                        selected = config.animeSlowCloseEnabled,
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        config = config.copy(animeSlowCloseEnabled = true)
+                                    }
+                                    StudioPillButton(
+                                        text = "Nonaktif",
+                                        selected = !config.animeSlowCloseEnabled,
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        config = config.copy(animeSlowCloseEnabled = false)
+                                    }
+                                }
+                                if (config.animeSlowCloseEnabled) {
+                                    Spacer(Modifier.height(8.dp))
+                                    val transRounded = ((config.animeSlowCloseTransitionSec * 10f).toInt() / 10f)
+                                    val transLabel = when {
+                                        config.animeSlowCloseTransitionSec <= 0.8f -> "Halus"
+                                        config.animeSlowCloseTransitionSec <= 1.8f -> "Perlahan"
+                                        else -> "Sangat Pelan"
+                                    }
+                                    AnimeSliderRow(
+                                        label = "Kecepatan Tutup & Buka",
+                                        valueText = "${transRounded} dtk · $transLabel",
+                                        value = config.animeSlowCloseTransitionSec,
+                                        valueRange = 0.5f..3.0f,
+                                        onValueChange = { config = config.copy(animeSlowCloseTransitionSec = it) },
+                                    )
+                                    val holdRounded = ((config.animeSlowCloseHoldSec * 10f).toInt() / 10f)
+                                    AnimeSliderRow(
+                                        label = "Lama Terpejam",
+                                        valueText = "${holdRounded} dtk",
+                                        value = config.animeSlowCloseHoldSec,
+                                        valueRange = 0.4f..6.0f,
+                                        onValueChange = { config = config.copy(animeSlowCloseHoldSec = it) },
+                                    )
+                                    val pauseRounded = ((config.animeSlowCloseIntervalSec * 10f).toInt() / 10f)
+                                    AnimeSliderRow(
+                                        label = "Jeda Sebelum Memejam",
+                                        valueText = "${pauseRounded} dtk",
+                                        value = config.animeSlowCloseIntervalSec,
+                                        valueRange = 1.0f..8.0f,
+                                        onValueChange = { config = config.copy(animeSlowCloseIntervalSec = it) },
+                                    )
+                                }
                             }
                         }
 

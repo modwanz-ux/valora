@@ -776,6 +776,33 @@ internal object AnimeCinematicRenderer {
     }
 
     private fun computeBlinkProgress(tSec: Float, config: MusicVideoConfig): Float {
+        // Priority 1: Slow emotional eye-close mode ("Memejamkan Mata")
+        if (config.animeSlowCloseEnabled) {
+            val closeSec = config.animeSlowCloseTransitionSec.coerceIn(0.4f, 3.5f)
+            val openSec = (closeSec * 1.08f).coerceAtMost(3.8f)
+            val holdSec = config.animeSlowCloseHoldSec.coerceIn(0.3f, 6.0f)
+            val openPauseSec = config.animeSlowCloseIntervalSec.coerceIn(0.8f, 8.0f)
+            val totalCycle = openPauseSec + closeSec + holdSec + openSec
+            // Start first slow close gently around 0.8s so user immediately sees the smooth motion
+            val leadIn = (openPauseSec * 0.35f).coerceAtMost(0.85f)
+            val cycleT = ((tSec % totalCycle) + totalCycle) % totalCycle
+            val elapsed = cycleT - leadIn
+            if (elapsed < 0f) return 0f
+            return when {
+                // Slow, silky upper-eyelid descent (0 -> 1)
+                elapsed < closeSec -> smootherstep01(elapsed / closeSec)
+                // Peaceful closed-eye hold
+                elapsed < closeSec + holdSec -> 1f
+                // Slow, graceful upper-eyelid opening (1 -> 0)
+                elapsed < closeSec + holdSec + openSec -> {
+                    val openElapsed = elapsed - closeSec - holdSec
+                    smootherstep01(1f - (openElapsed / openSec))
+                }
+                else -> 0f
+            }
+        }
+
+        // Priority 2: Standard natural blink ("Kedipan Mata")
         if (!config.animeBlinkEnabled) return 0f
         val interval = config.animeBlinkIntervalSec.coerceIn(1.5f, 10.0f)
         val durSec = (config.animeBlinkDurationMs.coerceIn(180, 1200) / 1000f).coerceAtMost(interval * 0.72f)
