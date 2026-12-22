@@ -35,12 +35,16 @@ enum class AnimeAmbientMotion {
 }
 
 /**
- * 6 curated transparent-background animated Anime character cutouts (32-frame RGBA Animated WebP)
- * with eye blink, wind-blown hair, and luminous outer silhouette glow layered over a customizable background.
+ * 30 curated transparent-background Anime character cutouts (15 Cowok + 15 Cewek).
+ * Each character pairs a crisp open-eye RGBA WebP with a pixel-locked closed-eye RGBA WebP
+ * rendered via a zero-ghosting vertical upper-eyelid curtain sweep with manual blink speed & interval.
  */
 enum class AnimeStyle(
-    @DrawableRes val drawableRes: Int,
-    val animatedAsset: String,
+    val openAsset: String,
+    val closedAsset: String,
+    val isFemale: Boolean,
+    val eyeTop: Float,
+    val eyeBot: Float,
     val label: String,
     val subtitle: String,
     val accentColor: Int,
@@ -49,11 +53,15 @@ enum class AnimeStyle(
     val lightX: Float,
     val lightY: Float,
 ) {
+    // --- 6 Karakter Awal ---
     DUSK_STREET(
-        drawableRes = R.drawable.anime_dusk_street,
-        animatedAsset = "anime/anime_dusk_street.webp",
+        openAsset = "anime/char_dusk_glasses_open.webp",
+        closedAsset = "anime/char_dusk_glasses_closed.webp",
+        isFemale = false,
+        eyeTop = 0.207f,
+        eyeBot = 0.285f,
         label = "Dusk Glasses",
-        subtitle = "Karakter anime monokrom transparan dengan aura putih lembut & kedipan natural.",
+        subtitle = "Karakter anime monokrom berkacamata dengan aura putih lembut.",
         accentColor = 0xFFE5E7EB.toInt(),
         rimColor = 0xFFFFF8E7.toInt(),
         ambientMotion = AnimeAmbientMotion.CITY_BOKEH,
@@ -61,10 +69,13 @@ enum class AnimeStyle(
         lightY = 0.22f,
     ),
     CYAN_RAIN(
-        drawableRes = R.drawable.anime_cyan_rain,
-        animatedAsset = "anime/anime_cyan_rain.webp",
+        openAsset = "anime/char_cyan_hoodie_open.webp",
+        closedAsset = "anime/char_cyan_hoodie_closed.webp",
+        isFemale = false,
+        eyeTop = 0.190f,
+        eyeBot = 0.250f,
         label = "Cyan Hoodie",
-        subtitle = "Karakter anime hoodie gelap transparan dengan pantulan cahaya biru malam.",
+        subtitle = "Karakter hoodie gelap dengan pantulan cahaya biru malam.",
         accentColor = 0xFF38BDF8.toInt(),
         rimColor = 0xFFE0F7FF.toInt(),
         ambientMotion = AnimeAmbientMotion.RAIN_STREAKS,
@@ -72,10 +83,13 @@ enum class AnimeStyle(
         lightY = 0.16f,
     ),
     MOONLIT_SAKURA(
-        drawableRes = R.drawable.anime_moonlit_sakura,
-        animatedAsset = "anime/anime_moonlit_sakura.webp",
+        openAsset = "anime/char_moonlit_girl_open.webp",
+        closedAsset = "anime/char_moonlit_girl_closed.webp",
+        isFemale = true,
+        eyeTop = 0.229f,
+        eyeBot = 0.322f,
         label = "Moonlit Girl",
-        subtitle = "Gadis anime berambut panjang tertiup angin malam, latar transparan.",
+        subtitle = "Gadis anime berambut panjang dengan cahaya rembulan lembut.",
         accentColor = 0xFFF472B6.toInt(),
         rimColor = 0xFFFFF1F2.toInt(),
         ambientMotion = AnimeAmbientMotion.SAKURA_PETALS,
@@ -83,10 +97,13 @@ enum class AnimeStyle(
         lightY = 0.22f,
     ),
     NEON_ROOFTOP(
-        drawableRes = R.drawable.anime_neon_rooftop,
-        animatedAsset = "anime/anime_neon_rooftop.webp",
+        openAsset = "anime/char_neon_youth_open.webp",
+        closedAsset = "anime/char_neon_youth_closed.webp",
+        isFemale = false,
+        eyeTop = 0.203f,
+        eyeBot = 0.264f,
         label = "Neon Youth",
-        subtitle = "Karakter anime headphone bergaya malam modern, latar transparan.",
+        subtitle = "Karakter headphone bergaya malam modern.",
         accentColor = 0xFFE879F9.toInt(),
         rimColor = 0xFFE0F2FE.toInt(),
         ambientMotion = AnimeAmbientMotion.NEON_DRIZZLE,
@@ -94,10 +111,13 @@ enum class AnimeStyle(
         lightY = 0.24f,
     ),
     RAINY_TRAIN(
-        drawableRes = R.drawable.anime_rainy_train,
-        animatedAsset = "anime/anime_rainy_train.webp",
+        openAsset = "anime/char_sakura_breeze_open.webp",
+        closedAsset = "anime/char_sakura_breeze_closed.webp",
+        isFemale = true,
+        eyeTop = 0.215f,
+        eyeBot = 0.368f,
         label = "Sakura Breeze",
-        subtitle = "Gadis anime berambut pink lembut tertiup angin, latar transparan.",
+        subtitle = "Gadis anime berambut pink lembut bernuansa sakura.",
         accentColor = 0xFFFDA4AF.toInt(),
         rimColor = 0xFFFFF1F2.toInt(),
         ambientMotion = AnimeAmbientMotion.SAKURA_PETALS,
@@ -105,15 +125,358 @@ enum class AnimeStyle(
         lightY = 0.20f,
     ),
     STARRY_HORIZON(
-        drawableRes = R.drawable.anime_starry_horizon,
-        animatedAsset = "anime/anime_starry_horizon.webp",
+        openAsset = "anime/char_starry_coat_open.webp",
+        closedAsset = "anime/char_starry_coat_closed.webp",
+        isFemale = false,
+        eyeTop = 0.221f,
+        eyeBot = 0.275f,
         label = "Starry Coat",
-        subtitle = "Karakter anime mantel gelap menatap langit malam, latar transparan.",
+        subtitle = "Karakter mantel gelap menatap langit malam berbintang.",
         accentColor = 0xFF818CF8.toInt(),
         rimColor = 0xFFE0E7FF.toInt(),
         ambientMotion = AnimeAmbientMotion.STARLIGHT_DRIFT,
         lightX = 0.24f,
         lightY = 0.18f,
+    ),
+
+    // --- 11 Karakter Cowok Baru ---
+    MIDNIGHT_SCARF(
+        openAsset = "anime/char_midnight_scarf_open.webp",
+        closedAsset = "anime/char_midnight_scarf_closed.webp",
+        isFemale = false,
+        eyeTop = 0.218f,
+        eyeBot = 0.276f,
+        label = "Midnight Scarf",
+        subtitle = "Cowok mantel musim dingin & syal rajut bernuansa sendu.",
+        accentColor = 0xFF94A3B8.toInt(),
+        rimColor = 0xFFF8FAFC.toInt(),
+        ambientMotion = AnimeAmbientMotion.CITY_BOKEH,
+        lightX = 0.24f,
+        lightY = 0.20f,
+    ),
+    SILVER_RAIN(
+        openAsset = "anime/char_silver_rain_open.webp",
+        closedAsset = "anime/char_silver_rain_closed.webp",
+        isFemale = false,
+        eyeTop = 0.176f,
+        eyeBot = 0.239f,
+        label = "Silver Rain",
+        subtitle = "Cowok rambut perak & turtleneck hitam elegan.",
+        accentColor = 0xFFCBD5E1.toInt(),
+        rimColor = 0xFFE0F2FE.toInt(),
+        ambientMotion = AnimeAmbientMotion.RAIN_STREAKS,
+        lightX = 0.26f,
+        lightY = 0.18f,
+    ),
+    LOFI_CAP(
+        openAsset = "anime/char_lofi_cap_open.webp",
+        closedAsset = "anime/char_lofi_cap_closed.webp",
+        isFemale = false,
+        eyeTop = 0.185f,
+        eyeBot = 0.256f,
+        label = "Lo-Fi Cap",
+        subtitle = "Cowok topi terbalik & earphone bergaya santai malam.",
+        accentColor = 0xFFFBBF24.toInt(),
+        rimColor = 0xFFFEF3C7.toInt(),
+        ambientMotion = AnimeAmbientMotion.CITY_BOKEH,
+        lightX = 0.28f,
+        lightY = 0.22f,
+    ),
+    SHADOW_SUIT(
+        openAsset = "anime/char_shadow_suit_open.webp",
+        closedAsset = "anime/char_shadow_suit_closed.webp",
+        isFemale = false,
+        eyeTop = 0.175f,
+        eyeBot = 0.232f,
+        label = "Shadow Suit",
+        subtitle = "Cowok jas hitam monokrom dramatis dengan dasi longgar.",
+        accentColor = 0xFFE2E8F0.toInt(),
+        rimColor = 0xFFFFFFFF.toInt(),
+        ambientMotion = AnimeAmbientMotion.PASSING_LIGHTS,
+        lightX = 0.24f,
+        lightY = 0.20f,
+    ),
+    AMBER_CARDIGAN(
+        openAsset = "anime/char_amber_cardigan_open.webp",
+        closedAsset = "anime/char_amber_cardigan_closed.webp",
+        isFemale = false,
+        eyeTop = 0.193f,
+        eyeBot = 0.265f,
+        label = "Amber Cardigan",
+        subtitle = "Cowok berkacamata bulat & kardigan hangat yang tenang.",
+        accentColor = 0xFFF59E0B.toInt(),
+        rimColor = 0xFFFFFBEB.toInt(),
+        ambientMotion = AnimeAmbientMotion.CITY_BOKEH,
+        lightX = 0.26f,
+        lightY = 0.22f,
+    ),
+    CYBER_TECH(
+        openAsset = "anime/char_cyber_tech_open.webp",
+        closedAsset = "anime/char_cyber_tech_closed.webp",
+        isFemale = false,
+        eyeTop = 0.196f,
+        eyeBot = 0.274f,
+        label = "Cyber Tech",
+        subtitle = "Cowok rambut putih & jaket techwear beraksen cyan.",
+        accentColor = 0xFF22D3EE.toInt(),
+        rimColor = 0xFFCFFAFE.toInt(),
+        ambientMotion = AnimeAmbientMotion.NEON_DRIZZLE,
+        lightX = 0.28f,
+        lightY = 0.20f,
+    ),
+    GUITAR_BOY(
+        openAsset = "anime/char_guitar_boy_open.webp",
+        closedAsset = "anime/char_guitar_boy_closed.webp",
+        isFemale = false,
+        eyeTop = 0.231f,
+        eyeBot = 0.299f,
+        label = "Indie Guitar",
+        subtitle = "Cowok kemeja flanel & strap gitar bernuansa akustik.",
+        accentColor = 0xFF60A5FA.toInt(),
+        rimColor = 0xFFE0F2FE.toInt(),
+        ambientMotion = AnimeAmbientMotion.STARLIGHT_DRIFT,
+        lightX = 0.25f,
+        lightY = 0.22f,
+    ),
+    WHITE_HOODIE(
+        openAsset = "anime/char_white_hoodie_open.webp",
+        closedAsset = "anime/char_white_hoodie_closed.webp",
+        isFemale = false,
+        eyeTop = 0.171f,
+        eyeBot = 0.249f,
+        label = "White Hoodie",
+        subtitle = "Cowok hoodie putih gaya sketsa manga bersih & estetik.",
+        accentColor = 0xFFF1F5F9.toInt(),
+        rimColor = 0xFFFFFFFF.toInt(),
+        ambientMotion = AnimeAmbientMotion.CITY_BOKEH,
+        lightX = 0.26f,
+        lightY = 0.20f,
+    ),
+    RAINY_GAKURAN(
+        openAsset = "anime/char_rainy_gakuran_open.webp",
+        closedAsset = "anime/char_rainy_gakuran_closed.webp",
+        isFemale = false,
+        eyeTop = 0.182f,
+        eyeBot = 0.250f,
+        label = "Rainy Gakuran",
+        subtitle = "Cowok seragam gakuran gelap klasik saat hujan malam.",
+        accentColor = 0xFF64748B.toInt(),
+        rimColor = 0xFFE2E8F0.toInt(),
+        ambientMotion = AnimeAmbientMotion.RAIN_STREAKS,
+        lightX = 0.25f,
+        lightY = 0.18f,
+    ),
+    SILENT_PIANIST(
+        openAsset = "anime/char_silent_pianist_open.webp",
+        closedAsset = "anime/char_silent_pianist_closed.webp",
+        isFemale = false,
+        eyeTop = 0.186f,
+        eyeBot = 0.244f,
+        label = "Silent Pianist",
+        subtitle = "Cowok rompi formal monokrom dengan nuansa melankolis.",
+        accentColor = 0xFFD1D5DB.toInt(),
+        rimColor = 0xFFF9FAFB.toInt(),
+        ambientMotion = AnimeAmbientMotion.STARLIGHT_DRIFT,
+        lightX = 0.26f,
+        lightY = 0.20f,
+    ),
+    AUTUMN_JACKET(
+        openAsset = "anime/char_autumn_jacket_open.webp",
+        closedAsset = "anime/char_autumn_jacket_closed.webp",
+        isFemale = false,
+        eyeTop = 0.193f,
+        eyeBot = 0.257f,
+        label = "Autumn Jacket",
+        subtitle = "Cowok jaket bomber & headphone di leher yang hangat.",
+        accentColor = 0xFFD97706.toInt(),
+        rimColor = 0xFFFEF3C7.toInt(),
+        ambientMotion = AnimeAmbientMotion.CITY_BOKEH,
+        lightX = 0.26f,
+        lightY = 0.22f,
+    ),
+
+    // --- 13 Karakter Cewek Baru ---
+    TWILIGHT_PONYTAIL(
+        openAsset = "anime/char_twilight_ponytail_open.webp",
+        closedAsset = "anime/char_twilight_ponytail_closed.webp",
+        isFemale = true,
+        eyeTop = 0.194f,
+        eyeBot = 0.281f,
+        label = "Twilight Ponytail",
+        subtitle = "Cewek kuncir kuda & jaket denim gelap bergaya malam.",
+        accentColor = 0xFF60A5FA.toInt(),
+        rimColor = 0xFFE0F2FE.toInt(),
+        ambientMotion = AnimeAmbientMotion.CITY_BOKEH,
+        lightX = 0.26f,
+        lightY = 0.22f,
+    ),
+    GLASS_MONOCHROME(
+        openAsset = "anime/char_glass_monochrome_open.webp",
+        closedAsset = "anime/char_glass_monochrome_closed.webp",
+        isFemale = true,
+        eyeTop = 0.231f,
+        eyeBot = 0.317f,
+        label = "Glass Monochrome",
+        subtitle = "Cewek rambut bob gaya manga monokrom penuh emosi.",
+        accentColor = 0xFFE5E7EB.toInt(),
+        rimColor = 0xFFFFFFFF.toInt(),
+        ambientMotion = AnimeAmbientMotion.RAIN_STREAKS,
+        lightX = 0.25f,
+        lightY = 0.22f,
+    ),
+    LAVENDER_DREAM(
+        openAsset = "anime/char_lavender_dream_open.webp",
+        closedAsset = "anime/char_lavender_dream_closed.webp",
+        isFemale = true,
+        eyeTop = 0.231f,
+        eyeBot = 0.314f,
+        label = "Lavender Dream",
+        subtitle = "Cewek rambut lavender bergelombang & sweater rajut krem.",
+        accentColor = 0xFFC084FC.toInt(),
+        rimColor = 0xFFF3E8FF.toInt(),
+        ambientMotion = AnimeAmbientMotion.STARLIGHT_DRIFT,
+        lightX = 0.26f,
+        lightY = 0.22f,
+    ),
+    HEADPHONE_GIRL(
+        openAsset = "anime/char_headphone_girl_open.webp",
+        closedAsset = "anime/char_headphone_girl_closed.webp",
+        isFemale = true,
+        eyeTop = 0.210f,
+        eyeBot = 0.297f,
+        label = "Headphone Girl",
+        subtitle = "Cewek hoodie gelap & headphone menikmati musik malam.",
+        accentColor = 0xFF38BDF8.toInt(),
+        rimColor = 0xFFE0F2FE.toInt(),
+        ambientMotion = AnimeAmbientMotion.NEON_DRIZZLE,
+        lightX = 0.26f,
+        lightY = 0.22f,
+    ),
+    CRIMSON_RIBBON(
+        openAsset = "anime/char_crimson_ribbon_open.webp",
+        closedAsset = "anime/char_crimson_ribbon_closed.webp",
+        isFemale = true,
+        eyeTop = 0.232f,
+        eyeBot = 0.303f,
+        label = "Crimson Ribbon",
+        subtitle = "Cewek pita merah & mantel hitam bergaya gothic elegan.",
+        accentColor = 0xFFF43F5E.toInt(),
+        rimColor = 0xFFFFE4E6.toInt(),
+        ambientMotion = AnimeAmbientMotion.SAKURA_PETALS,
+        lightX = 0.25f,
+        lightY = 0.20f,
+    ),
+    SUNSET_BERET(
+        openAsset = "anime/char_sunset_beret_open.webp",
+        closedAsset = "anime/char_sunset_beret_closed.webp",
+        isFemale = true,
+        eyeTop = 0.261f,
+        eyeBot = 0.422f,
+        label = "Sunset Beret",
+        subtitle = "Cewek topi baret & trench coat bernuansa senja.",
+        accentColor = 0xFFFB923C.toInt(),
+        rimColor = 0xFFFFEDD5.toInt(),
+        ambientMotion = AnimeAmbientMotion.CITY_BOKEH,
+        lightX = 0.26f,
+        lightY = 0.24f,
+    ),
+    SNOW_SCARF(
+        openAsset = "anime/char_snow_scarf_open.webp",
+        closedAsset = "anime/char_snow_scarf_closed.webp",
+        isFemale = true,
+        eyeTop = 0.218f,
+        eyeBot = 0.304f,
+        label = "Snow Scarf",
+        subtitle = "Cewek rambut putih salju & syal hangat musim dingin.",
+        accentColor = 0xFFBAE6FD.toInt(),
+        rimColor = 0xFFF0F9FF.toInt(),
+        ambientMotion = AnimeAmbientMotion.STARLIGHT_DRIFT,
+        lightX = 0.25f,
+        lightY = 0.22f,
+    ),
+    GLASSES_GIRL(
+        openAsset = "anime/char_glasses_girl_open.webp",
+        closedAsset = "anime/char_glasses_girl_closed.webp",
+        isFemale = true,
+        eyeTop = 0.244f,
+        eyeBot = 0.339f,
+        label = "Glasses Cafe",
+        subtitle = "Cewek kacamata bulat memegang cangkir kopi hangat.",
+        accentColor = 0xFFFBBF24.toInt(),
+        rimColor = 0xFFFEF3C7.toInt(),
+        ambientMotion = AnimeAmbientMotion.CITY_BOKEH,
+        lightX = 0.26f,
+        lightY = 0.22f,
+    ),
+    NEON_BOMBER(
+        openAsset = "anime/char_neon_bomber_open.webp",
+        closedAsset = "anime/char_neon_bomber_closed.webp",
+        isFemale = true,
+        eyeTop = 0.169f,
+        eyeBot = 0.254f,
+        label = "Neon Bomber",
+        subtitle = "Cewek rambut biru es & jaket bomber streetwear.",
+        accentColor = 0xFF22D3EE.toInt(),
+        rimColor = 0xFFCFFAFE.toInt(),
+        ambientMotion = AnimeAmbientMotion.NEON_DRIZZLE,
+        lightX = 0.26f,
+        lightY = 0.20f,
+    ),
+    MOONLIGHT_VEIL(
+        openAsset = "anime/char_moonlight_veil_open.webp",
+        closedAsset = "anime/char_moonlight_veil_closed.webp",
+        isFemale = true,
+        eyeTop = 0.217f,
+        eyeBot = 0.371f,
+        label = "Moonlight Tears",
+        subtitle = "Cewek sketsa monokrom berair mata penuh penghayatan.",
+        accentColor = 0xFFE2E8F0.toInt(),
+        rimColor = 0xFFFFFFFF.toInt(),
+        ambientMotion = AnimeAmbientMotion.RAIN_STREAKS,
+        lightX = 0.25f,
+        lightY = 0.22f,
+    ),
+    COFFEE_SWEATER(
+        openAsset = "anime/char_coffee_sweater_open.webp",
+        closedAsset = "anime/char_coffee_sweater_closed.webp",
+        isFemale = true,
+        eyeTop = 0.232f,
+        eyeBot = 0.333f,
+        label = "Coffee Sweater",
+        subtitle = "Cewek sweater rajut cokelat memegang cangkir hangat.",
+        accentColor = 0xFFD97706.toInt(),
+        rimColor = 0xFFFEF3C7.toInt(),
+        ambientMotion = AnimeAmbientMotion.CITY_BOKEH,
+        lightX = 0.26f,
+        lightY = 0.22f,
+    ),
+    STARLIGHT_HAORI(
+        openAsset = "anime/char_starlight_haori_open.webp",
+        closedAsset = "anime/char_starlight_haori_closed.webp",
+        isFemale = true,
+        eyeTop = 0.215f,
+        eyeBot = 0.353f,
+        label = "Starlight Haori",
+        subtitle = "Cewek berhaori motif bunga malam biru elegan.",
+        accentColor = 0xFF818CF8.toInt(),
+        rimColor = 0xFFE0E7FF.toInt(),
+        ambientMotion = AnimeAmbientMotion.STARLIGHT_DRIFT,
+        lightX = 0.26f,
+        lightY = 0.22f,
+    ),
+    DUSK_WOLFCUT(
+        openAsset = "anime/char_dusk_wolfcut_open.webp",
+        closedAsset = "anime/char_dusk_wolfcut_closed.webp",
+        isFemale = true,
+        eyeTop = 0.165f,
+        eyeBot = 0.292f,
+        label = "Dusk Wolfcut",
+        subtitle = "Cewek rambut wolfcut & kaos oversized gaya street modern.",
+        accentColor = 0xFFA78BFA.toInt(),
+        rimColor = 0xFFEDE9FE.toInt(),
+        ambientMotion = AnimeAmbientMotion.NEON_DRIZZLE,
+        lightX = 0.26f,
+        lightY = 0.20f,
     ),
 }
 
@@ -124,13 +487,16 @@ enum class AnimeStyle(
  * 1. Customizable Background (Night Street photo, Midnight Blue, Pure Dark, Album Cover, or User Photo/Video)
  *    with manual Zoom, Blur, and Dim controls.
  * 2. Subtle atmospheric bokeh/rain/petals behind the character.
- * 3. Transparent Animated Anime Character (32-frame RGBA WebP or custom PNG/GIF/WebP) with signature
- *    soft glowing outer silhouette halo, manual Scale, X/Y Position, Opacity, Glow, and Color Tone.
+ * 3. Transparent Anime Character (30 built-in dual-sprite cutouts or custom PNG/GIF/WebP) with signature
+ *    soft glowing outer silhouette halo, ZERO-GHOSTING vertical eyelid curtain blink with manual interval
+ *    & speed controls, plus manual Scale, X/Y Position, Opacity, Glow, and Color Tone.
  */
 internal object AnimeCinematicRenderer {
 
-    private val bitmapCache = ConcurrentHashMap<Int, Bitmap>()
-    private val thumbCache = ConcurrentHashMap<Int, Bitmap>()
+    private val drawableCache = ConcurrentHashMap<Int, Bitmap>()
+    private val assetCache = LinkedHashMap<String, Bitmap>(12, 0.75f, true)
+    private val assetLock = Any()
+    private val thumbCache = ConcurrentHashMap<AnimeStyle, Bitmap>()
     private val glowCache = WeakHashMap<Bitmap, Bitmap>()
     private val glowLock = Any()
 
@@ -148,7 +514,7 @@ internal object AnimeCinematicRenderer {
     }
 
     fun loadDrawable(context: Context, @DrawableRes resId: Int): Bitmap? {
-        bitmapCache[resId]?.let { cached ->
+        drawableCache[resId]?.let { cached ->
             if (!cached.isRecycled) return cached
         }
         val opts = BitmapFactory.Options().apply {
@@ -158,15 +524,41 @@ internal object AnimeCinematicRenderer {
         val bmp = runCatching {
             BitmapFactory.decodeResource(context.resources, resId, opts)
         }.getOrNull()
-        if (bmp != null) bitmapCache[resId] = bmp
+        if (bmp != null) drawableCache[resId] = bmp
         return bmp
     }
 
-    fun loadBitmap(context: Context, style: AnimeStyle): Bitmap? = loadDrawable(context, style.drawableRes)
+    private fun loadAssetBitmap(context: Context, assetPath: String): Bitmap? {
+        synchronized(assetLock) {
+            assetCache[assetPath]?.let { cached ->
+                if (!cached.isRecycled) return cached
+            }
+        }
+        val opts = BitmapFactory.Options().apply {
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+            inScaled = false
+        }
+        val bmp = runCatching {
+            context.assets.open(assetPath).use { input ->
+                BitmapFactory.decodeStream(input, null, opts)
+            }
+        }.getOrNull() ?: return null
 
-    /** Lightweight transparent RGBA portrait thumbnail for the 2x3 Anime picker grid. */
+        synchronized(assetLock) {
+            assetCache[assetPath] = bmp
+            // Keep max 8 full-res character sprites (~4 characters open+closed) in RAM
+            while (assetCache.size > 8) {
+                val oldestKey = assetCache.entries.firstOrNull()?.key ?: break
+                if (oldestKey == assetPath) break
+                assetCache.remove(oldestKey)
+            }
+        }
+        return bmp
+    }
+
+    /** Lightweight transparent RGBA portrait thumbnail for the 3-column Anime picker grid. */
     fun loadThumbnail(context: Context, style: AnimeStyle): Bitmap? {
-        thumbCache[style.drawableRes]?.let { cached ->
+        thumbCache[style]?.let { cached ->
             if (!cached.isRecycled) return cached
         }
         val opts = BitmapFactory.Options().apply {
@@ -174,26 +566,27 @@ internal object AnimeCinematicRenderer {
             inSampleSize = 2
         }
         val decoded = runCatching {
-            BitmapFactory.decodeResource(context.resources, style.drawableRes, opts)
+            context.assets.open(style.openAsset).use { input ->
+                BitmapFactory.decodeStream(input, null, opts)
+            }
         }.getOrNull() ?: return null
         val scaled = runCatching {
-            Bitmap.createScaledBitmap(decoded, 180, 240, true)
+            Bitmap.createScaledBitmap(decoded, 150, 200, true)
         }.getOrDefault(decoded)
-        thumbCache[style.drawableRes] = scaled
+        if (scaled != decoded && !decoded.isRecycled) decoded.recycle()
+        thumbCache[style] = scaled
         return scaled
     }
 
     /**
      * Builds & caches a software-blurred silhouette halo bitmap from the character's alpha channel.
-     * Rendering via a pre-blurred software bitmap guarantees identical glowing white outline on both
-     * GPU-accelerated Live Preview and software MP4 Export across all Android devices.
      */
     private fun getOrBuildGlowBitmap(src: Bitmap): Bitmap? {
         synchronized(glowLock) {
             glowCache[src]?.let { if (!it.isRecycled) return it }
             val pad = 16
-            val smallW = (src.width / 3).coerceIn(64, 220)
-            val smallH = (src.height / 3).coerceIn(64, 280)
+            val smallW = (src.width / 3).coerceIn(64, 200)
+            val smallH = (src.height / 3).coerceIn(64, 260)
             val outW = smallW + pad * 2
             val outH = smallH + pad * 2
             val alphaSmall = runCatching {
@@ -213,6 +606,39 @@ internal object AnimeCinematicRenderer {
             alphaSmall.recycle()
             glowCache[src] = glowBmp
             return glowBmp
+        }
+    }
+
+    /**
+     * Computes normalized blink closure in [0f..1f] from real-time user settings:
+     * - animeBlinkEnabled: on/off
+     * - animeBlinkIntervalSec: seconds between blinks (1.2s..10.0s)
+     * - animeBlinkDurationMs: total blink duration in ms (80ms..600ms)
+     */
+    private fun computeBlinkProgress(tSec: Float, config: MusicVideoConfig): Float {
+        if (!config.animeBlinkEnabled) return 0f
+        val interval = config.animeBlinkIntervalSec.coerceIn(1.2f, 10.0f)
+        val durSec = (config.animeBlinkDurationMs.coerceIn(80, 600) / 1000f).coerceAtMost(interval * 0.65f)
+        // First blink triggers gently around 0.8s (or 35% of interval) so user sees immediate feedback
+        val blinkStart = (interval * 0.35f).coerceAtMost(0.85f)
+        val cycleT = ((tSec % interval) + interval) % interval
+        val elapsed = cycleT - blinkStart
+        if (elapsed < 0f || elapsed > durSec) return 0f
+
+        val u = (elapsed / durSec).coerceIn(0f, 1f)
+        return when {
+            // Smooth upper eyelid descent (0 -> 1)
+            u < 0.42f -> {
+                val t = u / 0.42f
+                t * t * (3f - 2f * t)
+            }
+            // Brief crisp full-closed hold (eliminates flicker)
+            u <= 0.58f -> 1f
+            // Smooth upper eyelid lift (1 -> 0)
+            else -> {
+                val t = (1f - u) / 0.42f
+                t * t * (3f - 2f * t)
+            }
         }
     }
 
@@ -250,20 +676,42 @@ internal object AnimeCinematicRenderer {
         // 2. SUBTLE ATMOSPHERIC DEPTH BEHIND CHARACTER
         drawAtmosphere(canvas, wf, hf, tSec, style, eff * 0.55f)
 
-        // 3. TRANSPARENT ANIMATED ANIME CHARACTER CUTOUT + OUTER GLOW
-        val animSeq = if (!config.customAnimeMediaUri.isNullOrBlank()) {
-            AnimatedMediaDecoder.loadCustomUri(context, config.customAnimeMediaUri)
-        } else {
-            AnimatedMediaDecoder.loadAssetWebp(context, style.animatedAsset)
+        // 3. TRANSPARENT ANIME CHARACTER CUTOUT + ZERO-GHOSTING BLINK + OUTER GLOW
+        if (!config.customAnimeMediaUri.isNullOrBlank()) {
+            val animSeq = AnimatedMediaDecoder.loadCustomUri(context, config.customAnimeMediaUri)
+            val customBmp = animSeq?.frameAt(tMs)
+            if (customBmp != null && !customBmp.isRecycled) {
+                drawTransparentCharacter(
+                    canvas = canvas,
+                    wf = wf,
+                    hf = hf,
+                    tSec = tSec,
+                    openBmp = customBmp,
+                    closedBmp = null,
+                    blinkProgress = 0f,
+                    config = config,
+                    style = style,
+                )
+            }
+            return
         }
-        val charBmp = animSeq?.frameAt(tMs) ?: loadBitmap(context, style)
-        if (charBmp != null && !charBmp.isRecycled) {
+
+        val openBmp = loadAssetBitmap(context, style.openAsset) ?: return
+        val blinkProgress = computeBlinkProgress(tSec, config)
+        val closedBmp = if (blinkProgress > 0.02f) {
+            loadAssetBitmap(context, style.closedAsset)
+        } else {
+            null
+        }
+        if (!openBmp.isRecycled) {
             drawTransparentCharacter(
                 canvas = canvas,
                 wf = wf,
                 hf = hf,
                 tSec = tSec,
-                charBmp = charBmp,
+                openBmp = openBmp,
+                closedBmp = closedBmp?.takeIf { !it.isRecycled },
+                blinkProgress = blinkProgress,
                 config = config,
                 style = style,
             )
@@ -369,16 +817,17 @@ internal object AnimeCinematicRenderer {
         wf: Float,
         hf: Float,
         tSec: Float,
-        charBmp: Bitmap,
+        openBmp: Bitmap,
+        closedBmp: Bitmap?,
+        blinkProgress: Float,
         config: MusicVideoConfig,
         style: AnimeStyle,
     ) {
         val scale = config.animeCharScale.coerceIn(0.45f, 1.55f)
-        val aspect = charBmp.width.toFloat() / charBmp.height.toFloat().coerceAtLeast(1f)
+        val aspect = openBmp.width.toFloat() / openBmp.height.toFloat().coerceAtLeast(1f)
         val drawH = hf * 0.96f * scale
         val drawW = drawH * aspect
 
-        // Default placement matches Video 2: bottom-left when lyrics are on right, or bottom-right when lyrics are on left
         val textRight = config.textSide == VideoTextSide.RIGHT
         val defaultCenterX = if (textRight) wf * 0.24f else wf * 0.76f
         val floatY = sin(tSec * 1.15f) * hf * 0.007f
@@ -393,12 +842,12 @@ internal object AnimeCinematicRenderer {
         val charAlpha = (config.animeCharOpacity.coerceIn(0.20f, 1.0f) * 255f).toInt().coerceIn(0, 255)
         val glowStrength = config.animeCharGlow.coerceIn(0f, 1.0f)
 
-        // Signature Video 2 soft luminous white/cream outer silhouette aura
+        // Signature soft luminous white/cream outer silhouette aura
         if (glowStrength > 0.02f) {
-            val glowBmp = getOrBuildGlowBitmap(charBmp)
+            val glowBmp = getOrBuildGlowBitmap(openBmp)
             if (glowBmp != null && !glowBmp.isRecycled) {
-                val padX = drawW * (16f / ((charBmp.width / 3f).coerceIn(64f, 220f)))
-                val padY = drawH * (16f / ((charBmp.height / 3f).coerceIn(64f, 280f)))
+                val padX = drawW * (16f / ((openBmp.width / 3f).coerceIn(64f, 200f)))
+                val padY = drawH * (16f / ((openBmp.height / 3f).coerceIn(64f, 260f)))
                 val expand = 0.014f * glowStrength
                 val glowRect = RectF(
                     dst.left - padX - drawW * expand,
@@ -413,7 +862,6 @@ internal object AnimeCinematicRenderer {
                     colorFilter = PorterDuffColorFilter(glowTint, PorterDuff.Mode.SRC_IN)
                 }
                 canvas.drawBitmap(glowBmp, null, glowRect, glowPaint)
-                // Second tighter crisp rim pass for Video 2's luminous edge
                 if (glowStrength > 0.35f) {
                     val innerRect = RectF(
                         dst.left - padX * 0.72f,
@@ -427,12 +875,35 @@ internal object AnimeCinematicRenderer {
             }
         }
 
-        // Character bitmap with optional color tone filter
+        // Character bitmap with ZERO-GHOSTING vertical upper-eyelid curtain blink
         val charPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
             alpha = charAlpha
             colorFilter = buildToneFilter(config.animeCharTone)
         }
-        canvas.drawBitmap(charBmp, null, dst, charPaint)
+
+        if (closedBmp == null || blinkProgress <= 0.02f) {
+            // Fully open eyes
+            canvas.drawBitmap(openBmp, null, dst, charPaint)
+        } else if (blinkProgress >= 0.90f) {
+            // Fully closed eyes (100% opaque, zero double-eye ghosting)
+            canvas.drawBitmap(closedBmp, null, dst, charPaint)
+        } else {
+            // Crisp vertical upper-eyelid curtain wipe across [eyeTop..eyeBot]:
+            // Above curtainY = 100% closedBmp; below curtainY = 100% openBmp.
+            // No semi-transparent alpha crossfade between open iris & closed lash -> ZERO ghosting!
+            val p = ((blinkProgress - 0.02f) / 0.88f).coerceIn(0f, 1f)
+            val curtainY = dst.top + dst.height() * (style.eyeTop + (style.eyeBot - style.eyeTop) * p)
+
+            canvas.save()
+            canvas.clipRect(dst.left, dst.top, dst.right, curtainY)
+            canvas.drawBitmap(closedBmp, null, dst, charPaint)
+            canvas.restore()
+
+            canvas.save()
+            canvas.clipRect(dst.left, curtainY, dst.right, dst.bottom)
+            canvas.drawBitmap(openBmp, null, dst, charPaint)
+            canvas.restore()
+        }
     }
 
     private fun buildToneFilter(tone: AnimeColorTone): ColorMatrixColorFilter? =
@@ -448,7 +919,7 @@ internal object AnimeCinematicRenderer {
                     floatArrayOf(
                         0.86f, 0f, 0f, 0f, -6f,
                         0f, 0.94f, 0f, 0f, 2f,
-                        0f, 0f, 1.12f, 0f, 14f,
+                        0f, 0f, 1.12f, 0f, 12f,
                         0f, 0f, 0f, 1f, 0f,
                     ),
                 ),
@@ -457,23 +928,22 @@ internal object AnimeCinematicRenderer {
                 ColorMatrix(
                     floatArrayOf(
                         1.10f, 0f, 0f, 0f, 10f,
-                        0f, 1.00f, 0f, 0f, 4f,
-                        0f, 0f, 0.86f, 0f, -8f,
+                        0f, 1.00f, 0f, 0f, 2f,
+                        0f, 0f, 0.84f, 0f, -8f,
                         0f, 0f, 0f, 1f, 0f,
                     ),
                 ),
             )
         }
 
-    /** Fast downscale-upscale blur (works identically on all Android API levels with zero RenderScript). */
     private fun fastBlurBitmap(src: Bitmap, amount: Float): Bitmap {
-        val factor = (2f + amount.coerceIn(0f, 1f) * 18f)
-        val sw = (src.width / factor).toInt().coerceAtLeast(16)
-        val sh = (src.height / factor).toInt().coerceAtLeast(16)
+        val factor = (1f - amount.coerceIn(0f, 1f) * 0.88f).coerceIn(0.08f, 0.55f)
+        val sw = (src.width * factor).toInt().coerceIn(24, 320)
+        val sh = (src.height * factor).toInt().coerceIn(24, 240)
         return runCatching {
-            val tiny = Bitmap.createScaledBitmap(src, sw, sh, true)
-            val up = Bitmap.createScaledBitmap(tiny, src.width.coerceAtMost(960), src.height.coerceAtMost(540), true)
-            if (tiny != src && tiny != up) tiny.recycle()
+            val down = Bitmap.createScaledBitmap(src, sw, sh, true)
+            val up = Bitmap.createScaledBitmap(down, (sw * 2).coerceAtMost(640), (sh * 2).coerceAtMost(480), true)
+            if (down != src && down != up) down.recycle()
             up
         }.getOrDefault(src)
     }
@@ -486,81 +956,88 @@ internal object AnimeCinematicRenderer {
         style: AnimeStyle,
         eff: Float,
     ) {
-        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         when (style.ambientMotion) {
-            AnimeAmbientMotion.RAIN_STREAKS, AnimeAmbientMotion.NEON_DRIZZLE -> {
-                p.style = Paint.Style.STROKE
-                p.strokeCap = Paint.Cap.ROUND
-                val isNeon = style.ambientMotion == AnimeAmbientMotion.NEON_DRIZZLE
-                for (i in particles.indices) {
-                    val s = particles[i]
-                    val speed = 0.65f + s[2] * 0.75f
-                    val yFrac = (s[1] + tSec * speed) % 1.15f - 0.08f
-                    val xFrac = (s[0] + (yFrac * 0.07f)) % 1.0f
-                    val len = hf * (0.032f + s[2] * 0.045f)
-                    p.strokeWidth = max(1.0f, hf * (0.0011f + s[2] * 0.0013f))
-                    val col = if (isNeon && i % 3 == 0) style.accentColor else style.rimColor
-                    p.color = Gfx.withAlpha(col, (0.12f + s[2] * 0.22f) * eff)
-                    val px = xFrac * wf
-                    val py = yFrac * hf
-                    canvas.drawLine(px, py, px - len * 0.14f, py + len, p)
-                }
-            }
-
             AnimeAmbientMotion.CITY_BOKEH -> {
-                p.style = Paint.Style.FILL
-                for (i in 0 until 18) {
-                    val s = particles[i]
-                    val x = ((s[0] + sin(tSec * 0.22f + s[3] * 6f) * 0.025f) * wf)
-                    val y = ((s[1] - tSec * (0.015f + s[2] * 0.018f)) % 1f + 1f) % 1f * hf
-                    val r = hf * (0.006f + s[2] * 0.016f)
-                    val twinkle = 0.55f + 0.45f * sin(tSec * (1.1f + s[3]) + i)
-                    val col = if (i % 2 == 0) style.rimColor else style.accentColor
-                    p.shader = RadialGradient(
-                        x,
-                        y,
-                        r,
-                        intArrayOf(Gfx.withAlpha(col, 0.22f * twinkle * eff), Color.TRANSPARENT),
+                for (i in 0 until 20) {
+                    val p = particles[i]
+                    val x = ((p[0] + tSec * (0.008f + p[2] * 0.01f)) % 1.12f - 0.06f) * wf
+                    val y = (p[1] + sin(tSec * (0.5f + p[3]) + i) * 0.025f) * hf
+                    val r = wf * (0.006f + p[2] * 0.014f)
+                    val twinkle = 0.45f + 0.55f * sin(tSec * (1.2f + p[3] * 1.4f) + i * 2.1f)
+                    val col = if (i % 3 == 0) style.accentColor else style.rimColor
+                    paint.shader = RadialGradient(
+                        x, y, r,
+                        intArrayOf(Gfx.withAlpha(col, 0.28f * eff * twinkle), Color.TRANSPARENT),
                         floatArrayOf(0f, 1f),
                         Shader.TileMode.CLAMP,
                     )
-                    canvas.drawCircle(x, y, r, p)
+                    canvas.drawCircle(x, y, r, paint)
                 }
-                p.shader = null
             }
-
+            AnimeAmbientMotion.RAIN_STREAKS, AnimeAmbientMotion.NEON_DRIZZLE -> {
+                paint.shader = null
+                paint.strokeCap = Paint.Cap.ROUND
+                for (i in 0 until 28) {
+                    val p = particles[i]
+                    val speed = 0.55f + p[2] * 0.75f
+                    val y = ((p[1] + tSec * speed) % 1.15f - 0.08f) * hf
+                    val x = ((p[0] - tSec * speed * 0.14f) % 1.15f + 1.15f) % 1.15f * wf
+                    val len = hf * (0.028f + p[3] * 0.036f)
+                    paint.strokeWidth = max(1f, wf * (0.0009f + p[2] * 0.0008f))
+                    val col = if (style.ambientMotion == AnimeAmbientMotion.NEON_DRIZZLE && i % 4 == 0) {
+                        style.accentColor
+                    } else {
+                        style.rimColor
+                    }
+                    paint.color = Gfx.withAlpha(col, (0.12f + p[3] * 0.16f) * eff)
+                    canvas.drawLine(x, y, x - len * 0.14f, y + len, paint)
+                }
+            }
             AnimeAmbientMotion.SAKURA_PETALS -> {
-                p.style = Paint.Style.FILL
-                val oval = RectF()
-                for (i in 0 until 24) {
-                    val s = particles[i]
-                    val fall = (s[1] + tSec * (0.055f + s[2] * 0.06f)) % 1.15f - 0.07f
-                    val drift = (s[0] - tSec * (0.03f + s[2] * 0.028f) + sin(tSec * 1.4f + s[3] * 6f) * 0.025f)
-                    val x = ((drift % 1.15f) + 1.15f) % 1.15f * wf - wf * 0.05f
-                    val y = fall * hf
-                    val rw = hf * (0.007f + s[2] * 0.008f)
-                    val rh = rw * (0.48f + 0.25f * sin(tSec * 2.2f + i))
-                    val rot = (tSec * (35f + s[3] * 55f) + i * 27f) % 360f
-                    p.color = Gfx.withAlpha(if (i % 3 == 0) Color.WHITE else style.accentColor, (0.36f + s[2] * 0.34f) * eff)
+                paint.shader = null
+                for (i in 0 until 22) {
+                    val p = particles[i]
+                    val x = ((p[0] + tSec * (0.03f + p[2] * 0.035f) + sin(tSec * 1.3f + i) * 0.02f) % 1.15f - 0.08f) * wf
+                    val y = ((p[1] + tSec * (0.045f + p[3] * 0.04f)) % 1.15f - 0.08f) * hf
+                    val rx = wf * (0.004f + p[2] * 0.004f)
+                    val ry = rx * 0.55f
+                    val rot = (tSec * (35f + p[3] * 55f) + i * 37f) % 360f
+                    paint.color = Gfx.withAlpha(if (i % 3 == 0) 0xFFFFE4E6.toInt() else style.accentColor, 0.45f * eff)
                     canvas.save()
                     canvas.translate(x, y)
                     canvas.rotate(rot)
-                    oval.set(-rw, -rh, rw, rh)
-                    canvas.drawOval(oval, p)
+                    canvas.drawOval(RectF(-rx, -ry, rx, ry), paint)
                     canvas.restore()
                 }
             }
-
-            AnimeAmbientMotion.PASSING_LIGHTS, AnimeAmbientMotion.STARLIGHT_DRIFT -> {
-                p.style = Paint.Style.FILL
+            AnimeAmbientMotion.PASSING_LIGHTS -> {
+                for (i in 0 until 10) {
+                    val p = particles[i]
+                    val x = (((p[0] - tSec * (0.20f + p[2] * 0.25f)) % 1.3f + 1.3f) % 1.3f - 0.15f) * wf
+                    val y = (0.20f + p[1] * 0.55f) * hf
+                    val len = wf * (0.08f + p[3] * 0.10f)
+                    val hStreak = hf * (0.006f + p[2] * 0.008f)
+                    val col = if (i % 2 == 0) style.accentColor else style.rimColor
+                    paint.shader = LinearGradient(
+                        x - len, y, x + len, y,
+                        intArrayOf(Color.TRANSPARENT, Gfx.withAlpha(col, 0.22f * eff), Color.TRANSPARENT),
+                        floatArrayOf(0f, 0.5f, 1f),
+                        Shader.TileMode.CLAMP,
+                    )
+                    canvas.drawRoundRect(RectF(x - len, y - hStreak, x + len, y + hStreak), hStreak, hStreak, paint)
+                }
+            }
+            AnimeAmbientMotion.STARLIGHT_DRIFT -> {
+                paint.shader = null
                 for (i in 0 until 32) {
-                    val s = particles[i]
-                    val x = s[0] * wf
-                    val y = s[1] * hf * 0.65f
-                    val twinkle = 0.25f + 0.75f * (0.5f + 0.5f * sin(tSec * (1.3f + s[3] * 2.2f) + i * 1.7f))
-                    val r = max(1.2f, hf * (0.0014f + s[2] * 0.0020f))
-                    p.color = Gfx.withAlpha(if (i % 4 == 0) style.rimColor else Color.WHITE, 0.48f * twinkle * eff)
-                    canvas.drawCircle(x, y, r, p)
+                    val p = particles[i]
+                    val x = p[0] * wf
+                    val y = (p[1] * 0.65f) * hf
+                    val twinkle = 0.25f + 0.75f * (0.5f + 0.5f * sin(tSec * (1.5f + p[3] * 2.5f) + i * 4.2f))
+                    val r = max(1f, wf * (0.0012f + p[2] * 0.0016f))
+                    paint.color = Gfx.withAlpha(if (i % 4 == 0) style.accentColor else Color.WHITE, 0.50f * eff * twinkle)
+                    canvas.drawCircle(x, y, r, paint)
                 }
             }
         }

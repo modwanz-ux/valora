@@ -559,9 +559,11 @@ fun MusicToVideoDialog(
         job.start()
     }
 
-    // Photorealistic thumbnails for the 10 flowers (2x5 grid) & 6 Anime Cinematic styles (2x3 grid) off Main Thread
+    // Photorealistic thumbnails for the 10 flowers (2x5 grid) & 30 Anime Cinematic characters off Main Thread
     var flowerThumbs by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
-    var animeThumbs by remember { mutableStateOf<List<Bitmap?>>(emptyList()) }
+    var animeThumbs by remember { mutableStateOf<Map<AnimeStyle, Bitmap?>>(emptyMap()) }
+    var animeGenderFilter by remember { mutableStateOf(AnimeGenderFilter.ALL) }
+    var showAllAnimeChars by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         val (loadedFlowers, loadedAnimes) = withContext(Dispatchers.Default) {
             val fls = FlowerStyle.entries.map { fl ->
@@ -571,7 +573,7 @@ fun MusicToVideoDialog(
                 ShareRenderers.drawFlower(context, c, 80f, 80f, 58f, fl, 0f, 0f)
                 bmp
             }
-            val ans = AnimeStyle.entries.map { an ->
+            val ans = AnimeStyle.entries.associateWith { an ->
                 AnimeCinematicRenderer.loadThumbnail(context, an)
             }
             fls to ans
@@ -582,7 +584,7 @@ fun MusicToVideoDialog(
     DisposableEffect(Unit) {
         onDispose {
             flowerThumbs = emptyList()
-            animeThumbs = emptyList()
+            animeThumbs = emptyMap()
         }
     }
 
@@ -944,16 +946,38 @@ fun MusicToVideoDialog(
                             lineHeight = 16.sp,
                         )
 
-                        // 2x3 Anime Cinematic picker grid (mirrors Bunga PNG workflow)
+                        // 30 Anime Cinematic transparent characters with gender filter & compact/expand toggle
                         if (config.visualStyle == VideoVisualStyle.ANIME) {
-                            Spacer(Modifier.height(12.dp))
-                            val animeRows = AnimeStyle.entries.chunked(3)
+                            Spacer(Modifier.height(10.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                AnimeGenderFilter.entries.forEach { gf ->
+                                    StudioPillButton(
+                                        text = gf.label,
+                                        selected = animeGenderFilter == gf,
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        animeGenderFilter = gf
+                                        if (gf != AnimeGenderFilter.ALL) showAllAnimeChars = true
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            val filteredAnimes = when (animeGenderFilter) {
+                                AnimeGenderFilter.ALL -> AnimeStyle.entries
+                                AnimeGenderFilter.MALE -> AnimeStyle.entries.filter { !it.isFemale }
+                                AnimeGenderFilter.FEMALE -> AnimeStyle.entries.filter { it.isFemale }
+                            }
+                            val visibleAnimes = if (showAllAnimeChars || filteredAnimes.size <= 6) {
+                                filteredAnimes
+                            } else {
+                                filteredAnimes.take(6)
+                            }
+                            val animeRows = visibleAnimes.chunked(3)
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                animeRows.forEachIndexed { rIdx, row ->
+                                animeRows.forEach { row ->
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        row.forEachIndexed { cIdx, an ->
-                                            val idx = rIdx * 3 + cIdx
-                                            val selected = config.animeStyle == an
+                                        row.forEach { an ->
+                                            val selected = config.animeStyle == an && config.customAnimeMediaUri == null
                                             Column(
                                                 modifier = Modifier
                                                     .weight(1f)
@@ -980,7 +1004,7 @@ fun MusicToVideoDialog(
                                                         .aspectRatio(3f / 4f)
                                                         .background(Color(0xFF0D111A)),
                                                 ) {
-                                                    animeThumbs.getOrNull(idx)?.let { thumbBmp ->
+                                                    animeThumbs[an]?.let { thumbBmp ->
                                                         if (!thumbBmp.isRecycled) {
                                                             Image(
                                                                 bitmap = thumbBmp.asImageBitmap(),
@@ -1002,7 +1026,24 @@ fun MusicToVideoDialog(
                                                 )
                                             }
                                         }
+                                        repeat(3 - row.size) {
+                                            Spacer(Modifier.weight(1f))
+                                        }
                                     }
+                                }
+                            }
+                            if (filteredAnimes.size > 6) {
+                                Spacer(Modifier.height(8.dp))
+                                StudioPillButton(
+                                    text = if (showAllAnimeChars) {
+                                        "Ringkas Daftar Karakter"
+                                    } else {
+                                        "Lihat Semua ${filteredAnimes.size} Karakter"
+                                    },
+                                    selected = false,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    showAllAnimeChars = !showAllAnimeChars
                                 }
                             }
                             Spacer(Modifier.height(10.dp))
@@ -1186,6 +1227,78 @@ fun MusicToVideoDialog(
                                 valueRange = 0.20f..1.0f,
                                 onValueChange = { config = config.copy(animeCharOpacity = it) },
                             )
+
+                            if (config.customAnimeMediaUri == null) {
+                                Spacer(Modifier.height(14.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "KEDIPAN MATA (MANUAL)",
+                                        color = Color(0xAAFFFFFF),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        letterSpacing = 0.8.sp,
+                                    )
+                                    Text(
+                                        text = "Reset Kedip",
+                                        color = Color(0xFF7CE8FF),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.clickable {
+                                            config = config.copy(
+                                                animeBlinkEnabled = true,
+                                                animeBlinkIntervalSec = 3.6f,
+                                                animeBlinkDurationMs = 220,
+                                            )
+                                        },
+                                    )
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    StudioPillButton(
+                                        text = "Kedip Aktif",
+                                        selected = config.animeBlinkEnabled,
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        config = config.copy(animeBlinkEnabled = true)
+                                    }
+                                    StudioPillButton(
+                                        text = "Nonaktif",
+                                        selected = !config.animeBlinkEnabled,
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        config = config.copy(animeBlinkEnabled = false)
+                                    }
+                                }
+                                if (config.animeBlinkEnabled) {
+                                    Spacer(Modifier.height(8.dp))
+                                    val intervalRounded = ((config.animeBlinkIntervalSec * 10f).toInt() / 10f)
+                                    AnimeSliderRow(
+                                        label = "Jeda Kedipan (Interval)",
+                                        valueText = "${intervalRounded} dtk",
+                                        value = config.animeBlinkIntervalSec,
+                                        valueRange = 1.5f..8.0f,
+                                        onValueChange = { config = config.copy(animeBlinkIntervalSec = it) },
+                                    )
+                                    val speedLabel = when {
+                                        config.animeBlinkDurationMs <= 160 -> "Cepat"
+                                        config.animeBlinkDurationMs >= 300 -> "Pelan"
+                                        else -> "Halus"
+                                    }
+                                    AnimeSliderRow(
+                                        label = "Kecepatan Kedip",
+                                        valueText = "${config.animeBlinkDurationMs} ms · $speedLabel",
+                                        value = config.animeBlinkDurationMs.toFloat(),
+                                        valueRange = 100f..450f,
+                                        onValueChange = {
+                                            config = config.copy(animeBlinkDurationMs = (it / 10f).toInt() * 10)
+                                        },
+                                    )
+                                }
+                            }
                         }
 
                         // 2x5 Flower picker for Bunga PNG

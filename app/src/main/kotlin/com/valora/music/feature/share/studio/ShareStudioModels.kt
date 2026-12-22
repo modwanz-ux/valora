@@ -141,6 +141,12 @@ enum class AnimeColorTone(val label: String) {
     WARM_DUSK("Hangat"),
 }
 
+enum class AnimeGenderFilter(val label: String) {
+    ALL("Semua (30)"),
+    MALE("Cowok (15)"),
+    FEMALE("Cewek (15)"),
+}
+
 enum class AppleBgMode(val label: String) {
     PRESET("Preset"),
     COVER_BLUR("Sampul Blur"),
@@ -194,6 +200,9 @@ data class MusicVideoConfig(
     val animeCharOpacity: Float = 1.0f,
     val animeCharGlow: Float = 0.72f,
     val animeCharTone: AnimeColorTone = AnimeColorTone.ORIGINAL,
+    val animeBlinkEnabled: Boolean = true,
+    val animeBlinkIntervalSec: Float = 3.6f,
+    val animeBlinkDurationMs: Int = 220,
     val rotateFlower: Boolean = true,
     val editMotion: VideoEditMotion = VideoEditMotion.WAVE,
     val effectIntensity: Float = 0.55f,
