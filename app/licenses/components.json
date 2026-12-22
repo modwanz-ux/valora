@@ -978,13 +978,6 @@
       "include": [
         "ofl-caveat.txt"
       ]
-    },
-    {
-      "name": "VALORA Anime Night Street Background",
-      "license": "Apache-2.0",
-      "files": [
-        "src/main/res/drawable-nodpi/bg_anime_night_street.webp"
-      ]
     }
   ],
   "own": {
@@ -1031,7 +1024,8 @@
       "src/main/assets/anime/anime_starry_horizon.webp",
       "src/main/res/drawable-nodpi/rain_real_glass_drops.webp",
       "src/main/res/drawable-nodpi/rain_real_glass_trails.webp",
-      "src/main/res/drawable-nodpi/rain_real_night_streaks.webp"
+      "src/main/res/drawable-nodpi/rain_real_night_streaks.webp",
+      "src/main/res/drawable-nodpi/bg_anime_night_street.webp"
     ]
   },
   "trademarks": "YouTube and YouTube Music are trademarks of Google LLC. Spotify is a trademark of Spotify AB. Apple Music and Shazam are trademarks of Apple Inc. Telegram and TikTok are trademarks of their respective owners. Valora is not affiliated with, sponsored or endorsed by any of them; their names and marks are used only to name the services Valora connects to."
