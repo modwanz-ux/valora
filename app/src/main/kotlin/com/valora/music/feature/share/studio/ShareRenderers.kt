@@ -472,6 +472,7 @@ object ShareRenderers {
                         style = config.animeStyle,
                         intensity = config.effectIntensity,
                         mirrorForRightText = config.textSide == VideoTextSide.RIGHT,
+                        customAnimeUri = config.customAnimeMediaUri,
                     )
                     if (includeText) {
                         drawForegroundTypography(canvas, w, h, tMs)

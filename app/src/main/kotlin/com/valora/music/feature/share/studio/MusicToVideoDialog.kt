@@ -237,6 +237,18 @@ fun MusicToVideoDialog(
         }
     }
 
+    val animeGifPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            takePersistableRead(uri)
+            config = config.copy(
+                videoTemplate = VideoTemplatePreset.ANIME_CINEMATIC,
+                visualStyle = VideoVisualStyle.ANIME,
+                customAnimeMediaUri = uri.toString(),
+                gayaProject = config.gayaProject.copy(enabled = false),
+            )
+        }
+    }
+
     val gayaFontPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val lid = pendingGayaLayerId ?: return@rememberLauncherForActivityResult
         if (uri != null) {
@@ -937,6 +949,7 @@ fun MusicToVideoDialog(
                                                             videoTemplate = VideoTemplatePreset.ANIME_CINEMATIC,
                                                             visualStyle = VideoVisualStyle.ANIME,
                                                             animeStyle = an,
+                                                            customAnimeMediaUri = null,
                                                             gayaProject = config.gayaProject.copy(enabled = false),
                                                         )
                                                     },
@@ -969,6 +982,25 @@ fun MusicToVideoDialog(
                                                 )
                                             }
                                         }
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                StudioPillButton(
+                                    text = if (config.customAnimeMediaUri != null) "Ganti Anime GIF / WebP" else "Upload Anime GIF / WebP",
+                                    selected = config.customAnimeMediaUri != null,
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    animeGifPicker.launch(arrayOf("image/gif", "image/webp", "image/*"))
+                                }
+                                if (config.customAnimeMediaUri != null) {
+                                    StudioPillButton(
+                                        text = "Reset",
+                                        selected = false,
+                                        modifier = Modifier.width(78.dp),
+                                    ) {
+                                        config = config.copy(customAnimeMediaUri = null)
                                     }
                                 }
                             }

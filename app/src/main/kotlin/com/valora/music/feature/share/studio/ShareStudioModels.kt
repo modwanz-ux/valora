@@ -167,6 +167,7 @@ data class MusicVideoConfig(
     val visualStyle: VideoVisualStyle = VideoVisualStyle.FLOWER_PNG,
     val flower: FlowerStyle = FlowerStyle.AMBER_LILY,
     val animeStyle: AnimeStyle = AnimeStyle.CYAN_RAIN,
+    val customAnimeMediaUri: String? = null,
     val rotateFlower: Boolean = true,
     val editMotion: VideoEditMotion = VideoEditMotion.WAVE,
     val effectIntensity: Float = 0.55f,

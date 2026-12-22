@@ -36,6 +36,7 @@ enum class AnimeAmbientMotion {
  */
 enum class AnimeStyle(
     @DrawableRes val drawableRes: Int,
+    val animatedAsset: String,
     val label: String,
     val subtitle: String,
     val accentColor: Int,
@@ -46,6 +47,7 @@ enum class AnimeStyle(
 ) {
     CYAN_RAIN(
         drawableRes = R.drawable.anime_cyan_rain,
+        animatedAsset = "anime/anime_cyan_rain.webp",
         label = "Cyan Rain",
         subtitle = "Hujan malam cyan dengan pencahayaan lampu jalan & gerimis halus.",
         accentColor = 0xFF38BDF8.toInt(),
@@ -56,6 +58,7 @@ enum class AnimeStyle(
     ),
     DUSK_STREET(
         drawableRes = R.drawable.anime_dusk_street,
+        animatedAsset = "anime/anime_dusk_street.webp",
         label = "Dusk Street",
         subtitle = "Senja kota tenang dengan cahaya lampu jalan hangat & bokeh lembut.",
         accentColor = 0xFFF59E0B.toInt(),
@@ -66,6 +69,7 @@ enum class AnimeStyle(
     ),
     MOONLIT_SAKURA(
         drawableRes = R.drawable.anime_moonlit_sakura,
+        animatedAsset = "anime/anime_moonlit_sakura.webp",
         label = "Moonlit Sakura",
         subtitle = "Malam sakura bercahaya bulan dengan kelopak melayang halus.",
         accentColor = 0xFFF472B6.toInt(),
@@ -76,6 +80,7 @@ enum class AnimeStyle(
     ),
     NEON_ROOFTOP(
         drawableRes = R.drawable.anime_neon_rooftop,
+        animatedAsset = "anime/anime_neon_rooftop.webp",
         label = "Neon Rooftop",
         subtitle = "Atap kota malam berhujan dengan pantulan neon cyan & magenta.",
         accentColor = 0xFFE879F9.toInt(),
@@ -86,6 +91,7 @@ enum class AnimeStyle(
     ),
     RAINY_TRAIN(
         drawableRes = R.drawable.anime_rainy_train,
+        animatedAsset = "anime/anime_rainy_train.webp",
         label = "Rainy Train",
         subtitle = "Jendela kereta malam berhujan dengan sorot lampu kota yang melintas.",
         accentColor = 0xFF60A5FA.toInt(),
@@ -96,6 +102,7 @@ enum class AnimeStyle(
     ),
     STARRY_HORIZON(
         drawableRes = R.drawable.anime_starry_horizon,
+        animatedAsset = "anime/anime_starry_horizon.webp",
         label = "Starry Horizon",
         subtitle = "Tepi laut berbintang dengan angin malam & kilau cahaya bulan.",
         accentColor = 0xFF818CF8.toInt(),
@@ -186,10 +193,18 @@ internal object AnimeCinematicRenderer {
         style: AnimeStyle,
         intensity: Float = 0.65f,
         mirrorForRightText: Boolean = false,
+        customAnimeUri: String? = null,
     ) {
         val wf = w.toFloat()
         val hf = h.toFloat()
-        val bmp = loadBitmap(context, style)
+        val tMs = tSec * 1000f
+        val animSeq = if (!customAnimeUri.isNullOrBlank()) {
+            AnimatedMediaDecoder.loadCustomUri(context, customAnimeUri)
+        } else {
+            AnimatedMediaDecoder.loadAssetWebp(context, style.animatedAsset)
+        }
+        val animFrame = animSeq?.frameAt(tMs)
+        val bmp = animFrame ?: loadBitmap(context, style)
         val eff = intensity.coerceIn(0.15f, 1.0f)
 
         if (bmp == null || bmp.isRecycled) {
@@ -269,7 +284,12 @@ internal object AnimeCinematicRenderer {
         if (mirrorForRightText) {
             canvas.scale(-1f, 1f, wf * 0.5f, hf * 0.5f)
         }
-        canvas.drawBitmapMesh(bmp, MESH_COLS, MESH_ROWS, verts, 0, null, 0, meshPaint)
+        if (animFrame != null) {
+            val dst = RectF(baseLeft, baseTop, baseLeft + drawW, baseTop + drawH)
+            canvas.drawBitmap(animFrame, null, dst, meshPaint)
+        } else {
+            canvas.drawBitmapMesh(bmp, MESH_COLS, MESH_ROWS, verts, 0, null, 0, meshPaint)
+        }
         canvas.restore()
 
         // Dynamic volumetric light & rim-light breathing anchored to scene light source
