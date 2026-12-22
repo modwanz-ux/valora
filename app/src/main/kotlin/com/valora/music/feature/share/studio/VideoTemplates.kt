@@ -50,7 +50,7 @@ enum class VideoTemplatePreset(
                 .withParam(VfxParam.INTENSITY, 0.72f)
                 .withParam(VfxParam.SPEED, 0.42f)
                 .withParam(VfxParam.OPACITY, 0.85f),
-            ActiveVfxLayer.defaultFor(VfxEffect.CAHAYA_NEON)
+            ActiveVfxLayer.defaultFor(VfxEffect.NEON_GLOW)
                 .withParam(VfxParam.INTENSITY, 0.25f)
                 .withParam(VfxParam.OPACITY, 0.32f),
         )
