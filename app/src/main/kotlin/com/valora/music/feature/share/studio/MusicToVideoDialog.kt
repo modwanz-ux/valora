@@ -1240,8 +1240,8 @@ fun MusicToVideoDialog(
                                         modifier = Modifier.clickable {
                                             config = config.copy(
                                                 animeBlinkEnabled = true,
-                                                animeBlinkIntervalSec = 3.6f,
-                                                animeBlinkDurationMs = 220,
+                                                animeBlinkIntervalSec = 3.8f,
+                                                animeBlinkDurationMs = 520,
                                             )
                                         },
                                     )
@@ -1274,15 +1274,16 @@ fun MusicToVideoDialog(
                                         onValueChange = { config = config.copy(animeBlinkIntervalSec = it) },
                                     )
                                     val speedLabel = when {
-                                        config.animeBlinkDurationMs <= 160 -> "Cepat"
-                                        config.animeBlinkDurationMs >= 300 -> "Pelan"
-                                        else -> "Halus"
+                                        config.animeBlinkDurationMs <= 300 -> "Cepat"
+                                        config.animeBlinkDurationMs <= 440 -> "Sedang"
+                                        config.animeBlinkDurationMs <= 680 -> "Perlahan"
+                                        else -> "Sangat Pelan"
                                     }
                                     AnimeSliderRow(
                                         label = "Kecepatan Kedip",
                                         valueText = "${config.animeBlinkDurationMs} ms · $speedLabel",
                                         value = config.animeBlinkDurationMs.toFloat(),
-                                        valueRange = 100f..450f,
+                                        valueRange = 200f..1000f,
                                         onValueChange = {
                                             config = config.copy(animeBlinkDurationMs = (it / 10f).toInt() * 10)
                                         },

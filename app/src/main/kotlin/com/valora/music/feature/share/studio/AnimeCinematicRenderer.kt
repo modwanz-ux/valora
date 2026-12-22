@@ -45,6 +45,11 @@ enum class AnimeStyle(
     val isFemale: Boolean,
     val eyeTop: Float,
     val eyeBot: Float,
+    val eyeSplitX: Float,
+    val leftEyeTop: Float,
+    val leftEyeBot: Float,
+    val rightEyeTop: Float,
+    val rightEyeBot: Float,
     val label: String,
     val subtitle: String,
     val accentColor: Int,
@@ -60,6 +65,11 @@ enum class AnimeStyle(
         isFemale = false,
         eyeTop = 0.207f,
         eyeBot = 0.285f,
+        eyeSplitX = 0.642f,
+        leftEyeTop = 0.211f,
+        leftEyeBot = 0.264f,
+        rightEyeTop = 0.229f,
+        rightEyeBot = 0.281f,
         label = "Dusk Glasses",
         subtitle = "Karakter anime monokrom berkacamata dengan aura putih lembut.",
         accentColor = 0xFFE5E7EB.toInt(),
@@ -74,6 +84,11 @@ enum class AnimeStyle(
         isFemale = false,
         eyeTop = 0.190f,
         eyeBot = 0.250f,
+        eyeSplitX = 0.444f,
+        leftEyeTop = 0.196f,
+        leftEyeBot = 0.247f,
+        rightEyeTop = 0.193f,
+        rightEyeBot = 0.244f,
         label = "Cyan Hoodie",
         subtitle = "Karakter hoodie gelap dengan pantulan cahaya biru malam.",
         accentColor = 0xFF38BDF8.toInt(),
@@ -88,6 +103,11 @@ enum class AnimeStyle(
         isFemale = true,
         eyeTop = 0.229f,
         eyeBot = 0.322f,
+        eyeSplitX = 0.617f,
+        leftEyeTop = 0.239f,
+        leftEyeBot = 0.319f,
+        rightEyeTop = 0.253f,
+        rightEyeBot = 0.308f,
         label = "Moonlit Girl",
         subtitle = "Gadis anime berambut panjang dengan cahaya rembulan lembut.",
         accentColor = 0xFFF472B6.toInt(),
@@ -102,6 +122,11 @@ enum class AnimeStyle(
         isFemale = false,
         eyeTop = 0.203f,
         eyeBot = 0.264f,
+        eyeSplitX = 0.421f,
+        leftEyeTop = 0.222f,
+        leftEyeBot = 0.261f,
+        rightEyeTop = 0.207f,
+        rightEyeBot = 0.250f,
         label = "Neon Youth",
         subtitle = "Karakter headphone bergaya malam modern.",
         accentColor = 0xFFE879F9.toInt(),
@@ -116,6 +141,11 @@ enum class AnimeStyle(
         isFemale = true,
         eyeTop = 0.215f,
         eyeBot = 0.368f,
+        eyeSplitX = 0.424f,
+        leftEyeTop = 0.236f,
+        leftEyeBot = 0.310f,
+        rightEyeTop = 0.240f,
+        rightEyeBot = 0.293f,
         label = "Sakura Breeze",
         subtitle = "Gadis anime berambut pink lembut bernuansa sakura.",
         accentColor = 0xFFFDA4AF.toInt(),
@@ -130,6 +160,11 @@ enum class AnimeStyle(
         isFemale = false,
         eyeTop = 0.221f,
         eyeBot = 0.275f,
+        eyeSplitX = 0.394f,
+        leftEyeTop = 0.237f,
+        leftEyeBot = 0.275f,
+        rightEyeTop = 0.225f,
+        rightEyeBot = 0.265f,
         label = "Starry Coat",
         subtitle = "Karakter mantel gelap menatap langit malam berbintang.",
         accentColor = 0xFF818CF8.toInt(),
@@ -146,6 +181,11 @@ enum class AnimeStyle(
         isFemale = false,
         eyeTop = 0.218f,
         eyeBot = 0.276f,
+        eyeSplitX = 0.464f,
+        leftEyeTop = 0.232f,
+        leftEyeBot = 0.272f,
+        rightEyeTop = 0.219f,
+        rightEyeBot = 0.257f,
         label = "Midnight Scarf",
         subtitle = "Cowok mantel musim dingin & syal rajut bernuansa sendu.",
         accentColor = 0xFF94A3B8.toInt(),
@@ -160,6 +200,11 @@ enum class AnimeStyle(
         isFemale = false,
         eyeTop = 0.176f,
         eyeBot = 0.239f,
+        eyeSplitX = 0.457f,
+        leftEyeTop = 0.194f,
+        leftEyeBot = 0.236f,
+        rightEyeTop = 0.178f,
+        rightEyeBot = 0.224f,
         label = "Silver Rain",
         subtitle = "Cowok rambut perak & turtleneck hitam elegan.",
         accentColor = 0xFFCBD5E1.toInt(),
@@ -174,6 +219,11 @@ enum class AnimeStyle(
         isFemale = false,
         eyeTop = 0.185f,
         eyeBot = 0.256f,
+        eyeSplitX = 0.427f,
+        leftEyeTop = 0.203f,
+        leftEyeBot = 0.253f,
+        rightEyeTop = 0.189f,
+        rightEyeBot = 0.239f,
         label = "Lo-Fi Cap",
         subtitle = "Cowok topi terbalik & earphone bergaya santai malam.",
         accentColor = 0xFFFBBF24.toInt(),
@@ -188,6 +238,11 @@ enum class AnimeStyle(
         isFemale = false,
         eyeTop = 0.175f,
         eyeBot = 0.232f,
+        eyeSplitX = 0.398f,
+        leftEyeTop = 0.189f,
+        leftEyeBot = 0.228f,
+        rightEyeTop = 0.178f,
+        rightEyeBot = 0.222f,
         label = "Shadow Suit",
         subtitle = "Cowok jas hitam monokrom dramatis dengan dasi longgar.",
         accentColor = 0xFFE2E8F0.toInt(),
@@ -202,6 +257,11 @@ enum class AnimeStyle(
         isFemale = false,
         eyeTop = 0.193f,
         eyeBot = 0.265f,
+        eyeSplitX = 0.455f,
+        leftEyeTop = 0.210f,
+        leftEyeBot = 0.263f,
+        rightEyeTop = 0.196f,
+        rightEyeBot = 0.247f,
         label = "Amber Cardigan",
         subtitle = "Cowok berkacamata bulat & kardigan hangat yang tenang.",
         accentColor = 0xFFF59E0B.toInt(),
@@ -216,6 +276,11 @@ enum class AnimeStyle(
         isFemale = false,
         eyeTop = 0.196f,
         eyeBot = 0.274f,
+        eyeSplitX = 0.451f,
+        leftEyeTop = 0.225f,
+        leftEyeBot = 0.271f,
+        rightEyeTop = 0.196f,
+        rightEyeBot = 0.250f,
         label = "Cyber Tech",
         subtitle = "Cowok rambut putih & jaket techwear beraksen cyan.",
         accentColor = 0xFF22D3EE.toInt(),
@@ -230,6 +295,11 @@ enum class AnimeStyle(
         isFemale = false,
         eyeTop = 0.231f,
         eyeBot = 0.299f,
+        eyeSplitX = 0.434f,
+        leftEyeTop = 0.242f,
+        leftEyeBot = 0.296f,
+        rightEyeTop = 0.235f,
+        rightEyeBot = 0.290f,
         label = "Indie Guitar",
         subtitle = "Cowok kemeja flanel & strap gitar bernuansa akustik.",
         accentColor = 0xFF60A5FA.toInt(),
@@ -244,6 +314,11 @@ enum class AnimeStyle(
         isFemale = false,
         eyeTop = 0.171f,
         eyeBot = 0.249f,
+        eyeSplitX = 0.408f,
+        leftEyeTop = 0.200f,
+        leftEyeBot = 0.246f,
+        rightEyeTop = 0.175f,
+        rightEyeBot = 0.226f,
         label = "White Hoodie",
         subtitle = "Cowok hoodie putih gaya sketsa manga bersih & estetik.",
         accentColor = 0xFFF1F5F9.toInt(),
@@ -258,6 +333,11 @@ enum class AnimeStyle(
         isFemale = false,
         eyeTop = 0.182f,
         eyeBot = 0.250f,
+        eyeSplitX = 0.581f,
+        leftEyeTop = 0.185f,
+        leftEyeBot = 0.236f,
+        rightEyeTop = 0.197f,
+        rightEyeBot = 0.247f,
         label = "Rainy Gakuran",
         subtitle = "Cowok seragam gakuran gelap klasik saat hujan malam.",
         accentColor = 0xFF64748B.toInt(),
@@ -272,6 +352,11 @@ enum class AnimeStyle(
         isFemale = false,
         eyeTop = 0.186f,
         eyeBot = 0.244f,
+        eyeSplitX = 0.560f,
+        leftEyeTop = 0.189f,
+        leftEyeBot = 0.224f,
+        rightEyeTop = 0.203f,
+        rightEyeBot = 0.240f,
         label = "Silent Pianist",
         subtitle = "Cowok rompi formal monokrom dengan nuansa melankolis.",
         accentColor = 0xFFD1D5DB.toInt(),
@@ -286,6 +371,11 @@ enum class AnimeStyle(
         isFemale = false,
         eyeTop = 0.193f,
         eyeBot = 0.257f,
+        eyeSplitX = 0.465f,
+        leftEyeTop = 0.200f,
+        leftEyeBot = 0.256f,
+        rightEyeTop = 0.196f,
+        rightEyeBot = 0.251f,
         label = "Autumn Jacket",
         subtitle = "Cowok jaket bomber & headphone di leher yang hangat.",
         accentColor = 0xFFD97706.toInt(),
@@ -302,6 +392,11 @@ enum class AnimeStyle(
         isFemale = true,
         eyeTop = 0.194f,
         eyeBot = 0.281f,
+        eyeSplitX = 0.378f,
+        leftEyeTop = 0.221f,
+        leftEyeBot = 0.279f,
+        rightEyeTop = 0.199f,
+        rightEyeBot = 0.265f,
         label = "Twilight Ponytail",
         subtitle = "Cewek kuncir kuda & jaket denim gelap bergaya malam.",
         accentColor = 0xFF60A5FA.toInt(),
@@ -316,6 +411,11 @@ enum class AnimeStyle(
         isFemale = true,
         eyeTop = 0.231f,
         eyeBot = 0.317f,
+        eyeSplitX = 0.572f,
+        leftEyeTop = 0.235f,
+        leftEyeBot = 0.285f,
+        rightEyeTop = 0.254f,
+        rightEyeBot = 0.312f,
         label = "Glass Monochrome",
         subtitle = "Cewek rambut bob gaya manga monokrom penuh emosi.",
         accentColor = 0xFFE5E7EB.toInt(),
@@ -330,6 +430,11 @@ enum class AnimeStyle(
         isFemale = true,
         eyeTop = 0.231f,
         eyeBot = 0.314f,
+        eyeSplitX = 0.466f,
+        leftEyeTop = 0.260f,
+        leftEyeBot = 0.311f,
+        rightEyeTop = 0.235f,
+        rightEyeBot = 0.286f,
         label = "Lavender Dream",
         subtitle = "Cewek rambut lavender bergelombang & sweater rajut krem.",
         accentColor = 0xFFC084FC.toInt(),
@@ -344,6 +449,11 @@ enum class AnimeStyle(
         isFemale = true,
         eyeTop = 0.210f,
         eyeBot = 0.297f,
+        eyeSplitX = 0.446f,
+        leftEyeTop = 0.229f,
+        leftEyeBot = 0.294f,
+        rightEyeTop = 0.212f,
+        rightEyeBot = 0.276f,
         label = "Headphone Girl",
         subtitle = "Cewek hoodie gelap & headphone menikmati musik malam.",
         accentColor = 0xFF38BDF8.toInt(),
@@ -358,6 +468,11 @@ enum class AnimeStyle(
         isFemale = true,
         eyeTop = 0.232f,
         eyeBot = 0.303f,
+        eyeSplitX = 0.424f,
+        leftEyeTop = 0.254f,
+        leftEyeBot = 0.303f,
+        rightEyeTop = 0.236f,
+        rightEyeBot = 0.285f,
         label = "Crimson Ribbon",
         subtitle = "Cewek pita merah & mantel hitam bergaya gothic elegan.",
         accentColor = 0xFFF43F5E.toInt(),
@@ -372,6 +487,11 @@ enum class AnimeStyle(
         isFemale = true,
         eyeTop = 0.261f,
         eyeBot = 0.422f,
+        eyeSplitX = 0.601f,
+        leftEyeTop = 0.265f,
+        leftEyeBot = 0.344f,
+        rightEyeTop = 0.269f,
+        rightEyeBot = 0.350f,
         label = "Sunset Beret",
         subtitle = "Cewek topi baret & trench coat bernuansa senja.",
         accentColor = 0xFFFB923C.toInt(),
@@ -386,6 +506,11 @@ enum class AnimeStyle(
         isFemale = true,
         eyeTop = 0.218f,
         eyeBot = 0.304f,
+        eyeSplitX = 0.597f,
+        leftEyeTop = 0.222f,
+        leftEyeBot = 0.292f,
+        rightEyeTop = 0.233f,
+        rightEyeBot = 0.303f,
         label = "Snow Scarf",
         subtitle = "Cewek rambut putih salju & syal hangat musim dingin.",
         accentColor = 0xFFBAE6FD.toInt(),
@@ -400,6 +525,11 @@ enum class AnimeStyle(
         isFemale = true,
         eyeTop = 0.244f,
         eyeBot = 0.339f,
+        eyeSplitX = 0.454f,
+        leftEyeTop = 0.265f,
+        leftEyeBot = 0.336f,
+        rightEyeTop = 0.249f,
+        rightEyeBot = 0.317f,
         label = "Glasses Cafe",
         subtitle = "Cewek kacamata bulat memegang cangkir kopi hangat.",
         accentColor = 0xFFFBBF24.toInt(),
@@ -414,6 +544,11 @@ enum class AnimeStyle(
         isFemale = true,
         eyeTop = 0.169f,
         eyeBot = 0.254f,
+        eyeSplitX = 0.556f,
+        leftEyeTop = 0.174f,
+        leftEyeBot = 0.231f,
+        rightEyeTop = 0.199f,
+        rightEyeBot = 0.251f,
         label = "Neon Bomber",
         subtitle = "Cewek rambut biru es & jaket bomber streetwear.",
         accentColor = 0xFF22D3EE.toInt(),
@@ -428,6 +563,11 @@ enum class AnimeStyle(
         isFemale = true,
         eyeTop = 0.217f,
         eyeBot = 0.371f,
+        eyeSplitX = 0.441f,
+        leftEyeTop = 0.231f,
+        leftEyeBot = 0.307f,
+        rightEyeTop = 0.219f,
+        rightEyeBot = 0.290f,
         label = "Moonlight Tears",
         subtitle = "Cewek sketsa monokrom berair mata penuh penghayatan.",
         accentColor = 0xFFE2E8F0.toInt(),
@@ -442,6 +582,11 @@ enum class AnimeStyle(
         isFemale = true,
         eyeTop = 0.232f,
         eyeBot = 0.333f,
+        eyeSplitX = 0.551f,
+        leftEyeTop = 0.256f,
+        leftEyeBot = 0.317f,
+        rightEyeTop = 0.250f,
+        rightEyeBot = 0.331f,
         label = "Coffee Sweater",
         subtitle = "Cewek sweater rajut cokelat memegang cangkir hangat.",
         accentColor = 0xFFD97706.toInt(),
@@ -456,6 +601,11 @@ enum class AnimeStyle(
         isFemale = true,
         eyeTop = 0.215f,
         eyeBot = 0.353f,
+        eyeSplitX = 0.585f,
+        leftEyeTop = 0.237f,
+        leftEyeBot = 0.283f,
+        rightEyeTop = 0.229f,
+        rightEyeBot = 0.294f,
         label = "Starlight Haori",
         subtitle = "Cewek berhaori motif bunga malam biru elegan.",
         accentColor = 0xFF818CF8.toInt(),
@@ -470,6 +620,11 @@ enum class AnimeStyle(
         isFemale = true,
         eyeTop = 0.165f,
         eyeBot = 0.292f,
+        eyeSplitX = 0.443f,
+        leftEyeTop = 0.193f,
+        leftEyeBot = 0.247f,
+        rightEyeTop = 0.168f,
+        rightEyeBot = 0.225f,
         label = "Dusk Wolfcut",
         subtitle = "Cewek rambut wolfcut & kaos oversized gaya street modern.",
         accentColor = 0xFFA78BFA.toInt(),
@@ -615,30 +770,29 @@ internal object AnimeCinematicRenderer {
      * - animeBlinkIntervalSec: seconds between blinks (1.2s..10.0s)
      * - animeBlinkDurationMs: total blink duration in ms (80ms..600ms)
      */
+    private fun smootherstep01(t: Float): Float {
+        val x = t.coerceIn(0f, 1f)
+        return x * x * x * (x * (x * 6f - 15f) + 10f)
+    }
+
     private fun computeBlinkProgress(tSec: Float, config: MusicVideoConfig): Float {
         if (!config.animeBlinkEnabled) return 0f
-        val interval = config.animeBlinkIntervalSec.coerceIn(1.2f, 10.0f)
-        val durSec = (config.animeBlinkDurationMs.coerceIn(80, 600) / 1000f).coerceAtMost(interval * 0.65f)
-        // First blink triggers gently around 0.8s (or 35% of interval) so user sees immediate feedback
-        val blinkStart = (interval * 0.35f).coerceAtMost(0.85f)
+        val interval = config.animeBlinkIntervalSec.coerceIn(1.5f, 10.0f)
+        val durSec = (config.animeBlinkDurationMs.coerceIn(180, 1200) / 1000f).coerceAtMost(interval * 0.72f)
+        // First blink triggers gently around 0.9s (or 35% of interval) so user sees immediate feedback
+        val blinkStart = (interval * 0.35f).coerceAtMost(0.90f)
         val cycleT = ((tSec % interval) + interval) % interval
         val elapsed = cycleT - blinkStart
         if (elapsed < 0f || elapsed > durSec) return 0f
 
         val u = (elapsed / durSec).coerceIn(0f, 1f)
         return when {
-            // Smooth upper eyelid descent (0 -> 1)
-            u < 0.42f -> {
-                val t = u / 0.42f
-                t * t * (3f - 2f * t)
-            }
-            // Brief crisp full-closed hold (eliminates flicker)
-            u <= 0.58f -> 1f
-            // Smooth upper eyelid lift (1 -> 0)
-            else -> {
-                val t = (1f - u) / 0.42f
-                t * t * (3f - 2f * t)
-            }
+            // Slow, graceful upper-eyelid descent (0 -> 1) with quintic easing
+            u < 0.45f -> smootherstep01(u / 0.45f)
+            // Soft natural full-closed rest
+            u <= 0.54f -> 1f
+            // Gentle, slightly slower eyelid opening (1 -> 0) for cinematic feel
+            else -> smootherstep01((1f - u) / 0.46f)
         }
     }
 
@@ -698,7 +852,7 @@ internal object AnimeCinematicRenderer {
 
         val openBmp = loadAssetBitmap(context, style.openAsset) ?: return
         val blinkProgress = computeBlinkProgress(tSec, config)
-        val closedBmp = if (blinkProgress > 0.02f) {
+        val closedBmp = if (blinkProgress > 0.005f) {
             loadAssetBitmap(context, style.closedAsset)
         } else {
             null
@@ -894,25 +1048,45 @@ internal object AnimeCinematicRenderer {
             rows = meshRows,
         )
 
-        if (closedBmp == null || blinkProgress <= 0.02f) {
+        if (closedBmp == null || blinkProgress <= 0.005f) {
             // Fully open eyes with smooth flowing hair
             canvas.drawBitmapMesh(openBmp, meshCols, meshRows, verts, 0, null, 0, charPaint)
-        } else if (blinkProgress >= 0.90f) {
+        } else if (blinkProgress >= 0.995f) {
             // Fully closed eyes (100% opaque, zero double-eye ghosting) with matching hair mesh
             canvas.drawBitmapMesh(closedBmp, meshCols, meshRows, verts, 0, null, 0, charPaint)
         } else {
-            // Crisp vertical upper-eyelid curtain wipe across [eyeTop..eyeBot]:
-            // Face zone is 100% rigid in mesh -> zero ghosting & zero misalignment!
-            val p = ((blinkProgress - 0.02f) / 0.88f).coerceIn(0f, 1f)
-            val curtainY = dst.top + dst.height() * (style.eyeTop + (style.eyeBot - style.eyeTop) * p)
+            // Synchronized dual-eye upper-eyelid curtain wipe:
+            // Left and right eyes each track their own exact [top..bot] bounds using the same progress p,
+            // so tilted/3-4 angle heads ALWAYS close and open BOTH eyes in perfect lockstep (never one-eye wink).
+            val p = ((blinkProgress - 0.005f) / 0.99f).coerceIn(0f, 1f)
+            val splitX = floor(dst.left + dst.width() * style.eyeSplitX)
+            val leftCurtainY = dst.top + dst.height() * (style.leftEyeTop + (style.leftEyeBot - style.leftEyeTop) * p)
+            val rightCurtainY = dst.top + dst.height() * (style.rightEyeTop + (style.rightEyeBot - style.rightEyeTop) * p)
 
+            val xMin = dst.left - drawW * 0.06f
+            val xMax = dst.right + drawW * 0.06f
+            val yMin = dst.top - drawH * 0.04f
+            val yMax = dst.bottom + drawH * 0.04f
+
+            // Left half (xMin .. splitX)
             canvas.save()
-            canvas.clipRect(dst.left - drawW * 0.06f, dst.top - drawH * 0.04f, dst.right + drawW * 0.06f, curtainY)
+            canvas.clipRect(xMin, yMin, splitX, leftCurtainY)
             canvas.drawBitmapMesh(closedBmp, meshCols, meshRows, verts, 0, null, 0, charPaint)
             canvas.restore()
 
             canvas.save()
-            canvas.clipRect(dst.left - drawW * 0.06f, curtainY, dst.right + drawW * 0.06f, dst.bottom + drawH * 0.04f)
+            canvas.clipRect(xMin, leftCurtainY, splitX, yMax)
+            canvas.drawBitmapMesh(openBmp, meshCols, meshRows, verts, 0, null, 0, charPaint)
+            canvas.restore()
+
+            // Right half (splitX .. xMax)
+            canvas.save()
+            canvas.clipRect(splitX, yMin, xMax, rightCurtainY)
+            canvas.drawBitmapMesh(closedBmp, meshCols, meshRows, verts, 0, null, 0, charPaint)
+            canvas.restore()
+
+            canvas.save()
+            canvas.clipRect(splitX, rightCurtainY, xMax, yMax)
             canvas.drawBitmapMesh(openBmp, meshCols, meshRows, verts, 0, null, 0, charPaint)
             canvas.restore()
         }
