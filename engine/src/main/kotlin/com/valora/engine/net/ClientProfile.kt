@@ -14,7 +14,7 @@ class ClientProfile(
     private val agent: () -> String,
     val host: String = "www.youtube.com",
     val fields: Map<String, Any> = emptyMap(),
-    /** Cookies and the SAPISID hash are only understood by the web clients. */
+    /** Cookies and the SAPISID hash are only understood by the web/tv clients. */
     val acceptsLogin: Boolean = false,
 ) {
     constructor(
@@ -30,6 +30,9 @@ class ClientProfile(
     val userAgent: String get() = agent()
 
     val origin: String get() = "https://$host"
+
+    /** Distinct key per client+version so TVHTML5 variants are tracked independently in exclusion caches. */
+    val idKey: String get() = "$clientName:$clientVersion"
 
     override fun toString(): String = "ClientProfile($clientName $clientVersion)"
 }
@@ -73,7 +76,21 @@ object Clients {
                 ),
         )
 
-    /** YouTube Studio for iOS: plain AAC URLs without a PO token; the fallback when the visionOS client is refused. */
+    /** Samsung Smart TV (Tizen): primary yt-dlp late-2026 default client returning direct playable audio URLs. */
+    val TV_SAMSUNG =
+        ClientProfile(
+            clientName = "TVHTML5",
+            clientId = 7,
+            clientVersion = "5.20260707",
+            userAgent = "Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1 (KHTML, like Gecko) Version/2.4.0 TV Safari/538.1",
+            fields =
+                mapOf(
+                    "deviceMake" to "Samsung",
+                    "deviceModel" to "UKS9800",
+                ),
+        )
+
+    /** YouTube Studio for iOS: plain AAC URLs without a PO token. */
     val IOS_PRODUCER =
         ClientProfile(
             clientName = "IOS_PRODUCER",
@@ -89,6 +106,38 @@ object Clients {
                 ),
         )
 
-    /** Order in which the player is asked for a song's audio. */
-    val PLAYBACK_ORDER: List<ClientProfile> = listOf(VISION_OS, IOS_PRODUCER)
+    /** Android VR (Quest 3): direct Opus/AAC streams without PO token when Apple/TV clients are throttled. */
+    val ANDROID_VR =
+        ClientProfile(
+            clientName = "ANDROID_VR",
+            clientId = 28,
+            clientVersion = "1.65.10",
+            userAgent = "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+            fields =
+                mapOf(
+                    "deviceMake" to "Oculus",
+                    "deviceModel" to "Quest 3",
+                    "osName" to "Android",
+                    "osVersion" to "12L",
+                    "androidSdkVersion" to 32,
+                ),
+        )
+
+    /** Downgraded Samsung Smart TV client (accepts login cookies for age/region-gated tracks). */
+    val TV_DOWNGRADED =
+        ClientProfile(
+            clientName = "TVHTML5",
+            clientId = 7,
+            clientVersion = "5.20220918",
+            userAgent = "Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1 (KHTML, like Gecko) Version/2.4.0 TV Safari/538.1",
+            fields =
+                mapOf(
+                    "deviceMake" to "Samsung",
+                    "deviceModel" to "UKS9800",
+                ),
+            acceptsLogin = true,
+        )
+
+    /** Order in which the player is asked for a song's audio (5 resilient clients). */
+    val PLAYBACK_ORDER: List<ClientProfile> = listOf(VISION_OS, TV_SAMSUNG, IOS_PRODUCER, ANDROID_VR, TV_DOWNGRADED)
 }

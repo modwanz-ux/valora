@@ -147,7 +147,7 @@ class StreamUrlCache(private val youtube: YouTubeMusic, private val http: OkHttp
             // a failed lookup is kept 30 s (a retry within that time gets the same answer at once)
             @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
             val failed = !lookup.job.isCancelled && lookup.job.getCompletionExceptionOrNull() != null
-            if (!failed || now - lookup.finishedAt > 30_000) {
+            if (!failed || now - lookup.finishedAt > 2_500) {
                 lookups.remove(videoId, lookup)
                 lookup = null
             }
@@ -180,14 +180,14 @@ class StreamUrlCache(private val youtube: YouTubeMusic, private val http: OkHttp
     /** Drops an address the server refused, so the next try asks YouTube again; [client] is left out for 5 min. */
     fun forget(videoId: String, excludeClient: Boolean = false) {
         val e = synchronized(entries) { entries.remove(videoId) }
-        lookups[videoId]?.let { if (!it.job.isActive) lookups.remove(videoId) }
+        lookups.remove(videoId)?.let { if (it.job.isActive) it.job.cancel() }
         if (excludeClient && e != null) {
             if (e.client == "valora-api") {
                 // an Valora stream that was refused: Valora is asked again until it was refused a few times
                 val now = System.currentTimeMillis()
                 hifiRefused.compute(videoId) { _, old -> ((old?.first ?: 0) + 1) to now }
             } else {
-                excluded[e.client] = System.currentTimeMillis() + 5 * 60_000
+                excluded[e.client] = System.currentTimeMillis() + 90_000
             }
         }
     }
@@ -376,38 +376,46 @@ class StreamUrlCache(private val youtube: YouTubeMusic, private val http: OkHttp
     private suspend fun lookup(videoId: String): Entry {
         tryHifi(videoId)?.let { return it }
         val all = Clients.PLAYBACK_ORDER
-        val tried = HashSet<String>()
+        val now = System.currentTimeMillis()
+        // Prioritize non-excluded clients first, then fall back to recently excluded clients as last resort
+        val nonExcluded = all.filter { (excluded[it.idKey] ?: 0L) < now && (excluded[it.clientName] ?: 0L) < now }
+        val recentlyExcluded = all.filter { it !in nonExcluded }
+        val ordered = nonExcluded + recentlyExcluded
+
         var lastReason = "no client gave audio"
         var ageRestricted = false
-        // first pass: clients not excluded; then everything left
-        for (round in 0..1) {
-            val now = System.currentTimeMillis()
-            val order = all.filter { it.clientName !in tried && (round == 1 || (excluded[it.clientName] ?: 0) < now) }
-            if (order.isEmpty()) continue
+
+        for (profile in ordered) {
             val set: StreamSet =
                 try {
-                    withTimeout(25_000) { StreamResolver(youtube.innerTube, order).resolve(videoId) }
+                    withTimeout(12_000) { StreamResolver(youtube.innerTube, listOf(profile)).resolve(videoId) }
                 } catch (e: Unplayable) {
                     lastReason = e.reason
                     if (looksAgeRestricted(e.reason)) ageRestricted = true
-                    tried += order.map { it.clientName }
                     continue
                 } catch (e: TimeoutCancellationException) {
-                    lastReason = "clients did not answer in 25 s"
-                    tried += order.map { it.clientName }
+                    lastReason = "${profile.clientName}: timed out"
                     continue
                 }
-            val format = choose(set) ?: run {
-                tried += set.clientName
-                null
-            } ?: continue
-            if (!endByteAnswers(format, set.userAgent)) {
-                excluded[set.clientName] = System.currentTimeMillis() + 5 * 60_000
-                tried += set.clientName
-                lastReason = "${set.clientName}: last byte refused"
+            // Try preferred format first; if its end-byte is refused, try the next available format from this client
+            val preferred = choose(set)
+            val candidates = buildList {
+                if (preferred != null) add(preferred)
+                set.formats.forEach { if (it != preferred) add(it) }
+            }
+            var chosen: AudioFormat? = null
+            for (fmt in candidates.take(3)) {
+                if (endByteAnswers(fmt, set.userAgent)) {
+                    chosen = fmt
+                    break
+                }
+            }
+            if (chosen == null) {
+                excluded[profile.idKey] = System.currentTimeMillis() + 90_000
+                lastReason = "${profile.clientName}: last byte refused"
                 continue
             }
-            return store(videoId, set, format, null)
+            return store(videoId, set, chosen, null)
         }
         alternative(videoId)?.let { return it }
         throw NoStreamException(videoId, lastReason, ageRestricted)

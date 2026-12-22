@@ -60,7 +60,8 @@ internal object RecoveryRules {
                 val d = longArrayOf(1_500, 3_000)
                 if (attempt >= d.size) null else Step(d[attempt], freshStream = false)
             }
-            ErrorKind.UNAVAILABLE, ErrorKind.AGE_RESTRICTED, ErrorKind.PHONE_FILE -> null
+            ErrorKind.UNAVAILABLE -> if (attempt >= 1) null else Step(450, freshStream = true, clearCache = true, excludeClient = true)
+            ErrorKind.AGE_RESTRICTED, ErrorKind.PHONE_FILE -> null
         }
 
     /** Classifies an error from its whole cause chain. */
@@ -197,13 +198,16 @@ internal class PlaybackGuard(
         val id = p.currentMediaItem?.mediaId ?: return
         if (step?.freshStream == true) graph.streams.forget(id, excludeClient = step.excludeClient)
         if (step?.clearCache == true) SongCache.removeSong(context, id)
-        if (p.playbackState == Player.STATE_IDLE) p.prepare()
+        if (p.playbackState == Player.STATE_IDLE) {
+            p.prepare()
+            p.playWhenReady = true
+        }
     }
 
     private fun failed(k: ErrorKind) {
         val p = player()
         failedInRow++
-        if (failedInRow >= 3) {
+        if (failedInRow >= 4) {
             failedInRow = 0
             stopWithMessage(R.string.playback_msg_many_failed)
             return

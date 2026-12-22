@@ -12,31 +12,45 @@ import com.valora.engine.net.ClientProfile
 import com.valora.engine.net.Clients
 import com.valora.engine.net.InnerTube
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
+import java.util.concurrent.TimeUnit
 
 /**
  * Finds playable audio for a song: asks each client in [order] until one gives audio URLs that really answer.
  *
- * Checking the URL costs one tiny request, but some clients hand out URLs that are refused (HTTP 403) when the bytes
- * are fetched, and finding that out here is much cheaper than a failed playback.
+ * Format URLs are verified in parallel with tight timeouts so a refused client fails fast (<4 s) and immediately
+ * falls back to the next client instead of stalling playback.
  */
 class StreamResolver(
     private val innerTube: InnerTube,
     private val order: List<ClientProfile> = Clients.PLAYBACK_ORDER,
     private val verify: Boolean = true,
 ) {
+    private val probeHttp by lazy {
+        innerTube.http.newBuilder()
+            .connectTimeout(3, TimeUnit.SECONDS)
+            .readTimeout(3, TimeUnit.SECONDS)
+            .callTimeout(4, TimeUnit.SECONDS)
+            .build()
+    }
+
     suspend fun resolve(videoId: String): StreamSet {
         val reasons = ArrayList<String>()
         for (profile in order) {
             val set =
                 try {
-                    request(profile, videoId)
+                    withTimeoutOrNull(8_000) { request(profile, videoId) }
+                        ?: throw Unplayable(videoId, "timed out")
                 } catch (e: Unplayable) {
                     reasons += "${profile.clientName}: ${e.reason}"
                     continue
@@ -49,7 +63,15 @@ class StreamResolver(
                 continue
             }
             if (!verify) return set
-            val ok = set.formats.filter { answers(it.url, profile.userAgent) }
+            // Verify all candidate audio formats concurrently (bounded 4.5s total) instead of sequentially
+            val ok = coroutineScope {
+                set.formats.map { fmt ->
+                    async(Dispatchers.IO) {
+                        val reachable = withTimeoutOrNull(4_500) { answers(fmt.url, profile.userAgent) } == true
+                        if (reachable) fmt else null
+                    }
+                }.awaitAll().filterNotNull()
+            }
             if (ok.isNotEmpty()) return set.copy(formats = ok)
             reasons += "${profile.clientName}: URLs refused"
         }
@@ -71,39 +93,68 @@ class StreamResolver(
 
     private suspend fun answers(url: String, userAgent: String): Boolean =
         withContext(Dispatchers.IO) {
-            val req = Request.Builder().url("$url&range=0-1023").header("User-Agent", userAgent).get().build()
-            runCatching { innerTube.http.newCall(req).execute().use { it.code == 200 || it.code == 206 } }.getOrDefault(false)
+            val req = Request.Builder()
+                .url(url)
+                .header("User-Agent", userAgent)
+                .header("Range", "bytes=0-1023")
+                .get()
+                .build()
+            runCatching {
+                probeHttp.newCall(req).execute().use { resp ->
+                    if (resp.code != 200 && resp.code != 206) return@use false
+                    val ct = resp.header("Content-Type")?.lowercase().orEmpty()
+                    if (ct.startsWith("text/") || ct.contains("html") || ct.contains("json")) return@use false
+                    true
+                }
+            }.getOrDefault(false)
         }
 }
 
 /** Reads the streams of a "player" answer: audio formats by bitrate and the H.264 video-only formats by height. */
 internal fun parsePlayer(root: kotlinx.serialization.json.JsonElement, videoId: String, clientName: String, userAgent: String): StreamSet {
-        val status = root.at("playabilityStatus", "status").str()
-        if (status != "OK") {
-            throw Unplayable(videoId, root.at("playabilityStatus", "reason").str() ?: status ?: "unknown")
-        }
-        val videos =
-            root.at("streamingData", "adaptiveFormats").items().mapNotNull { f ->
+    val status = root.at("playabilityStatus", "status").str()
+    if (status != "OK") {
+        throw Unplayable(videoId, root.at("playabilityStatus", "reason").str() ?: status ?: "unknown")
+    }
+    val videos =
+        root.at("streamingData", "adaptiveFormats").items().mapNotNull { f ->
+            val mime = f.at("mimeType").str() ?: return@mapNotNull null
+            if (!mime.startsWith("video/mp4") || !mime.contains("avc1")) return@mapNotNull null
+            val url = f.at("url").str() ?: return@mapNotNull null
+            VideoFormat(
+                itag = f.at("itag").num()?.toInt() ?: return@mapNotNull null,
+                mimeType = mime,
+                width = f.at("width").num()?.toInt() ?: 0,
+                height = f.at("height").num()?.toInt() ?: 0,
+                url = url,
+            )
+        }.sortedByDescending { it.height }
+    val adaptiveAudio =
+        root.at("streamingData", "adaptiveFormats").items().mapNotNull { f ->
+            val mime = f.at("mimeType").str() ?: return@mapNotNull null
+            if (!mime.startsWith("audio/")) return@mapNotNull null
+            val url = f.at("url").str() ?: return@mapNotNull null
+            AudioFormat(
+                itag = f.at("itag").num()?.toInt() ?: return@mapNotNull null,
+                mimeType = mime,
+                bitrate = f.at("bitrate").num()?.toInt() ?: 0,
+                url = url,
+                contentLength = f.at("contentLength").num(),
+                sampleRate = f.at("audioSampleRate").num()?.toInt(),
+                channels = f.at("audioChannels").num()?.toInt(),
+                quality = f.at("audioQuality").str(),
+            )
+        }.sortedByDescending { it.bitrate }
+    // Fallback to muxed streamingData.formats (e.g. itag 18) if adaptive audio URLs were omitted (SABR-only)
+    val formats =
+        adaptiveAudio.ifEmpty {
+            root.at("streamingData", "formats").items().mapNotNull { f ->
                 val mime = f.at("mimeType").str() ?: return@mapNotNull null
-                if (!mime.startsWith("video/mp4") || !mime.contains("avc1")) return@mapNotNull null
-                val url = f.at("url").str() ?: return@mapNotNull null
-                VideoFormat(
-                    itag = f.at("itag").num()?.toInt() ?: return@mapNotNull null,
-                    mimeType = mime,
-                    width = f.at("width").num()?.toInt() ?: 0,
-                    height = f.at("height").num()?.toInt() ?: 0,
-                    url = url,
-                )
-            }.sortedByDescending { it.height }
-        val formats =
-            root.at("streamingData", "adaptiveFormats").items().mapNotNull { f ->
-                val mime = f.at("mimeType").str() ?: return@mapNotNull null
-                if (!mime.startsWith("audio/")) return@mapNotNull null
                 val url = f.at("url").str() ?: return@mapNotNull null
                 AudioFormat(
                     itag = f.at("itag").num()?.toInt() ?: return@mapNotNull null,
                     mimeType = mime,
-                    bitrate = f.at("bitrate").num()?.toInt() ?: 0,
+                    bitrate = f.at("bitrate").num()?.toInt() ?: 96_000,
                     url = url,
                     contentLength = f.at("contentLength").num(),
                     sampleRate = f.at("audioSampleRate").num()?.toInt(),
@@ -111,20 +162,21 @@ internal fun parsePlayer(root: kotlinx.serialization.json.JsonElement, videoId: 
                     quality = f.at("audioQuality").str(),
                 )
             }.sortedByDescending { it.bitrate }
-        val expire = formats.firstOrNull()?.url?.toHttpUrlOrNull()?.queryParameter("expire")?.toLongOrNull()
-        return StreamSet(
-            videoId = videoId,
-            formats = formats,
-            expiresAt = expire,
-            loudnessDb = (root.at("playerConfig", "audioConfig", "loudnessDb") as? JsonPrimitive)?.doubleOrNull,
-            durationSec = root.at("videoDetails", "lengthSeconds").num()?.toInt(),
-            title = root.at("videoDetails", "title").str(),
-            author = root.at("videoDetails", "author").str(),
-            clientName = clientName,
-            userAgent = userAgent,
-            perceptualLoudnessDb = (root.at("playerConfig", "audioConfig", "perceptualLoudnessDb") as? JsonPrimitive)?.doubleOrNull,
-            videos = videos,
-        )
+        }
+    val expire = formats.firstOrNull()?.url?.toHttpUrlOrNull()?.queryParameter("expire")?.toLongOrNull()
+    return StreamSet(
+        videoId = videoId,
+        formats = formats,
+        expiresAt = expire,
+        loudnessDb = (root.at("playerConfig", "audioConfig", "loudnessDb") as? JsonPrimitive)?.doubleOrNull,
+        durationSec = root.at("videoDetails", "lengthSeconds").num()?.toInt(),
+        title = root.at("videoDetails", "title").str(),
+        author = root.at("videoDetails", "author").str(),
+        clientName = clientName,
+        userAgent = userAgent,
+        perceptualLoudnessDb = (root.at("playerConfig", "audioConfig", "perceptualLoudnessDb") as? JsonPrimitive)?.doubleOrNull,
+        videos = videos,
+    )
 }
 
 /** The video stream for the player's video mode: the largest H.264 stream up to [maxHeight] (720 p by default). */
