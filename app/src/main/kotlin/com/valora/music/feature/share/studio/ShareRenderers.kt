@@ -470,7 +470,7 @@ object ShareRenderers {
                         h = h,
                         tSec = tMs / 1000f,
                         config = config,
-                        coverBitmap = cover,
+                        coverBitmap = coverBmp,
                         mediaCache = gayaMediaCache,
                         exactExport = exactExport,
                     )
