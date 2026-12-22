@@ -183,57 +183,11 @@ fun MusicToVideoDialog(
         }
     }
 
-    // GAYA Studio media & custom font pickers (Photo, Video, Multi-Overlay, TTF/OTF Font)
-    var pendingGayaLayerId by remember { mutableStateOf<String?>(null) }
-    var pendingGayaOverlayKind by remember { mutableStateOf(GayaMediaKind.IMAGE) }
     var showFullscreenPreview by remember { mutableStateOf(false) }
 
     fun takePersistableRead(uri: Uri) {
         runCatching {
             context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-    }
-
-    val gayaBgPhotoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val lid = pendingGayaLayerId ?: return@rememberLauncherForActivityResult
-        if (uri != null) {
-            takePersistableRead(uri)
-            config = config.copy(
-                gayaProject = config.gayaProject.updateLayer(lid) { lyr ->
-                    val bg = lyr.background ?: GayaBackgroundConfig()
-                    lyr.copy(background = bg.copy(mediaKind = GayaMediaKind.IMAGE, mediaUri = uri.toString()))
-                },
-            )
-        }
-    }
-
-    val gayaBgVideoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val lid = pendingGayaLayerId ?: return@rememberLauncherForActivityResult
-        if (uri != null) {
-            takePersistableRead(uri)
-            config = config.copy(
-                gayaProject = config.gayaProject.updateLayer(lid) { lyr ->
-                    val bg = lyr.background ?: GayaBackgroundConfig()
-                    lyr.copy(background = bg.copy(mediaKind = GayaMediaKind.VIDEO, mediaUri = uri.toString()))
-                },
-            )
-        }
-    }
-
-    val gayaOverlayPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val lid = pendingGayaLayerId ?: return@rememberLauncherForActivityResult
-        if (uri != null) {
-            takePersistableRead(uri)
-            val kind = pendingGayaOverlayKind
-            config = config.copy(
-                gayaProject = config.gayaProject.updateLayer(lid) { lyr ->
-                    val ov = lyr.overlay ?: GayaOverlayConfig()
-                    lyr.copy(
-                        kind = if (kind == GayaMediaKind.VIDEO) GayaLayerKind.VIDEO_OVERLAY else GayaLayerKind.IMAGE_OVERLAY,
-                        overlay = ov.copy(mediaKind = kind, mediaUri = uri.toString()),
-                    )
-                },
-            )
         }
     }
 
@@ -244,7 +198,6 @@ fun MusicToVideoDialog(
                 videoTemplate = VideoTemplatePreset.ANIME_CINEMATIC,
                 visualStyle = VideoVisualStyle.ANIME,
                 customAnimeMediaUri = uri.toString(),
-                gayaProject = config.gayaProject.copy(enabled = false),
             )
         }
     }
@@ -265,19 +218,6 @@ fun MusicToVideoDialog(
             config = config.copy(
                 animeCustomBgUri = uri.toString(),
                 animeCustomBgIsVideo = true,
-            )
-        }
-    }
-
-    val gayaFontPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val lid = pendingGayaLayerId ?: return@rememberLauncherForActivityResult
-        if (uri != null) {
-            takePersistableRead(uri)
-            config = config.copy(
-                gayaProject = config.gayaProject.updateLayer(lid) { lyr ->
-                    val ts = lyr.text ?: GayaTextStyle()
-                    lyr.copy(text = ts.copy(customFontUri = uri.toString()))
-                },
             )
         }
     }
@@ -847,35 +787,87 @@ fun MusicToVideoDialog(
                         )
                     }
 
-                    // GAYA (Editor Visual Multi-Layer, Timeline, Keyframe, Efek Sinematik & Preset)
-                    GayaStudioPanel(
-                        config = config,
-                        clipDurSec = (clipLenMs / 1000f).coerceAtLeast(5f),
-                        previewPosProvider = { previewPosState.longValue },
-                        onConfigChange = { config = it },
-                        onPickBackgroundPhoto = { layerId ->
-                            pendingGayaLayerId = layerId
-                            gayaBgPhotoPicker.launch(arrayOf("image/png", "image/jpeg", "image/webp", "image/*"))
-                        },
-                        onPickBackgroundVideo = { layerId ->
-                            pendingGayaLayerId = layerId
-                            gayaBgVideoPicker.launch(arrayOf("video/mp4", "video/quicktime", "video/*"))
-                        },
-                        onPickOverlayMedia = { layerId, kind ->
-                            pendingGayaLayerId = layerId
-                            pendingGayaOverlayKind = kind
-                            val mimes = if (kind == GayaMediaKind.VIDEO) {
-                                arrayOf("video/mp4", "video/quicktime", "video/*")
-                            } else {
-                                arrayOf("image/png", "image/jpeg", "image/webp", "image/*")
+                    // GAYA (2 pilihan utama: Bunga & Anime Cinematic)
+                    StudioSectionCard("GAYA") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            VideoTemplatePreset.entries.forEach { tpl ->
+                                val selected = config.videoTemplate == tpl
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(Color(0xFF121316))
+                                        .border(
+                                            width = if (selected) 1.6.dp else 1.dp,
+                                            color = if (selected) Color.White else Color(0x22FFFFFF),
+                                            shape = RoundedCornerShape(14.dp),
+                                        )
+                                        .clickable {
+                                            config = config.withVideoTemplate(tpl)
+                                        },
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(60.dp)
+                                            .background(
+                                                Brush.linearGradient(
+                                                    listOf(Color(tpl.thumbTop), Color(tpl.thumbMid), Color(tpl.thumbBot)),
+                                                ),
+                                            ),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.Center)
+                                                .size(32.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    Brush.radialGradient(
+                                                        listOf(Color(tpl.accentColor).copy(alpha = 0.55f), Color.Transparent),
+                                                    ),
+                                                ),
+                                        )
+                                        if (selected) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.TopStart)
+                                                    .padding(6.dp)
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(Color.White)
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                                            ) {
+                                                Text(
+                                                    text = "Aktif",
+                                                    color = Color(0xFF0E0F12),
+                                                    fontSize = 9.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Text(
+                                        text = tpl.label,
+                                        color = if (selected) Color.White else Color(0xCCFFFFFF),
+                                        fontSize = 12.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    )
+                                }
                             }
-                            gayaOverlayPicker.launch(mimes)
-                        },
-                        onPickCustomFont = { layerId ->
-                            pendingGayaLayerId = layerId
-                            gayaFontPicker.launch(arrayOf("font/ttf", "font/otf", "application/octet-stream", "*/*"))
-                        },
-                    )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = config.videoTemplate.shortDesc,
+                            color = Color(0x94FFFFFF),
+                            fontSize = 11.sp,
+                            lineHeight = 15.sp,
+                        )
+                    }
 
                     // USERNAME (OPSIONAL)
                     StudioSectionCard("USERNAME (OPSIONAL)") {
@@ -915,7 +907,7 @@ fun MusicToVideoDialog(
                                     rowItems.forEach { vs ->
                                         StudioPillButton(
                                             text = vs.label,
-                                            selected = !config.gayaProject.enabled && config.visualStyle == vs,
+                                            selected = config.visualStyle == vs,
                                             modifier = Modifier.weight(1f),
                                             onClick = {
                                                 val mappedGaya = if (vs == VideoVisualStyle.ANIME) {
@@ -926,7 +918,6 @@ fun MusicToVideoDialog(
                                                 config = config.copy(
                                                     videoTemplate = mappedGaya,
                                                     visualStyle = vs,
-                                                    gayaProject = config.gayaProject.copy(enabled = false),
                                                 )
                                             },
                                         )
@@ -994,8 +985,7 @@ fun MusicToVideoDialog(
                                                             visualStyle = VideoVisualStyle.ANIME,
                                                             animeStyle = an,
                                                             customAnimeMediaUri = null,
-                                                            gayaProject = config.gayaProject.copy(enabled = false),
-                                                        )
+                                                                )
                                                     },
                                             ) {
                                                 Box(

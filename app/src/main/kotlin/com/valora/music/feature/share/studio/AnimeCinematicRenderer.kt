@@ -650,7 +650,7 @@ internal object AnimeCinematicRenderer {
         tSec: Float,
         config: MusicVideoConfig,
         coverBitmap: Bitmap? = null,
-        mediaCache: GayaMediaCache? = null,
+        mediaCache: StudioMediaCache? = null,
         exactExport: Boolean = false,
     ) {
         val wf = w.toFloat()
@@ -727,7 +727,7 @@ internal object AnimeCinematicRenderer {
         tMs: Long,
         config: MusicVideoConfig,
         coverBitmap: Bitmap?,
-        mediaCache: GayaMediaCache?,
+        mediaCache: StudioMediaCache?,
         exactExport: Boolean,
     ) {
         val customBgBmp: Bitmap? = when {
@@ -881,29 +881,121 @@ internal object AnimeCinematicRenderer {
             colorFilter = buildToneFilter(config.animeCharTone)
         }
 
+        // Build smooth, face-protected wind-blown hair mesh (identical verts for open & closed sprites)
+        val meshCols = 10
+        val meshRows = 14
+        val verts = buildHairWindMesh(
+            dst = dst,
+            tSec = tSec,
+            isFemale = style.isFemale,
+            eyeTop = style.eyeTop,
+            eyeBot = style.eyeBot,
+            cols = meshCols,
+            rows = meshRows,
+        )
+
         if (closedBmp == null || blinkProgress <= 0.02f) {
-            // Fully open eyes
-            canvas.drawBitmap(openBmp, null, dst, charPaint)
+            // Fully open eyes with smooth flowing hair
+            canvas.drawBitmapMesh(openBmp, meshCols, meshRows, verts, 0, null, 0, charPaint)
         } else if (blinkProgress >= 0.90f) {
-            // Fully closed eyes (100% opaque, zero double-eye ghosting)
-            canvas.drawBitmap(closedBmp, null, dst, charPaint)
+            // Fully closed eyes (100% opaque, zero double-eye ghosting) with matching hair mesh
+            canvas.drawBitmapMesh(closedBmp, meshCols, meshRows, verts, 0, null, 0, charPaint)
         } else {
             // Crisp vertical upper-eyelid curtain wipe across [eyeTop..eyeBot]:
-            // Above curtainY = 100% closedBmp; below curtainY = 100% openBmp.
-            // No semi-transparent alpha crossfade between open iris & closed lash -> ZERO ghosting!
+            // Face zone is 100% rigid in mesh -> zero ghosting & zero misalignment!
             val p = ((blinkProgress - 0.02f) / 0.88f).coerceIn(0f, 1f)
             val curtainY = dst.top + dst.height() * (style.eyeTop + (style.eyeBot - style.eyeTop) * p)
 
             canvas.save()
-            canvas.clipRect(dst.left, dst.top, dst.right, curtainY)
-            canvas.drawBitmap(closedBmp, null, dst, charPaint)
+            canvas.clipRect(dst.left - drawW * 0.06f, dst.top - drawH * 0.04f, dst.right + drawW * 0.06f, curtainY)
+            canvas.drawBitmapMesh(closedBmp, meshCols, meshRows, verts, 0, null, 0, charPaint)
             canvas.restore()
 
             canvas.save()
-            canvas.clipRect(dst.left, curtainY, dst.right, dst.bottom)
-            canvas.drawBitmap(openBmp, null, dst, charPaint)
+            canvas.clipRect(dst.left - drawW * 0.06f, curtainY, dst.right + drawW * 0.06f, dst.bottom + drawH * 0.04f)
+            canvas.drawBitmapMesh(openBmp, meshCols, meshRows, verts, 0, null, 0, charPaint)
             canvas.restore()
         }
+    }
+
+    private fun smoothstep(edge0: Float, edge1: Float, x: Float): Float {
+        if (edge1 <= edge0) return if (x >= edge1) 1f else 0f
+        val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
+        return t * t * (3f - 2f * t)
+    }
+
+    /**
+     * Generates a silky, organic wind-blown hair deformation mesh for both Male (Cowok) and Female (Cewek)
+     * anime characters while keeping the central face/eyes/mouth box 100% rigid (zero distortion, zero blink ghosting).
+     */
+    private fun buildHairWindMesh(
+        dst: RectF,
+        tSec: Float,
+        isFemale: Boolean,
+        eyeTop: Float,
+        eyeBot: Float,
+        cols: Int,
+        rows: Int,
+    ): FloatArray {
+        val verts = FloatArray((cols + 1) * (rows + 1) * 2)
+        val w = dst.width()
+        val h = dst.height()
+
+        // Smooth breeze gust envelope so wind feels natural & alive, not robotic
+        val gust = 0.78f + 0.22f * sin(tSec * 0.85f)
+        val faceTop = (eyeTop - 0.04f).coerceAtLeast(0.08f)
+        val faceBot = (eyeBot + 0.13f).coerceAtMost(0.54f)
+
+        var idx = 0
+        for (r in 0..rows) {
+            val v = r.toFloat() / rows.toFloat()
+            val baseY = dst.top + v * h
+
+            // Vertical hair envelope differs naturally between long-haired female & shorter-haired male characters
+            val hairZoneV = if (isFemale) {
+                // Crown + long flowing locks down to mid-torso, tapering cleanly to 0 near bottom
+                val topIn = smoothstep(0.00f, 0.06f, v)
+                val botOut = 1f - smoothstep(0.56f, 0.80f, v)
+                topIn * botOut
+            } else {
+                // Crown, bangs & neck/collar hair tips, tapering cleanly to 0 across shoulders/chest
+                val topIn = smoothstep(0.00f, 0.05f, v)
+                val botOut = 1f - smoothstep(0.32f, 0.50f, v)
+                topIn * botOut
+            }
+
+            // Crown / top-hair breeze (above forehead/eyes)
+            val crownZone = 1f - smoothstep(faceTop - 0.03f, faceTop + 0.04f, v)
+
+            for (c in 0..cols) {
+                val u = c.toFloat() / cols.toFloat()
+                val baseX = dst.left + u * w
+
+                // Rigid central face protection (0.0 inside face/eyes/nose/mouth, 1.0 outside)
+                val distFromCenterX = kotlin.math.abs(u - 0.50f)
+                val outsideFaceX = smoothstep(0.14f, 0.25f, distFromCenterX)
+                val outsideFaceY = 1f - (smoothstep(faceTop - 0.03f, faceTop + 0.02f, v) * (1f - smoothstep(faceBot - 0.03f, faceBot + 0.04f, v)))
+                val faceMask = max(outsideFaceX, outsideFaceY).coerceIn(0f, 1f)
+
+                // Combine side/back hair weight + crown hair weight
+                val sideHairWeight = hairZoneV * outsideFaceX
+                val crownHairWeight = crownZone * (0.45f + 0.55f * outsideFaceX)
+                val weight = max(sideHairWeight, crownHairWeight) * faceMask
+
+                // Dual-harmonic traveling wind wave (silky ripple down hair strands)
+                val wave1 = sin(tSec * (if (isFemale) 2.25f else 2.55f) - v * (if (isFemale) 5.6f else 4.8f) + u * 1.5f)
+                val wave2 = sin(tSec * (if (isFemale) 3.90f else 4.20f) - v * 8.2f - u * 2.1f) * 0.32f
+                val ampX = w * (if (isFemale) 0.0155f else 0.0098f) * gust
+                val ampY = h * (if (isFemale) 0.0036f else 0.0024f) * gust
+
+                val dx = (wave1 + wave2) * ampX * weight
+                val dy = cos(tSec * 2.1f - v * 4.5f + u * 2.2f) * ampY * weight
+
+                verts[idx++] = baseX + dx
+                verts[idx++] = baseY + dy
+            }
+        }
+        return verts
     }
 
     private fun buildToneFilter(tone: AnimeColorTone): ColorMatrixColorFilter? =
