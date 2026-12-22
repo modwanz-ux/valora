@@ -527,23 +527,30 @@ fun MusicToVideoDialog(
         job.start()
     }
 
-    // Photorealistic thumbnails for the 10 flowers (2x5 grid) generated off the Main Thread
+    // Photorealistic thumbnails for the 10 flowers (2x5 grid) & 6 Anime Cinematic styles (2x3 grid) off Main Thread
     var flowerThumbs by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
+    var animeThumbs by remember { mutableStateOf<List<Bitmap?>>(emptyList()) }
     LaunchedEffect(Unit) {
-        val loaded = withContext(Dispatchers.Default) {
-            FlowerStyle.entries.map { fl ->
+        val (loadedFlowers, loadedAnimes) = withContext(Dispatchers.Default) {
+            val fls = FlowerStyle.entries.map { fl ->
                 val bmp = Bitmap.createBitmap(160, 160, Bitmap.Config.ARGB_8888)
                 val c = Canvas(bmp)
                 c.drawColor(0xFF06070B.toInt())
                 ShareRenderers.drawFlower(context, c, 80f, 80f, 58f, fl, 0f, 0f)
                 bmp
             }
+            val ans = AnimeStyle.entries.map { an ->
+                AnimeCinematicRenderer.loadThumbnail(context, an)
+            }
+            fls to ans
         }
-        flowerThumbs = loaded
+        flowerThumbs = loadedFlowers
+        animeThumbs = loadedAnimes
     }
     DisposableEffect(Unit) {
         onDispose {
             flowerThumbs = emptyList()
+            animeThumbs = emptyList()
         }
     }
 
@@ -810,7 +817,7 @@ fun MusicToVideoDialog(
                     GayaStudioPanel(
                         config = config,
                         clipDurSec = (clipLenMs / 1000f).coerceAtLeast(5f),
-                        previewPosMs = previewPosState.longValue,
+                        previewPosProvider = { previewPosState.longValue },
                         onConfigChange = { config = it },
                         onPickBackgroundPhoto = { layerId ->
                             pendingGayaLayerId = layerId
@@ -865,20 +872,107 @@ fun MusicToVideoDialog(
                         StudioFontGrid(selected = config.font) { config = config.copy(font = it) }
                     }
 
-                    // GAYA VISUAL
+                    // GAYA VISUAL (Bunga PNG, Kaset Bulat, Apple Playing, Anime)
                     StudioSectionCard("GAYA VISUAL") {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            VideoVisualStyle.entries.forEach { vs ->
-                                StudioPillButton(
-                                    text = vs.label,
-                                    selected = config.visualStyle == vs,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = { config = config.copy(videoTemplate = VideoTemplatePreset.CUSTOM, visualStyle = vs, gayaProject = config.gayaProject.copy(enabled = false)) },
-                                )
+                        val vsRows = VideoVisualStyle.entries.chunked(2)
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            vsRows.forEach { rowItems ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    rowItems.forEach { vs ->
+                                        StudioPillButton(
+                                            text = vs.label,
+                                            selected = !config.gayaProject.enabled && config.visualStyle == vs,
+                                            modifier = Modifier.weight(1f),
+                                            onClick = {
+                                                val mappedGaya = if (vs == VideoVisualStyle.ANIME) {
+                                                    VideoTemplatePreset.ANIME_CINEMATIC
+                                                } else {
+                                                    VideoTemplatePreset.BUNGA
+                                                }
+                                                config = config.copy(
+                                                    videoTemplate = mappedGaya,
+                                                    visualStyle = vs,
+                                                    gayaProject = config.gayaProject.copy(enabled = false),
+                                                )
+                                            },
+                                        )
+                                    }
+                                }
                             }
                         }
                         Spacer(Modifier.height(8.dp))
-                        Text(config.visualStyle.subtitle, color = Color(0x88FFFFFF), fontSize = 12.sp, lineHeight = 16.sp)
+                        Text(
+                            text = if (config.visualStyle == VideoVisualStyle.ANIME) {
+                                "${config.animeStyle.label} · ${config.animeStyle.subtitle}"
+                            } else {
+                                config.visualStyle.subtitle
+                            },
+                            color = Color(0x88FFFFFF),
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                        )
+
+                        // 2x3 Anime Cinematic picker grid (mirrors Bunga PNG workflow)
+                        if (config.visualStyle == VideoVisualStyle.ANIME) {
+                            Spacer(Modifier.height(12.dp))
+                            val animeRows = AnimeStyle.entries.chunked(3)
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                animeRows.forEachIndexed { rIdx, row ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        row.forEachIndexed { cIdx, an ->
+                                            val idx = rIdx * 3 + cIdx
+                                            val selected = config.animeStyle == an
+                                            Column(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .background(Color(0xFF101218))
+                                                    .border(
+                                                        if (selected) 2.dp else 1.dp,
+                                                        if (selected) Color.White else Color(0x22FFFFFF),
+                                                        RoundedCornerShape(12.dp),
+                                                    )
+                                                    .clickable {
+                                                        config = config.copy(
+                                                            videoTemplate = VideoTemplatePreset.ANIME_CINEMATIC,
+                                                            visualStyle = VideoVisualStyle.ANIME,
+                                                            animeStyle = an,
+                                                            gayaProject = config.gayaProject.copy(enabled = false),
+                                                        )
+                                                    },
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .aspectRatio(16f / 10f)
+                                                        .background(Color(0xFF0B0E14)),
+                                                ) {
+                                                    animeThumbs.getOrNull(idx)?.let { thumbBmp ->
+                                                        if (!thumbBmp.isRecycled) {
+                                                            Image(
+                                                                bitmap = thumbBmp.asImageBitmap(),
+                                                                contentDescription = an.label,
+                                                                contentScale = ContentScale.Crop,
+                                                                modifier = Modifier.fillMaxSize(),
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                Text(
+                                                    text = an.label,
+                                                    color = if (selected) Color.White else Color(0xCCFFFFFF),
+                                                    fontSize = 10.sp,
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
 
                         // 2x5 Flower picker for Bunga PNG
                         if (config.visualStyle == VideoVisualStyle.FLOWER_PNG) {

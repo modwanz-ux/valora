@@ -378,14 +378,10 @@ object ShareRenderers {
         private fun buildBlurredBg(cfg: MusicVideoConfig): Bitmap? {
             val cSnap = coverBmp?.takeIf { !it.isRecycled }
             val pSnap = photoBmp?.takeIf { !it.isRecycled }
-            val src = if (cfg.videoTemplate == VideoTemplatePreset.ELEGANT_LYRICS) {
-                cSnap
-            } else {
-                when (cfg.appleBgMode) {
-                    AppleBgMode.PHOTO -> pSnap ?: cSnap
-                    AppleBgMode.COVER_BLUR -> cSnap
-                    AppleBgMode.PRESET -> null
-                }
+            val src = when (cfg.appleBgMode) {
+                AppleBgMode.PHOTO -> pSnap ?: cSnap
+                AppleBgMode.COVER_BLUR -> cSnap
+                AppleBgMode.PRESET -> null
             }
             return if (src != null && !src.isRecycled) {
                 val r = (cfg.appleBgBlur * 38f).coerceAtLeast(1f)
@@ -407,7 +403,7 @@ object ShareRenderers {
                 if (coverChanged) {
                     coverAccent = computeAccent(newCover)
                 }
-                if (config.appleBgMode != AppleBgMode.PRESET || config.videoTemplate == VideoTemplatePreset.ELEGANT_LYRICS) {
+                if (config.appleBgMode != AppleBgMode.PRESET) {
                     blurredBg = buildBlurredBg(config)
                 }
             }
@@ -462,27 +458,25 @@ object ShareRenderers {
         }
 
         private fun drawBaseScene(canvas: Canvas, w: Int, h: Int, tMs: Float, includeText: Boolean) {
-            if (config.videoTemplate != VideoTemplatePreset.CUSTOM) {
-                VideoTemplateRenderer.drawTemplateBackdrop(
-                    context = context,
-                    canvas = canvas,
-                    w = w,
-                    h = h,
-                    tMs = tMs,
-                    config = config,
-                    coverBmp = coverBmp,
-                    blurredBg = blurredBg,
-                    coverAccent = coverAccent,
-                )
-                if (includeText) {
-                    drawForegroundTypography(canvas, w, h, tMs)
-                }
-                return
-            }
             when (config.visualStyle) {
                 VideoVisualStyle.FLOWER_PNG -> drawFlowerFrame(canvas, w, h, tMs, includeText)
                 VideoVisualStyle.VINYL_DISC -> drawVinylFrame(canvas, w, h, tMs, includeText)
                 VideoVisualStyle.APPLE_PLAYING -> drawApplePlayingFrame(canvas, w, h, tMs, includeText)
+                VideoVisualStyle.ANIME -> {
+                    AnimeCinematicRenderer.drawScene(
+                        context = context,
+                        canvas = canvas,
+                        w = w,
+                        h = h,
+                        tSec = tMs / 1000f,
+                        style = config.animeStyle,
+                        intensity = config.effectIntensity,
+                        mirrorForRightText = config.textSide == VideoTextSide.RIGHT,
+                    )
+                    if (includeText) {
+                        drawForegroundTypography(canvas, w, h, tMs)
+                    }
+                }
             }
         }
 
@@ -490,24 +484,6 @@ object ShareRenderers {
             val wf = w.toFloat()
             val hf = h.toFloat()
             val tSec = tMs / 1000f
-            if (config.videoTemplate != VideoTemplatePreset.CUSTOM) {
-                VideoTemplateRenderer.drawTemplateTypography(
-                    canvas = canvas,
-                    wf = wf,
-                    hf = hf,
-                    tMs = tMs,
-                    config = config,
-                    title = title,
-                    artist = artist,
-                    songDurationMs = songDurationMs,
-                    syncedLines = syncedLines,
-                    uiBold = uiBold,
-                    uiMed = uiMed,
-                    lyricFace = lyricFace,
-                    drawVerifiedBadge = { c, bx, by, br -> drawVerifiedBadge(c, bx, by, br) },
-                )
-                return
-            }
             when (config.visualStyle) {
                 VideoVisualStyle.FLOWER_PNG, VideoVisualStyle.VINYL_DISC -> {
                     val textRight = config.textSide == VideoTextSide.RIGHT
@@ -516,6 +492,22 @@ object ShareRenderers {
                 }
                 VideoVisualStyle.APPLE_PLAYING -> {
                     drawAppleForegroundText(canvas, w, h, tMs)
+                }
+                VideoVisualStyle.ANIME -> {
+                    VideoTemplateRenderer.drawAnimeCinematicTypography(
+                        canvas = canvas,
+                        wf = wf,
+                        hf = hf,
+                        tMs = tMs,
+                        config = config,
+                        title = title,
+                        artist = artist,
+                        syncedLines = syncedLines,
+                        uiBold = uiBold,
+                        uiMed = uiMed,
+                        lyricFace = lyricFace,
+                        drawVerifiedBadge = { c, bx, by, br -> drawVerifiedBadge(c, bx, by, br) },
+                    )
                 }
             }
         }

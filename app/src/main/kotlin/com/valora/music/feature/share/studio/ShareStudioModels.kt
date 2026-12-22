@@ -108,6 +108,13 @@ enum class VideoVisualStyle(
         1920,
         "9:16",
     ),
+    ANIME(
+        "Anime",
+        "Animasi Anime Cinematic bergerak halus dengan pencahayaan atmosfer & lirik sinkron.",
+        1920,
+        1080,
+        "16:9",
+    ),
 }
 
 enum class VideoTextSide(val label: String) {
@@ -156,9 +163,10 @@ data class MusicVideoConfig(
     val showAppleLyrics: Boolean = true,
     val textSide: VideoTextSide = VideoTextSide.RIGHT,
     val font: StudioFont = StudioFont.JAKARTA,
-    val videoTemplate: VideoTemplatePreset = VideoTemplatePreset.CUSTOM,
+    val videoTemplate: VideoTemplatePreset = VideoTemplatePreset.BUNGA,
     val visualStyle: VideoVisualStyle = VideoVisualStyle.FLOWER_PNG,
     val flower: FlowerStyle = FlowerStyle.AMBER_LILY,
+    val animeStyle: AnimeStyle = AnimeStyle.CYAN_RAIN,
     val rotateFlower: Boolean = true,
     val editMotion: VideoEditMotion = VideoEditMotion.WAVE,
     val effectIntensity: Float = 0.55f,
@@ -180,19 +188,18 @@ data class MusicVideoConfig(
     val gayaProject: GayaProject = GayaProject(),
 ) {
     fun withVideoTemplate(template: VideoTemplatePreset, clipDurSec: Float = durationSec.toFloat()): MusicVideoConfig =
-        if (template == VideoTemplatePreset.CUSTOM) {
-            copy(
-                videoTemplate = VideoTemplatePreset.CUSTOM,
+        when (template) {
+            VideoTemplatePreset.BUNGA -> copy(
+                videoTemplate = VideoTemplatePreset.BUNGA,
+                visualStyle = VideoVisualStyle.FLOWER_PNG,
                 gayaProject = gayaProject.copy(enabled = false),
             )
-        } else {
-            copy(
-                videoTemplate = template,
-                visualStyle = VideoVisualStyle.FLOWER_PNG,
-                font = template.recommendedFont,
-                flower = template.recommendedFlower ?: flower,
-                vfxLayers = template.defaultVfxLayers(),
-                gayaProject = GayaProject.fromPreset(template, clipDurSec),
+            VideoTemplatePreset.ANIME_CINEMATIC -> copy(
+                videoTemplate = VideoTemplatePreset.ANIME_CINEMATIC,
+                visualStyle = VideoVisualStyle.ANIME,
+                textSide = VideoTextSide.LEFT,
+                font = VideoTemplatePreset.ANIME_CINEMATIC.recommendedFont,
+                gayaProject = gayaProject.copy(enabled = false),
             )
         }
 
@@ -200,7 +207,7 @@ data class MusicVideoConfig(
         if (gayaProject.enabled) {
             gayaProject.aspectRatio == GayaAspectRatio.RATIO_9_16 || gayaProject.aspectRatio == GayaAspectRatio.RATIO_4_5
         } else {
-            videoTemplate == VideoTemplatePreset.CUSTOM && visualStyle == VideoVisualStyle.APPLE_PLAYING
+            visualStyle == VideoVisualStyle.APPLE_PLAYING
         }
 
     fun aspectBadge(): String =

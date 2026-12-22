@@ -394,47 +394,22 @@ data class GayaProject(
             )
         }
 
-        /** Converts any starting preset into a 100% manually editable multi-layer GAYA project. */
+        /** Converts either root GAYA mode (Bunga or Anime Cinematic) into a manually editable multi-layer project. */
         fun fromPreset(preset: VideoTemplatePreset, clipDurSec: Float = 60f): GayaProject {
             val dur = clipDurSec.coerceAtLeast(10f)
-            val isAnimeRef = preset == VideoTemplatePreset.ANIME_CINEMATIC
-            val fxMap = when (preset) {
-                VideoTemplatePreset.ANIME_CINEMATIC -> GayaCinematicFxConfig.defaultFxMap(
-                    CinematicFxItem(CinematicFxType.CINEMATIC_LIGHTING, enabled = true, intensity = 0.72f, size = 0.55f, color = 0xFF1CC8FF.toInt(), posX = 0.84f, posY = 0.28f),
-                    CinematicFxItem(CinematicFxType.BOKEH, enabled = true, intensity = 0.55f, size = 0.48f, color = 0xFF38C8FF.toInt(), posX = 0.25f, posY = 0.34f),
-                    CinematicFxItem(CinematicFxType.RAIN, enabled = true, intensity = 0.65f, size = 0.55f, color = 0xFFC8ECFF.toInt()),
-                    CinematicFxItem(CinematicFxType.VIGNETTE, enabled = true, intensity = 0.48f),
-                    CinematicFxItem(CinematicFxType.FOG, enabled = true, intensity = 0.28f, color = 0xFF0A2432.toInt()),
+            val isAnime = preset == VideoTemplatePreset.ANIME_CINEMATIC
+            val fxMap = if (isAnime) {
+                GayaCinematicFxConfig.defaultFxMap(
+                    CinematicFxItem(CinematicFxType.RAIN, enabled = true, intensity = 0.72f, size = 0.55f),
+                    CinematicFxItem(CinematicFxType.CINEMATIC_LIGHTING, enabled = true, intensity = 0.65f, color = 0xFF18B8F0.toInt(), posX = 0.76f, posY = 0.24f),
+                    CinematicFxItem(CinematicFxType.BOKEH, enabled = true, intensity = 0.52f, color = 0xFF38C8FF.toInt()),
+                    CinematicFxItem(CinematicFxType.VIGNETTE, enabled = true, intensity = 0.45f),
                 )
-                VideoTemplatePreset.BLUE_DREAM -> GayaCinematicFxConfig.defaultFxMap(
-                    CinematicFxItem(CinematicFxType.BLOOM, enabled = true, intensity = 0.55f, color = 0xFF5EB4FF.toInt()),
-                    CinematicFxItem(CinematicFxType.PARTICLES, enabled = true, intensity = 0.60f, size = 0.45f, color = 0xFFAEE2FF.toInt()),
-                    CinematicFxItem(CinematicFxType.LIGHT_RAYS, enabled = true, intensity = 0.42f, color = 0xFF70B8FF.toInt(), posX = 0.25f, posY = 0.15f),
-                )
-                VideoTemplatePreset.ROMANTIC -> GayaCinematicFxConfig.defaultFxMap(
-                    CinematicFxItem(CinematicFxType.BLOOM, enabled = true, intensity = 0.50f, color = 0xFFFF96C5.toInt()),
-                    CinematicFxItem(CinematicFxType.BOKEH, enabled = true, intensity = 0.50f, color = 0xFFFFB8D8.toInt()),
-                    CinematicFxItem(CinematicFxType.VIGNETTE, enabled = true, intensity = 0.38f),
-                )
-                VideoTemplatePreset.NATURE_AESTHETIC -> GayaCinematicFxConfig.defaultFxMap(
-                    CinematicFxItem(CinematicFxType.FOG, enabled = true, intensity = 0.42f, color = 0xFF88D4C2.toInt()),
-                    CinematicFxItem(CinematicFxType.PARTICLES, enabled = true, intensity = 0.55f, size = 0.42f, color = 0xFFD8FF78.toInt()),
-                )
-                VideoTemplatePreset.NEON_GLOW -> GayaCinematicFxConfig.defaultFxMap(
-                    CinematicFxItem(CinematicFxType.GLOW, enabled = true, intensity = 0.72f, color = 0xFFFF38D8.toInt()),
-                    CinematicFxItem(CinematicFxType.LENS_FLARE, enabled = true, intensity = 0.48f, color = 0xFF00E5FF.toInt(), posX = 0.78f, posY = 0.26f),
-                    CinematicFxItem(CinematicFxType.FILM_GRAIN, enabled = true, intensity = 0.24f),
-                )
-                VideoTemplatePreset.ELEGANT_LYRICS -> GayaCinematicFxConfig.defaultFxMap(
-                    CinematicFxItem(CinematicFxType.VIGNETTE, enabled = true, intensity = 0.55f),
-                    CinematicFxItem(CinematicFxType.BLOOM, enabled = true, intensity = 0.35f, color = 0xFFF2D29B.toInt()),
-                )
-                VideoTemplatePreset.FLOWER_AESTHETIC -> GayaCinematicFxConfig.defaultFxMap(
-                    CinematicFxItem(CinematicFxType.PARTICLES, enabled = true, intensity = 0.45f, color = 0xFFFFD688.toInt()),
+            } else {
+                GayaCinematicFxConfig.defaultFxMap(
+                    CinematicFxItem(CinematicFxType.BLOOM, enabled = true, intensity = 0.45f, color = 0xFFFF9A3C.toInt()),
+                    CinematicFxItem(CinematicFxType.BOKEH, enabled = true, intensity = 0.35f, color = 0xFFFFC078.toInt()),
                     CinematicFxItem(CinematicFxType.VIGNETTE, enabled = true, intensity = 0.35f),
-                )
-                else -> GayaCinematicFxConfig.defaultFxMap(
-                    CinematicFxItem(CinematicFxType.VIGNETTE, enabled = true, intensity = 0.40f),
                 )
             }
 
@@ -463,16 +438,17 @@ data class GayaProject(
                         startSec = 0f,
                         endSec = dur,
                         text = GayaTextStyle(
-                            posX = if (isAnimeRef) 0.14f else 0.48f,
-                            posY = if (isAnimeRef) 0.50f else 0.44f,
-                            maxWidthFrac = 0.44f,
+                            posX = if (isAnime) 0.085f else 0.50f,
+                            posY = 0.46f,
+                            maxWidthFrac = if (isAnime) 0.44f else 0.72f,
                             font = preset.recommendedFont,
                             sizeNorm = 0.056f,
-                            glow = if (isAnimeRef || preset == VideoTemplatePreset.NEON_GLOW) 0.55f else 0.25f,
+                            align = if (isAnime) CardAlign.LEFT else CardAlign.CENTER,
+                            glow = if (isAnime) 0.55f else 0.28f,
                             glowColor = preset.accentColor,
-                            showQuoteMark = isAnimeRef,
-                            showNextLine = !isAnimeRef,
-                            animation = if (isAnimeRef) GayaAnimation.TYPEWRITER_WORDS else GayaAnimation.SLIDE_UP,
+                            showQuoteMark = preset.hasQuoteMark,
+                            showNextLine = !isAnime,
+                            animation = if (isAnime) GayaAnimation.TYPEWRITER_WORDS else GayaAnimation.FADE,
                         ),
                     ),
                     GayaLayer(
@@ -482,11 +458,12 @@ data class GayaProject(
                         startSec = 0f,
                         endSec = dur,
                         text = GayaTextStyle(
-                            posX = if (isAnimeRef) 0.14f else 0.48f,
-                            posY = if (isAnimeRef) 0.74f else 0.30f,
-                            maxWidthFrac = 0.44f,
+                            posX = if (isAnime) 0.085f else 0.50f,
+                            posY = 0.73f,
+                            maxWidthFrac = 0.46f,
                             font = StudioFont.JAKARTA,
-                            sizeNorm = 0.032f,
+                            sizeNorm = 0.030f,
+                            align = if (isAnime) CardAlign.LEFT else CardAlign.CENTER,
                             bold = true,
                             glow = 0.25f,
                             glowColor = preset.accentColor,
@@ -500,14 +477,15 @@ data class GayaProject(
                         startSec = 0f,
                         endSec = dur,
                         text = GayaTextStyle(
-                            posX = if (isAnimeRef) 0.14f else 0.48f,
-                            posY = if (isAnimeRef) 0.79f else 0.24f,
-                            maxWidthFrac = 0.44f,
+                            posX = if (isAnime) 0.085f else 0.50f,
+                            posY = 0.78f,
+                            maxWidthFrac = 0.46f,
                             font = StudioFont.JAKARTA,
-                            sizeNorm = if (isAnimeRef) 0.028f else 0.042f,
-                            color = if (isAnimeRef) 0xC8C8E8F8.toInt() else 0xFFFFFFFF.toInt(),
-                            bold = !isAnimeRef,
-                            glow = 0.20f,
+                            sizeNorm = 0.025f,
+                            color = 0xC8D8E8F8.toInt(),
+                            align = if (isAnime) CardAlign.LEFT else CardAlign.CENTER,
+                            bold = false,
+                            glow = 0.18f,
                             glowColor = preset.accentColor,
                             animation = GayaAnimation.FADE,
                         ),

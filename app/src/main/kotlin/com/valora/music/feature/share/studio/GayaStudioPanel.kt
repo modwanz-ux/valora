@@ -83,16 +83,17 @@ private val GayaColorPalette = listOf(
 )
 
 /**
- * Full-manual "GAYA" Studio panel inside Music to Video.
- * Replaces the locked "TEMPLATE / PRESET VIDEO" card with:
- * - "+ Buat Baru" (build from scratch), "Manual Klasik" (legacy Bunga/Kaset/Apple), and 8 editable Presets
- * - 4 Studio tabs: Layer, Edit, Timeline, and Rasio
+ * Simplified "GAYA" panel inside Music to Video with strictly TWO primary choices:
+ * 1. Bunga
+ * 2. Anime Cinematic
+ * Plus an optional manual multi-layer editor toggle (Layer / Edit / Timeline / Rasio).
+ * Uses [previewPosProvider] lambda to prevent 30fps recomposition churn during scrolling.
  */
 @Composable
 fun GayaStudioPanel(
     config: MusicVideoConfig,
     clipDurSec: Float,
-    previewPosMs: Long,
+    previewPosProvider: () -> Long,
     onConfigChange: (MusicVideoConfig) -> Unit,
     onPickBackgroundPhoto: (layerId: String) -> Unit,
     onPickBackgroundVideo: (layerId: String) -> Unit,
@@ -100,7 +101,6 @@ fun GayaStudioPanel(
     onPickCustomFont: (layerId: String) -> Unit,
 ) {
     val project = config.gayaProject
-    val presetScroll = rememberScrollState()
     var activeTab by remember { mutableIntStateOf(0) } // 0=Layer, 1=Edit, 2=Timeline, 3=Rasio
     var selectedLayerId by remember { mutableStateOf(project.layers.firstOrNull()?.id.orEmpty()) }
     var renameLayerId by remember { mutableStateOf<String?>(null) }
@@ -121,89 +121,74 @@ fun GayaStudioPanel(
     }
 
     StudioSectionCard("GAYA") {
-        // Horizontal GAYA selector strip: + Buat Baru, Manual Klasik, Preset 1..8
+        // Strictly TWO primary GAYA choices: Bunga & Anime Cinematic (zero nested horizontal scroll)
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(presetScroll),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // 1. "+ Buat Baru" (Create from scratch)
-            val isScratch = project.enabled && config.videoTemplate == VideoTemplatePreset.CUSTOM
-            GayaPresetThumbCard(
-                badge = "BARU",
-                title = "+ Buat Baru",
-                topColor = Color(0xFF0E1726),
-                midColor = Color(0xFF162742),
-                botColor = Color(0xFF0A101C),
-                accent = GayaAccent,
-                selected = isScratch,
-                onClick = {
-                    val blank = GayaProject.blank(clipDurSec)
-                    selectedLayerId = blank.layers.firstOrNull()?.id.orEmpty()
-                    activeTab = 0
-                    onConfigChange(
-                        config.copy(
-                            videoTemplate = VideoTemplatePreset.CUSTOM,
-                            gayaProject = blank,
-                        ),
-                    )
-                },
-            )
-
-            // 2. "Manual Klasik" (Bunga PNG / Kaset Bulat / Apple Playing)
-            val isClassic = !project.enabled && config.videoTemplate == VideoTemplatePreset.CUSTOM
-            GayaPresetThumbCard(
-                badge = "Klasik",
-                title = "Bunga / Apple",
-                topColor = Color(0xFF181A22),
-                midColor = Color(0xFF242733),
-                botColor = Color(0xFF0D0E12),
-                accent = Color.White,
-                selected = isClassic,
-                onClick = {
-                    onConfigChange(
-                        config.copy(
-                            videoTemplate = VideoTemplatePreset.CUSTOM,
-                            gayaProject = config.gayaProject.copy(enabled = false),
-                        ),
-                    )
-                },
-            )
-
-            // 3. Presets 1..8 (Editable starting GAYA templates)
-            VideoTemplatePreset.entries
-                .filter { it != VideoTemplatePreset.CUSTOM }
-                .forEach { tpl ->
-                    val selected = project.enabled && config.videoTemplate == tpl
-                    GayaPresetThumbCard(
-                        badge = "Gaya ${tpl.number}",
-                        title = tpl.label,
-                        topColor = Color(tpl.thumbTop),
-                        midColor = Color(tpl.thumbMid),
-                        botColor = Color(tpl.thumbBot),
-                        accent = Color(tpl.accentColor),
-                        selected = selected,
-                        onClick = {
-                            val nextCfg = config.withVideoTemplate(tpl, clipDurSec)
-                            selectedLayerId = nextCfg.gayaProject.layers.firstOrNull()?.id.orEmpty()
-                            onConfigChange(nextCfg)
-                        },
-                    )
-                }
+            VideoTemplatePreset.entries.forEach { tpl ->
+                val selected = config.videoTemplate == tpl
+                GayaModeCard(
+                    title = tpl.label,
+                    topColor = Color(tpl.thumbTop),
+                    midColor = Color(tpl.thumbMid),
+                    botColor = Color(tpl.thumbBot),
+                    accent = Color(tpl.accentColor),
+                    selected = selected,
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        val nextCfg = config.withVideoTemplate(tpl, clipDurSec)
+                        onConfigChange(nextCfg)
+                    },
+                )
+            }
         }
 
         Spacer(Modifier.height(8.dp))
         Text(
-            text = if (project.enabled) {
-                "Mode Editor GAYA aktif (${project.name}) · Semua background, overlay, teks, efek & timeline dapat diedit manual."
-            } else {
-                "Mode Klasik aktif (Bunga PNG / Kaset Bulat / Apple Playing). Pilih '+ Buat Baru' atau salah satu Gaya untuk editor multi-layer penuh."
-            },
+            text = config.videoTemplate.shortDesc,
             color = GayaMuted,
             fontSize = 11.sp,
             lineHeight = 15.sp,
         )
+
+        Spacer(Modifier.height(10.dp))
+        // Optional manual multi-layer & timeline editor toggle (independent from Bunga/Anime base)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color(0xFF101216))
+                .border(1.dp, GayaBorder, RoundedCornerShape(12.dp))
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Editor Layer Manual", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Upload background/overlay, font kustom, 14 efek & timeline",
+                    color = GayaMuted,
+                    fontSize = 10.sp,
+                )
+            }
+            Switch(
+                checked = project.enabled,
+                onCheckedChange = { enabled ->
+                    val nextProj = if (enabled) {
+                        if (project.layers.isEmpty()) GayaProject.fromPreset(config.videoTemplate, clipDurSec)
+                        else project.copy(enabled = true)
+                    } else {
+                        project.copy(enabled = false)
+                    }
+                    selectedLayerId = nextProj.layers.firstOrNull()?.id.orEmpty()
+                    onConfigChange(config.copy(gayaProject = nextProj))
+                },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color(0xFF0E0F12),
+                    checkedTrackColor = Color.White,
+                ),
+            )
+        }
 
         if (project.enabled) {
             Spacer(Modifier.height(12.dp))
@@ -306,7 +291,7 @@ fun GayaStudioPanel(
                     project = project,
                     selectedLayer = selectedLayer,
                     clipDurSec = clipDurSec,
-                    previewPosMs = previewPosMs,
+                    previewPosMs = previewPosProvider(),
                     selectedKeyframeId = selectedKeyframeId,
                     onSelectLayer = { selectedLayerId = it },
                     onSelectKeyframe = { selectedKeyframeId = it },
@@ -374,19 +359,18 @@ fun GayaStudioPanel(
 }
 
 @Composable
-private fun GayaPresetThumbCard(
-    badge: String,
+private fun GayaModeCard(
     title: String,
     topColor: Color,
     midColor: Color,
     botColor: Color,
     accent: Color,
     selected: Boolean,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     Column(
-        modifier = Modifier
-            .width(124.dp)
+        modifier = modifier
             .clip(RoundedCornerShape(14.dp))
             .background(Color(0xFF121316))
             .border(
@@ -409,20 +393,22 @@ private fun GayaPresetThumbCard(
                     .clip(CircleShape)
                     .background(Brush.radialGradient(listOf(accent.copy(alpha = 0.55f), Color.Transparent))),
             )
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(6.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(if (selected) Color.White else Color(0x70000000))
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
-            ) {
-                Text(
-                    text = badge,
-                    color = if (selected) Color(0xFF0E0F12) else Color.White,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                )
+            if (selected) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color.White)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = "Aktif",
+                        color = Color(0xFF0E0F12),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
         }
         Text(
