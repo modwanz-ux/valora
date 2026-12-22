@@ -523,7 +523,7 @@ fun MusicToVideoDialog(
                     cx = 72f,
                     cy = 72f,
                     discR = 54f,
-                    style = vn,
+                    vinylStyle = vn,
                     coverBmp = coverBmp?.takeIf { !it.isRecycled },
                     coverAccent = 0xFF6366F1.toInt(),
                     rotationDeg = -22f,

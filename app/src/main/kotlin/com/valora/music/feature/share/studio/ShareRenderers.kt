@@ -617,7 +617,7 @@ object ShareRenderers {
                 cx = discCx,
                 cy = discCy,
                 discR = discR,
-                style = vStyle,
+                vinylStyle = vStyle,
                 coverBmp = coverBmp,
                 coverAccent = coverAccent,
                 rotationDeg = (tSec * 28f) % 360f,
@@ -1380,12 +1380,12 @@ object ShareRenderers {
         cx: Float,
         cy: Float,
         discR: Float,
-        style: VinylStyle,
+        vinylStyle: VinylStyle,
         coverBmp: Bitmap?,
         coverAccent: Int,
         rotationDeg: Float,
     ) {
-        val activeGlow = if (style.glowColor != 0) style.glowColor else coverAccent
+        val activeGlow = if (vinylStyle.glowColor != 0) vinylStyle.glowColor else coverAccent
 
         // Ambient halo behind disc
         val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1407,11 +1407,11 @@ object ShareRenderers {
         val discClip = Path().apply { addCircle(0f, 0f, discR, Path.Direction.CW) }
         val basePaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
-        when (style.pattern) {
+        when (vinylStyle.pattern) {
             VinylPattern.CLASSIC_GROOVE -> {
                 basePaint.shader = RadialGradient(
                     0f, 0f, discR,
-                    intArrayOf(style.discBaseColor, style.discEdgeColor, style.discBaseColor),
+                    intArrayOf(vinylStyle.discBaseColor, vinylStyle.discEdgeColor, vinylStyle.discBaseColor),
                     floatArrayOf(0.25f, 0.78f, 1f),
                     Shader.TileMode.CLAMP,
                 )
@@ -1420,13 +1420,13 @@ object ShareRenderers {
             VinylPattern.METALLIC_CD -> {
                 basePaint.shader = RadialGradient(
                     0f, 0f, discR,
-                    intArrayOf(style.discBaseColor, style.discEdgeColor),
+                    intArrayOf(vinylStyle.discBaseColor, vinylStyle.discEdgeColor),
                     floatArrayOf(0.2f, 1f),
                     Shader.TileMode.CLAMP,
                 )
                 canvas.drawCircle(0f, 0f, discR, basePaint)
 
-                val sweepColors = when (style) {
+                val sweepColors = when (vinylStyle) {
                     VinylStyle.HOLOGRAPHIC_CD -> intArrayOf(
                         0x6638BDF8, 0x66A855F7, 0x66F472B6, 0x66FACC15,
                         0x6634D399, 0x6638BDF8, 0x66FFFFFF, 0x6638BDF8,
@@ -1449,9 +1449,9 @@ object ShareRenderers {
                 basePaint.shader = RadialGradient(
                     0f, 0f, discR,
                     intArrayOf(
-                        Gfx.withAlpha(style.discBaseColor, 0.85f),
-                        Gfx.withAlpha(style.discEdgeColor, 0.78f),
-                        Gfx.withAlpha(style.discBaseColor, 0.92f),
+                        Gfx.withAlpha(vinylStyle.discBaseColor, 0.85f),
+                        Gfx.withAlpha(vinylStyle.discEdgeColor, 0.78f),
+                        Gfx.withAlpha(vinylStyle.discBaseColor, 0.92f),
                     ),
                     floatArrayOf(0.3f, 0.82f, 1f),
                     Shader.TileMode.CLAMP,
@@ -1466,8 +1466,8 @@ object ShareRenderers {
                 canvas.drawCircle(0f, 0f, discR * 0.72f, frostRing)
             }
             VinylPattern.MARBLE_SWIRL -> {
-                val c1 = style.discBaseColor
-                val c2 = style.discEdgeColor
+                val c1 = vinylStyle.discBaseColor
+                val c2 = vinylStyle.discEdgeColor
                 val c3 = activeGlow
                 basePaint.shader = SweepGradient(
                     0f, 0f,
@@ -1489,7 +1489,7 @@ object ShareRenderers {
             VinylPattern.SUNBURST_RADIAL -> {
                 basePaint.shader = RadialGradient(
                     0f, 0f, discR,
-                    intArrayOf(activeGlow, style.discBaseColor, style.discEdgeColor),
+                    intArrayOf(activeGlow, vinylStyle.discBaseColor, vinylStyle.discEdgeColor),
                     floatArrayOf(0.32f, 0.70f, 1f),
                     Shader.TileMode.CLAMP,
                 )
@@ -1498,25 +1498,25 @@ object ShareRenderers {
             VinylPattern.SPLATTER_VINYL -> {
                 basePaint.shader = RadialGradient(
                     0f, 0f, discR,
-                    intArrayOf(style.discBaseColor, style.discEdgeColor),
+                    intArrayOf(vinylStyle.discBaseColor, vinylStyle.discEdgeColor),
                     floatArrayOf(0.3f, 1f),
                     Shader.TileMode.CLAMP,
                 )
                 canvas.drawCircle(0f, 0f, discR, basePaint)
                 canvas.save()
                 canvas.clipPath(discClip)
-                val palette = if (style == VinylStyle.CONFETTI_SPLATTER) {
+                val palette = if (vinylStyle == VinylStyle.CONFETTI_SPLATTER) {
                     intArrayOf(0xFFEC4899.toInt(), 0xFF38BDF8.toInt(), 0xFFFACC15.toInt(), 0xFF34D399.toInt(), 0xFFA855F7.toInt())
                 } else {
                     intArrayOf(0xFFFDE68A.toInt(), 0xFFFFFFFF.toInt(), 0xFF93C5FD.toInt(), 0xFFF59E0B.toInt(), 0xFFE2E8F0.toInt())
                 }
                 val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-                val seedBase = style.ordinal * 37 + 11
+                val seedBase = vinylStyle.ordinal * 37 + 11
                 for (i in 0 until 46) {
                     val a = ((i * 137.508f + seedBase) % 360f) * (PI.toFloat() / 180f)
                     val rr = discR * (0.48f + ((i * 29 + seedBase) % 50) / 100f)
-                    val dotR = discR * (if (style == VinylStyle.CONFETTI_SPLATTER) (0.018f + (i % 4) * 0.011f) else (0.008f + (i % 3) * 0.006f))
-                    dotPaint.color = Gfx.withAlpha(palette[i % palette.size], if (style == VinylStyle.CONFETTI_SPLATTER) 0.85f else 0.78f)
+                    val dotR = discR * (if (vinylStyle == VinylStyle.CONFETTI_SPLATTER) (0.018f + (i % 4) * 0.011f) else (0.008f + (i % 3) * 0.006f))
+                    dotPaint.color = Gfx.withAlpha(palette[i % palette.size], if (vinylStyle == VinylStyle.CONFETTI_SPLATTER) 0.85f else 0.78f)
                     canvas.drawCircle(cos(a) * rr, sin(a) * rr, dotR, dotPaint)
                 }
                 canvas.restore()
@@ -1524,7 +1524,7 @@ object ShareRenderers {
             VinylPattern.NEON_RING -> {
                 basePaint.shader = RadialGradient(
                     0f, 0f, discR,
-                    intArrayOf(style.discBaseColor, style.discEdgeColor),
+                    intArrayOf(vinylStyle.discBaseColor, vinylStyle.discEdgeColor),
                     floatArrayOf(0.3f, 1f),
                     Shader.TileMode.CLAMP,
                 )
@@ -1533,12 +1533,12 @@ object ShareRenderers {
                 val neonOuter = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     style = Paint.Style.STROKE
                     strokeWidth = max(2.2f, discR * 0.026f)
-                    color = style.rimColor
+                    color = vinylStyle.rimColor
                 }
                 val neonGlow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     style = Paint.Style.STROKE
                     strokeWidth = max(5f, discR * 0.065f)
-                    color = Gfx.withAlpha(style.rimColor, 0.28f)
+                    color = Gfx.withAlpha(vinylStyle.rimColor, 0.28f)
                 }
                 canvas.drawCircle(0f, 0f, discR * 0.91f, neonGlow)
                 canvas.drawCircle(0f, 0f, discR * 0.91f, neonOuter)
@@ -1549,8 +1549,8 @@ object ShareRenderers {
             VinylPattern.SPLIT_DUOTONE -> {
                 canvas.save()
                 canvas.clipPath(discClip)
-                val halfA = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = style.discBaseColor }
-                val halfB = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = style.discEdgeColor }
+                val halfA = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = vinylStyle.discBaseColor }
+                val halfB = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = vinylStyle.discEdgeColor }
                 canvas.drawRect(-discR, -discR, 0f, discR, halfA)
                 canvas.drawRect(0f, -discR, discR, discR, halfB)
                 canvas.restore()
@@ -1559,7 +1559,7 @@ object ShareRenderers {
                 // Brushed aluminum open-reel tape flange
                 basePaint.shader = SweepGradient(
                     0f, 0f,
-                    intArrayOf(style.discBaseColor, style.discEdgeColor, 0xFFE5E7EB.toInt(), style.discEdgeColor, style.discBaseColor),
+                    intArrayOf(vinylStyle.discBaseColor, vinylStyle.discEdgeColor, 0xFFE5E7EB.toInt(), vinylStyle.discEdgeColor, vinylStyle.discBaseColor),
                     null,
                 )
                 canvas.drawCircle(0f, 0f, discR, basePaint)
@@ -1606,11 +1606,11 @@ object ShareRenderers {
         }
 
         // Precision vinyl grooves (subtle on reel & picture disc, crisp on vinyls)
-        if (style.pattern != VinylPattern.CASSETTE_REEL) {
+        if (vinylStyle.pattern != VinylPattern.CASSETTE_REEL) {
             val groovePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
                 strokeWidth = max(1f, discR * 0.005f)
-                color = style.grooveColor
+                color = vinylStyle.grooveColor
             }
             for (g in 1..12) {
                 val gr = discR * (0.50f + g * 0.038f)
@@ -1637,12 +1637,12 @@ object ShareRenderers {
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
                 strokeWidth = max(1.4f, discR * 0.014f)
-                color = style.rimColor
+                color = vinylStyle.rimColor
             },
         )
 
         // Circular album art center label (except full-bleed Picture Disc which uses a compact center ring)
-        val artR = if (style.pattern == VinylPattern.PICTURE_DISC) discR * 0.28f else discR * 0.46f
+        val artR = if (vinylStyle.pattern == VinylPattern.PICTURE_DISC) discR * 0.28f else discR * 0.46f
         val artRect = RectF(-artR, -artR, artR, artR)
         val clipPath = Path().apply { addCircle(0f, 0f, artR, Path.Direction.CW) }
         canvas.save()
@@ -1653,7 +1653,7 @@ object ShareRenderers {
             val fallbackLabel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 shader = RadialGradient(
                     0f, 0f, artR,
-                    intArrayOf(activeGlow, style.discEdgeColor),
+                    intArrayOf(activeGlow, vinylStyle.discEdgeColor),
                     floatArrayOf(0.15f, 1f),
                     Shader.TileMode.CLAMP,
                 )
