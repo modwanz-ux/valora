@@ -2473,6 +2473,7 @@ private fun TypographyCodingSettingsCard(
 ) {
     val defaultCfg = remember { TypographyCodingConfig() }
     val isModified = coding != defaultCfg
+    val weights = remember { listOf(400 to "Reg", 500 to "Med", 600 to "Semi", 700 to "Bold", 800 to "Heavy") }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         // Header row with Reset Default button
@@ -2482,7 +2483,7 @@ private fun TypographyCodingSettingsCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "Kustomisasi lengkap editor, warna & visualizer",
+                text = "Kustomisasi kinetik, 3D kamera, beat & warna",
                 color = Color(0x99FFFFFF),
                 fontSize = 11.sp,
                 modifier = Modifier.weight(1f),
@@ -2501,7 +2502,38 @@ private fun TypographyCodingSettingsCard(
             )
         }
 
-        // 1. Tema Syntax Highlighting
+        // 1. Sinkronisasi Beat
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Sinkronisasi dengan Beat", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text("Gerakan kamera, skala & cahaya mengikuti irama musik", color = Color(0x88FFFFFF), fontSize = 10.sp)
+            }
+            Switch(
+                checked = coding.beatSyncEnabled,
+                onCheckedChange = { onChange(coding.copy(beatSyncEnabled = it)) },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color(0xFF0E0F12),
+                    checkedTrackColor = Color.White,
+                    uncheckedThumbColor = Color(0xAAFFFFFF),
+                    uncheckedTrackColor = Color(0x28FFFFFF),
+                ),
+            )
+        }
+        if (coding.beatSyncEnabled) {
+            AnimeSliderRow(
+                label = "Kekuatan Beat Sync",
+                valueText = "${(coding.beatSyncStrength * 100).toInt()}%",
+                value = coding.beatSyncStrength,
+                valueRange = 0.0f..1.30f,
+                onValueChange = { onChange(coding.copy(beatSyncStrength = it)) },
+            )
+        }
+
+        // 2. Tema Syntax Highlighting & Warna Kategori Teks
         Text("Tema Syntax Highlighting", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         val themeRows = CodingSyntaxTheme.entries.chunked(3)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -2519,28 +2551,83 @@ private fun TypographyCodingSettingsCard(
             }
         }
 
-        // 2. Warna Kata Aktif
         Text("Warna Kata Aktif", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         CodingColorSwatchRow(
             selectedArgb = coding.activeWordColor,
             onSelect = { onChange(coding.copy(activeWordColor = it)) },
         )
 
-        // 3. Warna Teks Dasar
-        Text("Warna Teks", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text("Warna Teks Dasar", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         CodingColorSwatchRow(
             selectedArgb = coding.textColor,
             onSelect = { onChange(coding.copy(textColor = it)) },
         )
 
-        // 4. Jenis Font Coding
+        // 3. Font & Font Weight
         Text("Jenis Font Coding", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         StudioFontGrid(selected = coding.font) { onChange(coding.copy(font = it)) }
 
-        // 5. Tipografi, Glow & Kecepatan Animasi / Typing
-        Text("Tipografi & Kecepatan", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text("Ketebalan Font (Weight)", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            weights.forEach { (wVal, wLabel) ->
+                StudioPillButton(
+                    text = wLabel,
+                    selected = coding.fontWeight == wVal,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onChange(coding.copy(fontWeight = wVal)) },
+                )
+            }
+        }
+
+        // 4. Kinetic Motion, Smoothness, Entrance & Exit
+        Text("Gerakan Kinetik & Smoothness", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         AnimeSliderRow(
-            label = "Ukuran Font",
+            label = "Smoothness (Inersia Spring)",
+            valueText = "${(coding.motionSmoothness * 100).toInt()}%",
+            value = coding.motionSmoothness,
+            valueRange = 0.25f..1.00f,
+            onValueChange = { onChange(coding.copy(motionSmoothness = it)) },
+        )
+        AnimeSliderRow(
+            label = "Intensitas Pergerakan",
+            valueText = "${(coding.motionIntensity * 100).toInt()}%",
+            value = coding.motionIntensity,
+            valueRange = 0.0f..1.50f,
+            onValueChange = { onChange(coding.copy(motionIntensity = it)) },
+        )
+        AnimeSliderRow(
+            label = "Kecepatan Animasi",
+            valueText = String.format("%.1fx", coding.animSpeed),
+            value = coding.animSpeed,
+            valueRange = 0.45f..2.00f,
+            onValueChange = { onChange(coding.copy(animSpeed = it)) },
+        )
+        AnimeSliderRow(
+            label = "Kecepatan Typing",
+            valueText = String.format("%.1fx", coding.typingSpeed),
+            value = coding.typingSpeed,
+            valueRange = 0.50f..2.00f,
+            onValueChange = { onChange(coding.copy(typingSpeed = it)) },
+        )
+        AnimeSliderRow(
+            label = "Durasi Entrance",
+            valueText = "${coding.entranceDurationMs}ms",
+            value = coding.entranceDurationMs.toFloat(),
+            valueRange = 60f..320f,
+            onValueChange = { onChange(coding.copy(entranceDurationMs = it.roundToInt())) },
+        )
+        AnimeSliderRow(
+            label = "Durasi Exit",
+            valueText = "${coding.exitDurationMs}ms",
+            value = coding.exitDurationMs.toFloat(),
+            valueRange = 120f..500f,
+            onValueChange = { onChange(coding.copy(exitDurationMs = it.roundToInt())) },
+        )
+
+        // 5. Skala, Rotasi, Ukuran, Posisi & Glow
+        Text("Skala, Rotasi, Posisi & Cahaya", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        AnimeSliderRow(
+            label = "Ukuran Typography",
             valueText = "${(coding.fontSizeScale * 100).toInt()}%",
             value = coding.fontSizeScale,
             valueRange = 0.70f..1.45f,
@@ -2554,29 +2641,19 @@ private fun TypographyCodingSettingsCard(
             onValueChange = { onChange(coding.copy(lineSpacing = it)) },
         )
         AnimeSliderRow(
-            label = "Kecepatan Efek Typing",
-            valueText = String.format("%.1fx", coding.typingSpeed),
-            value = coding.typingSpeed,
-            valueRange = 0.50f..2.00f,
-            onValueChange = { onChange(coding.copy(typingSpeed = it)) },
+            label = "Skala Kamera (Zoom)",
+            valueText = "${(coding.panelScale * 100).toInt()}%",
+            value = coding.panelScale,
+            valueRange = 0.75f..1.25f,
+            onValueChange = { onChange(coding.copy(panelScale = it)) },
         )
         AnimeSliderRow(
-            label = "Kecepatan Animasi",
-            valueText = String.format("%.1fx", coding.animSpeed),
-            value = coding.animSpeed,
-            valueRange = 0.50f..2.00f,
-            onValueChange = { onChange(coding.copy(animSpeed = it)) },
+            label = "Rotasi Kamera",
+            valueText = "${coding.cameraRotationDeg.roundToInt()}°",
+            value = coding.cameraRotationDeg,
+            valueRange = -12f..12f,
+            onValueChange = { onChange(coding.copy(cameraRotationDeg = it)) },
         )
-        AnimeSliderRow(
-            label = "Intensitas Glow",
-            valueText = "${(coding.glowIntensity * 100).toInt()}%",
-            value = coding.glowIntensity,
-            valueRange = 0.0f..1.0f,
-            onValueChange = { onChange(coding.copy(glowIntensity = it)) },
-        )
-
-        // 6. Posisi Lirik & Panel Coding
-        Text("Posisi Lirik & Panel Coding", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         AnimeSliderRow(
             label = "Posisi Lirik X (Kiri / Kanan)",
             valueText = "${(coding.lyricsOffsetX * 100).toInt()}%",
@@ -2592,63 +2669,11 @@ private fun TypographyCodingSettingsCard(
             onValueChange = { onChange(coding.copy(lyricsOffsetY = it)) },
         )
         AnimeSliderRow(
-            label = "Ukuran Panel Coding",
-            valueText = "${(coding.panelScale * 100).toInt()}%",
-            value = coding.panelScale,
-            valueRange = 0.75f..1.20f,
-            onValueChange = { onChange(coding.copy(panelScale = it)) },
-        )
-        AnimeSliderRow(
-            label = "Posisi Panel X (Kiri / Kanan)",
-            valueText = "${(coding.panelOffsetX * 100).toInt()}%",
-            value = coding.panelOffsetX,
-            valueRange = -0.25f..0.25f,
-            onValueChange = { onChange(coding.copy(panelOffsetX = it)) },
-        )
-        AnimeSliderRow(
-            label = "Posisi Panel Y (Atas / Bawah)",
-            valueText = "${(coding.panelOffsetY * 100).toInt()}%",
-            value = coding.panelOffsetY,
-            valueRange = -0.25f..0.25f,
-            onValueChange = { onChange(coding.copy(panelOffsetY = it)) },
-        )
-        AnimeSliderRow(
-            label = "Transparansi Panel",
-            valueText = "${(coding.panelAlpha * 100).toInt()}%",
-            value = coding.panelAlpha,
-            valueRange = 0.35f..1.00f,
-            onValueChange = { onChange(coding.copy(panelAlpha = it)) },
-        )
-
-        // 7. Visualizer, Album Artwork & Pencahayaan
-        Text("Visualizer, Artwork & Pencahayaan", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        AnimeSliderRow(
-            label = "Intensitas Visualizer",
-            valueText = "${(coding.visualizerIntensity * 100).toInt()}%",
-            value = coding.visualizerIntensity,
-            valueRange = 0.0f..1.50f,
-            onValueChange = { onChange(coding.copy(visualizerIntensity = it)) },
-        )
-        AnimeSliderRow(
-            label = "Ukuran Album Artwork",
-            valueText = "${(coding.artworkScale * 100).toInt()}%",
-            value = coding.artworkScale,
-            valueRange = 0.65f..1.40f,
-            onValueChange = { onChange(coding.copy(artworkScale = it)) },
-        )
-        AnimeSliderRow(
-            label = "Posisi Artwork X (Kiri / Kanan)",
-            valueText = "${(coding.artworkOffsetX * 100).toInt()}%",
-            value = coding.artworkOffsetX,
-            valueRange = -0.30f..0.30f,
-            onValueChange = { onChange(coding.copy(artworkOffsetX = it)) },
-        )
-        AnimeSliderRow(
-            label = "Posisi Artwork Y (Atas / Bawah)",
-            valueText = "${(coding.artworkOffsetY * 100).toInt()}%",
-            value = coding.artworkOffsetY,
-            valueRange = -0.30f..0.30f,
-            onValueChange = { onChange(coding.copy(artworkOffsetY = it)) },
+            label = "Intensitas Glow",
+            valueText = "${(coding.glowIntensity * 100).toInt()}%",
+            value = coding.glowIntensity,
+            valueRange = 0.0f..1.0f,
+            onValueChange = { onChange(coding.copy(glowIntensity = it)) },
         )
         AnimeSliderRow(
             label = "Intensitas Pencahayaan",

@@ -429,12 +429,20 @@ enum class CodingColorOption(val label: String, val argb: Int) {
 data class TypographyCodingConfig(
     val fontSizeScale: Float = 1.0f,
     val font: StudioFont = StudioFont.MONO,
+    val fontWeight: Int = 700,
     val textColor: Int = CodingColorOption.ICE_WHITE.argb,
     val syntaxTheme: CodingSyntaxTheme = CodingSyntaxTheme.TOKYO_NIGHT,
     val activeWordColor: Int = CodingColorOption.CYAN.argb,
-    val glowIntensity: Float = 0.48f,
+    val glowIntensity: Float = 0.56f,
     val animSpeed: Float = 1.0f,
     val typingSpeed: Float = 1.0f,
+    val motionSmoothness: Float = 0.74f,
+    val motionIntensity: Float = 0.88f,
+    val cameraRotationDeg: Float = 0.0f,
+    val entranceDurationMs: Int = 150,
+    val exitDurationMs: Int = 260,
+    val beatSyncEnabled: Boolean = true,
+    val beatSyncStrength: Float = 0.72f,
     val lineSpacing: Float = 1.32f,
     val lyricsOffsetX: Float = 0.0f,
     val lyricsOffsetY: Float = 0.0f,
@@ -446,7 +454,7 @@ data class TypographyCodingConfig(
     val artworkOffsetX: Float = 0.0f,
     val artworkOffsetY: Float = 0.0f,
     val artworkScale: Float = 1.0f,
-    val lightingIntensity: Float = 0.65f,
+    val lightingIntensity: Float = 0.68f,
 )
 
 data class SyncedLyricWord(

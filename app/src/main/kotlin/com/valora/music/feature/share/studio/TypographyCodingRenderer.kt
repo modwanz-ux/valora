@@ -2,59 +2,38 @@ package com.valora.music.feature.share.studio
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Camera
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
-import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.text.TextPaint
 import com.valora.music.feature.share.Gfx
 import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.pow
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
 /**
- * Dedicated, 100% deterministic cinematic Rust-IDE Typography Coding engine
- * modeled directly on the reference video (1000920167.mp4):
+ * Full-Rebuild 3D Perspective OLED Typography Coding Rendering Pipeline.
  *
- * - Pitch-black OLED dark studio backdrop with soft radial spotlight vignette
- * - Authentic Rust code formatting of every synced lyric line (`fn slug() -> ... {`,
- *   chained methods `word.method(arg);`, `Type::field.with(Arg);`, indented `.chain("str");`)
- * - Vibrant OLED syntax highlighting (amber/orange, electric purple, emerald teal, sky cyan,
- *   gold parens, and crimson red with wavy error squiggle `~~~~` on dramatic words)
- * - Cinematic macro camera that smoothly zooms in & pans to track the glowing typing cursor `|`,
- *   with subtle macro-lens roll tilt and smooth zoom-out reveals on line breaks showing the editor
- *   tab/breadcrumb, green git diff gutter, and bottom `TERMINAL | OUTPUT | PROBLEMS` (`cargo run`)
- * - Signature glossy vertical mirror reflection directly underneath the active typing line
- * - Adaptive layout for 9:16 Portrait, 1:1 Square, and 16:9 Landscape (identical in Live Preview
- *   and MP4 Export)
+ * Cleanly separated architecture:
+ * - [CodingRhythmAnalyzer]: beat/tempo/vocal/climax/transition musical analysis
+ * - [CodingKineticEngine]: Rust AST formatting, critically-damped spring camera solver,
+ *   continuous sub-pixel cursor tracking, and per-character/per-word kinetic physics
+ * - [TypographyCodingRenderer]: zero-allocation-hot-path Android Canvas 3D perspective renderer
+ *   (`android.graphics.Camera` + `Matrix`) with OLED bloom, glossy mirror reflection, wavy error
+ *   squiggles, selection highlight boxes, editor chrome, and bottom `cargo run` terminal.
  */
 internal class TypographyCodingRenderer {
 
-    private data class CodeSegment(
-        val text: String,
-        val role: Int,
-        val startMs: Long,
-        val endMs: Long,
-        val isError: Boolean = false,
-        val isSelectedBox: Boolean = false,
-    )
-
-    private data class CodeLine(
-        val lineIndex: Int,
-        val indentSpaces: Int,
-        val startMs: Long,
-        val endMs: Long,
-        val segments: List<CodeSegment>,
-    )
+    private val rhythmAnalyzer = CodingRhythmAnalyzer()
+    private val kineticEngine = CodingKineticEngine()
 
     private val sharpFlags = Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -63,16 +42,16 @@ internal class TypographyCodingRenderer {
     private val textPaint = TextPaint(sharpFlags)
     private val uiPaint = TextPaint(sharpFlags)
     private val wavyPath = Path()
-    private val rectTmp = RectF()
+
+    // Reusable 3D perspective camera & matrix (zero per-frame allocations)
+    private val camera3D = Camera()
+    private val matrix3D = Matrix()
 
     private var cachedFont: StudioFont? = null
+    private var cachedFontWeight: Int = -1
     private var cachedCodeFace: Typeface? = null
     private var cachedMonoBold: Typeface? = null
     private var cachedMonoReg: Typeface? = null
-
-    // Lightweight cache for formatted Rust code lines
-    private var cachedLinesHash: Int = 0
-    private var cachedCodeLines: List<CodeLine> = emptyList()
 
     fun drawFrame(
         context: Context,
@@ -94,40 +73,50 @@ internal class TypographyCodingRenderer {
         val coding = config.codingConfig
         val theme = coding.syntaxTheme
         val songPosMs = ((if (config.fullSong) 0L else config.startMs) + tMs.toLong()).coerceAtLeast(0L)
-        val animSpeed = coding.animSpeed.coerceIn(0.45f, 2.0f)
-        val tSec = (songPosMs / 1000f) * animSpeed
 
-        ensureTypefaces(context, coding.font)
+        ensureTypefaces(context, coding.font, coding.fontWeight)
         val codeFace = cachedCodeFace ?: Typeface.MONOSPACE
         val monoBold = cachedMonoBold ?: Typeface.MONOSPACE
         val monoReg = cachedMonoReg ?: Typeface.MONOSPACE
 
         val slug = buildSlug(title)
         val typeName = buildPascalType(artist.ifBlank { title })
-        val codeLines = ensureCodeLines(syncedLines, slug)
 
-        // 1. Pure Pitch-Black OLED Backdrop
-        canvas.drawColor(0xFF020306.toInt())
+        // 1. Format & sync lyrics into Rust AST code lines
+        val codeLines = kineticEngine.ensureCodeLines(syncedLines, slug)
+        val activeIdx = kineticEngine.findActiveLineIndex(codeLines, songPosMs)
 
+        // 2. Analyze musical beat, tempo, vocal energy, climax & transitions
+        val rhythm = rhythmAnalyzer.analyze(
+            lines = syncedLines,
+            activeIdx = activeIdx,
+            songPosMs = songPosMs,
+            beatSyncEnabled = coding.beatSyncEnabled,
+            beatSyncStrength = coding.beatSyncStrength,
+        )
+
+        // 3. Pitch-Black OLED Backdrop + Beat-Reactive Center Spotlight
+        canvas.drawColor(0xFF010205.toInt())
         val lighting = coding.lightingIntensity.coerceIn(0f, 1.3f)
         if (lighting > 0.02f) {
+            val spotAlpha = ((0.50f + 0.16f * rhythm.beatPulse + 0.10f * rhythm.vocalIntensity) * lighting).coerceAtMost(0.82f)
             bgPaint.shader = RadialGradient(
-                wf * 0.50f,
-                hf * 0.48f,
+                wf * 0.52f,
+                hf * 0.50f,
                 max(wf, hf) * 0.62f,
                 intArrayOf(
-                    Gfx.withAlpha(0xFF0E1320.toInt(), (0.58f * lighting).coerceAtMost(0.75f)),
-                    Gfx.withAlpha(0xFF05070C.toInt(), 0.35f),
+                    Gfx.withAlpha(0xFF101728.toInt(), spotAlpha),
+                    Gfx.withAlpha(0xFF05070D.toInt(), 0.38f),
                     0xFF000000.toInt(),
                 ),
-                floatArrayOf(0f, 0.55f, 1f),
+                floatArrayOf(0f, 0.52f, 1f),
                 Shader.TileMode.CLAMP,
             )
             canvas.drawRect(0f, 0f, wf, hf, bgPaint)
             bgPaint.shader = null
         }
 
-        // World typography metrics (proportional to minDim so 9:16, 1:1, and 16:9 all look razor sharp)
+        // World typography metrics (adaptive for 9:16, 1:1, and 16:9)
         val baseFontPx = (minDim * 0.072f * coding.fontSizeScale.coerceIn(0.70f, 1.45f)).coerceIn(18f, 96f)
         val lineStepY = (baseFontPx * coding.lineSpacing.coerceIn(1.05f, 1.75f) * 1.18f).coerceAtLeast(baseFontPx * 1.35f)
         val indentUnitPx = baseFontPx * 0.60f
@@ -135,80 +124,58 @@ internal class TypographyCodingRenderer {
         textPaint.typeface = codeFace
         textPaint.textSize = baseFontPx
 
-        // Determine active line & exact live typing cursor world coordinates
-        val activeIdx = findActiveCodeLineIndex(codeLines, songPosMs)
+        // 4. Compute continuous sub-pixel cursor position & spring-damped 3D camera state
         val typingBoost = coding.typingSpeed.coerceIn(0.5f, 2.0f)
-
-        val headerRowY = -lineStepY * 1.15f
-        val activeLineY: Float
-        val cursorWorldX: Float
-        val cursorIsError: Boolean
-        val lineTransitionPullback: Float
-        val prevCursorJumpDx: Float
-
-        if (activeIdx in codeLines.indices) {
-            val activeLine = codeLines[activeIdx]
-            activeLineY = activeIdx * lineStepY
-            val cursorInfo = computeCursorWorldX(activeLine, songPosMs, indentUnitPx, typingBoost)
-            cursorWorldX = cursorInfo.first
-            cursorIsError = cursorInfo.second
-
-            // Smooth zoom-out breath right at line entry / end of line (matches 00:05, 00:11, 00:18, 00:25)
-            val sinceLineStart = (songPosMs - activeLine.startMs).coerceAtLeast(0L).toFloat()
-            val untilLineEnd = (activeLine.endMs - songPosMs).coerceAtLeast(0L).toFloat()
-            val entryPull = (1f - easeCubicOut((sinceLineStart / 340f).coerceIn(0f, 1f)))
-            val exitPull = if (untilLineEnd < 240f) (1f - easeCubicOut((untilLineEnd / 240f).coerceIn(0f, 1f))) * 0.72f else 0f
-            lineTransitionPullback = max(entryPull, exitPull).coerceIn(0f, 1f)
-            prevCursorJumpDx = if (sinceLineStart < 220f) (1f - sinceLineStart / 220f) * baseFontPx * 2.2f else 0f
+        val cursor = if (activeIdx in codeLines.indices) {
+            kineticEngine.computeContinuousCursor(codeLines[activeIdx], songPosMs, indentUnitPx, typingBoost, textPaint)
         } else {
-            activeLineY = 0f
-            cursorWorldX = indentUnitPx * 2f
-            cursorIsError = false
-            lineTransitionPullback = 0.65f
-            prevCursorJumpDx = 0f
+            CodingKineticEngine.CursorSnapshot(indentUnitPx * 2f, false, 0f)
         }
 
-        // Smooth deterministic camera zoom & cursor-tracking pan
-        val isPortrait = hf > wf * 1.1f
-        val isSquare = abs(wf - hf) < minDim * 0.15f
-        val baseZoom = when {
-            isPortrait -> 1.48f
-            isSquare -> 1.28f
-            else -> 1.18f
-        } * coding.panelScale.coerceIn(0.75f, 1.20f)
+        val cam = kineticEngine.solveCamera(
+            codeLines = codeLines,
+            activeIdx = activeIdx,
+            songPosMs = songPosMs,
+            cursor = cursor,
+            lineStepY = lineStepY,
+            indentUnitPx = indentUnitPx,
+            baseFontPx = baseFontPx,
+            wf = wf,
+            hf = hf,
+            coding = coding,
+            rhythm = rhythm,
+            textPaint = textPaint,
+        )
 
-        val pullZoomFactor = 1f - 0.34f * lineTransitionPullback
-        val breatheZoom = 1f + 0.028f * sin(tSec * 1.15f)
-        val camZoom = (baseZoom * pullZoomFactor * breatheZoom).coerceIn(0.68f, 2.25f)
+        val focusScreenX = wf * (0.54f + coding.lyricsOffsetX * 0.72f + coding.panelOffsetX * 0.50f)
+        val focusScreenY = hf * (0.51f + coding.lyricsOffsetY * 0.72f + coding.panelOffsetY * 0.50f)
 
-        // Subtle cinematic macro-lens tilt (-2.8° .. +1.2° organic sway)
-        val camTiltDeg = (-1.8f + 1.4f * sin(tSec * 0.62f) + 0.6f * cos(tSec * 1.1f)) * (0.4f + 0.6f * coding.animSpeed.coerceIn(0.5f, 1.5f))
-
-        // Screen anchor point where the live glowing cursor rests (with user manual offsets)
-        val focusScreenX = wf * (0.54f + coding.lyricsOffsetX * 0.7f + coding.panelOffsetX * 0.5f)
-        val focusScreenY = hf * (0.52f + coding.lyricsOffsetY * 0.7f + coding.panelOffsetY * 0.5f)
-
-        // Smooth camera world target: follows cursor tightly when zoomed in, relaxes slightly on pull-back
-        val camTargetX = lerp(cursorWorldX - baseFontPx * 0.6f, cursorWorldX * 0.55f + baseFontPx * 2.5f, lineTransitionPullback * 0.65f)
-        val camTargetY = activeLineY + lineTransitionPullback * lineStepY * 0.25f
-
+        // 5. Apply Real 3D Perspective Camera Projection (`android.graphics.Camera`)
         canvas.save()
-        // Apply cinematic macro camera transform
-        canvas.translate(focusScreenX, focusScreenY)
-        canvas.rotate(camTiltDeg)
-        canvas.scale(camZoom, camZoom)
-        canvas.translate(-camTargetX, -camTargetY)
+        camera3D.save()
+        camera3D.setLocation(0f, 0f, -18f)
+        camera3D.rotateX(cam.pitch3D)
+        camera3D.rotateY(cam.yaw3D)
+        camera3D.rotateZ(-cam.roll3D)
+        matrix3D.reset()
+        camera3D.getMatrix(matrix3D)
+        camera3D.restore()
 
-        val worldLeft = -wf * 0.65f
-        val worldRight = wf * 2.6f
+        matrix3D.preScale(cam.zoom, cam.zoom)
+        matrix3D.postTranslate(focusScreenX, focusScreenY)
+        canvas.concat(matrix3D)
+        canvas.translate(-cam.targetX, -cam.targetY)
 
-        // 2. Editor Top Chrome (Tab Bar + Breadcrumb visible on zoom-out / top of file)
-        val chromeTopY = headerRowY - lineStepY * 2.35f
+        val worldLeft = -wf * 0.75f
+        val worldRight = wf * 2.8f
+        val headerRowY = -lineStepY * 1.15f
+
+        // 6. Editor Top Chrome (Tab `<slug>.rs ●` + Breadcrumb)
         drawEditorTopChrome(
             canvas = canvas,
-            left = -baseFontPx * 1.8f,
-            topY = chromeTopY,
-            width = wf * 1.6f,
+            left = -baseFontPx * 1.85f,
+            topY = headerRowY - lineStepY * 2.35f,
+            width = wf * 1.7f,
             baseFontPx = baseFontPx,
             slug = slug,
             monoBold = monoBold,
@@ -216,7 +183,7 @@ internal class TypographyCodingRenderer {
             theme = theme,
         )
 
-        // 3. Function Header Line: `fn <slug>() -> <Type> {`
+        // 7. Rust Function Header (`fn <slug>() -> <Type> {`)
         drawFunctionHeaderLine(
             canvas = canvas,
             x = 0f,
@@ -225,13 +192,13 @@ internal class TypographyCodingRenderer {
             typeName = typeName,
             baseFontPx = baseFontPx,
             codeFace = codeFace,
-            theme = theme,
-            alpha = if (activeIdx <= 2) 0.85f else 0.42f,
+            alpha = if (activeIdx <= 2) 0.86f else 0.36f,
         )
 
-        // 4. Render Visible Code Lines (past typed lines + active line with mirror reflection)
+        // 8. Visible Code Lines with Smooth Depth-Faded Exit & Per-Character Kinetic Typing
         val minVisibleRow = (activeIdx - 6).coerceAtLeast(0)
         val maxVisibleRow = (activeIdx + 1).coerceAtMost(codeLines.lastIndex)
+        val activeLineStartMs = if (activeIdx in codeLines.indices) codeLines[activeIdx].startMs else 0L
 
         for (row in minVisibleRow..maxVisibleRow) {
             val cl = codeLines[row]
@@ -239,13 +206,12 @@ internal class TypographyCodingRenderer {
             val isCurrent = row == activeIdx
             val isFuture = row > activeIdx
 
-            // Strictly hide future lines until their timestamp (just like 1000920167.mp4!)
             if (isFuture && songPosMs < cl.startMs) continue
 
-            // Subtle dark-slate active line spotlight bar + green git diff gutter bar
+            // Active line dark-slate spotlight band
             if (isCurrent) {
                 val barTop = rowY - baseFontPx * 0.96f
-                val barBot = rowY + baseFontPx * 0.34f
+                val barBot = rowY + baseFontPx * 0.36f
                 val panelAlpha = coding.panelAlpha.coerceIn(0.35f, 1.0f)
                 fillPaint.shader = LinearGradient(
                     worldLeft,
@@ -253,9 +219,9 @@ internal class TypographyCodingRenderer {
                     worldRight,
                     barTop,
                     intArrayOf(
-                        Gfx.withAlpha(0xFF0E131F.toInt(), panelAlpha * 0.85f),
-                        Gfx.withAlpha(0xFF161D2E.toInt(), panelAlpha * 0.95f),
-                        Gfx.withAlpha(0xFF0E131F.toInt(), panelAlpha * 0.70f),
+                        Gfx.withAlpha(0xFF0C111C.toInt(), panelAlpha * 0.82f),
+                        Gfx.withAlpha(0xFF172034.toInt(), panelAlpha * (0.92f + 0.08f * rhythm.beatPulse)),
+                        Gfx.withAlpha(0xFF0C111C.toInt(), panelAlpha * 0.68f),
                     ),
                     floatArrayOf(0f, 0.45f, 1f),
                     Shader.TileMode.CLAMP,
@@ -263,41 +229,44 @@ internal class TypographyCodingRenderer {
                 canvas.drawRect(worldLeft, barTop, worldRight, barBot, fillPaint)
                 fillPaint.shader = null
 
-                // Faint top/bottom hairline on active line highlight
-                fillPaint.color = 0x1EFFFFFF
+                fillPaint.color = 0x22FFFFFF
                 canvas.drawRect(worldLeft, barTop, worldRight, barTop + 1f, fillPaint)
                 canvas.drawRect(worldLeft, barBot - 1f, worldRight, barBot, fillPaint)
             }
 
-            // Left line-number & green git-added gutter bar (matches 00:12)
-            val gutterX = -baseFontPx * 1.45f
-            fillPaint.color = Gfx.withAlpha(theme.greenColor, if (isCurrent) 0.72f else 0.25f)
+            // Left line numbers & neon-green git diff gutter bar
+            val gutterX = -baseFontPx * 1.48f
+            fillPaint.color = Gfx.withAlpha(theme.greenColor, if (isCurrent) 0.78f else 0.24f)
             canvas.drawRect(
-                gutterX + baseFontPx * 0.85f,
-                rowY - baseFontPx * 0.85f,
-                gutterX + baseFontPx * 0.96f,
-                rowY + baseFontPx * 0.25f,
+                gutterX + baseFontPx * 0.86f,
+                rowY - baseFontPx * 0.86f,
+                gutterX + baseFontPx * 0.97f,
+                rowY + baseFontPx * 0.26f,
                 fillPaint,
             )
             uiPaint.typeface = monoReg
             uiPaint.textSize = baseFontPx * 0.46f
-            uiPaint.color = if (isCurrent) 0x88C8D4EE.toInt() else 0x3A7A8BA8
+            uiPaint.color = if (isCurrent) 0x99CCD8F4.toInt() else 0x387A8BA8
             uiPaint.clearShadowLayer()
             canvas.drawText(String.format("%02d", (row + 2).coerceAtMost(99)), gutterX, rowY - baseFontPx * 0.12f, uiPaint)
 
-            val distFromActive = abs(activeIdx - row)
-            val rowAlpha = when {
-                isCurrent -> 1.0f
-                distFromActive == 1 -> 0.72f
-                distFromActive == 2 -> 0.48f
-                distFromActive == 3 -> 0.30f
-                else -> 0.16f
+            val rowAlpha = if (isCurrent) {
+                1.0f
+            } else {
+                kineticEngine.computePastLineAlpha(
+                    row = row,
+                    activeIdx = activeIdx,
+                    activeLineStartMs = activeLineStartMs,
+                    songPosMs = songPosMs,
+                    exitDurationMs = coding.exitDurationMs,
+                )
             }
+            if (rowAlpha <= 0.02f) continue
 
             val lineStartX = cl.indentSpaces * indentUnitPx
 
             if (isCurrent) {
-                // Draw glossy mirror reflection underneath the active typing line FIRST
+                // Glossy vertical mirror reflection directly under the active line
                 drawActiveLineMirrorReflection(
                     canvas = canvas,
                     line = cl,
@@ -308,13 +277,12 @@ internal class TypographyCodingRenderer {
                     codeFace = codeFace,
                     coding = coding,
                     theme = theme,
-                    typingBoost = typingBoost,
-                    cursorWorldX = cursorWorldX,
-                    cursorIsError = cursorIsError,
+                    rhythm = rhythm,
+                    cursor = cursor,
                 )
 
-                // Draw crisp active typed Rust line + glowing cursor + wavy error underline
-                drawCodeLineSegments(
+                // Per-character kinetic active Rust code line
+                drawKineticCodeLine(
                     canvas = canvas,
                     line = cl,
                     songPosMs = songPosMs,
@@ -322,26 +290,24 @@ internal class TypographyCodingRenderer {
                     baselineY = rowY,
                     baseFontPx = baseFontPx,
                     codeFace = codeFace,
-                    alpha = rowAlpha,
+                    rowAlpha = rowAlpha,
                     liveTyping = true,
                     coding = coding,
                     theme = theme,
-                    typingBoost = typingBoost,
+                    rhythm = rhythm,
                 )
 
-                // Glowing vertical typing cursor `|` (white or crimson red on error words) + motion trail
+                // Glowing continuous sub-pixel typing cursor `|` + motion trail
                 drawGlowingTypingCursor(
                     canvas = canvas,
-                    cursorX = cursorWorldX,
+                    cursor = cursor,
                     baselineY = rowY,
                     baseFontPx = baseFontPx,
-                    isError = cursorIsError,
                     coding = coding,
-                    theme = theme,
-                    jumpTrailDx = prevCursorJumpDx,
+                    rhythm = rhythm,
                 )
             } else {
-                drawCodeLineSegments(
+                drawKineticCodeLine(
                     canvas = canvas,
                     line = cl,
                     songPosMs = songPosMs,
@@ -349,136 +315,205 @@ internal class TypographyCodingRenderer {
                     baselineY = rowY,
                     baseFontPx = baseFontPx,
                     codeFace = codeFace,
-                    alpha = rowAlpha,
+                    rowAlpha = rowAlpha,
                     liveTyping = false,
                     coding = coding,
                     theme = theme,
-                    typingBoost = typingBoost,
+                    rhythm = rhythm,
                 )
             }
         }
 
-        // 5. Bottom Cargo Terminal Strip (visible on zoom-out transitions, matches 00:25 & 00:31)
-        val terminalTopY = (max(activeIdx, 0) + 2.3f) * lineStepY
+        // 9. Bottom Cargo Terminal Strip (`TERMINAL | OUTPUT | PROBLEMS`, revealed on camera pull-back)
+        val terminalTopY = (max(activeIdx, 0) + 2.35f) * lineStepY
         drawBottomCargoTerminal(
             canvas = canvas,
-            left = -baseFontPx * 1.8f,
+            left = -baseFontPx * 1.85f,
             topY = terminalTopY,
-            width = wf * 1.65f,
+            width = wf * 1.75f,
             baseFontPx = baseFontPx,
             slug = slug,
             activeRowNum = (activeIdx + 2).coerceAtLeast(1),
+            bpm = rhythm.estimatedBpm.roundToInt(),
             monoBold = monoBold,
             monoReg = monoReg,
             theme = theme,
         )
 
-        canvas.restore() // end macro camera transform
+        canvas.restore() // end 3D perspective camera transform
 
-        // 6. Cinematic Studio Edge Vignette (locks focus onto glowing center code, zero hard edges)
+        // 10. Cinematic Studio Edge Vignette
         drawStudioVignette(canvas, wf, hf, lighting)
     }
 
     // =========================================================================
-    // CODE LINE RENDERING & GLOSSY MIRROR REFLECTION
+    // PER-CHARACTER KINETIC CODE RENDERING & GLOSSY MIRROR REFLECTION
     // =========================================================================
-    private fun drawCodeLineSegments(
+    private fun drawKineticCodeLine(
         canvas: Canvas,
-        line: CodeLine,
+        line: CodingKineticEngine.CodeLine,
         songPosMs: Long,
         startX: Float,
         baselineY: Float,
         baseFontPx: Float,
         codeFace: Typeface,
-        alpha: Float,
+        rowAlpha: Float,
         liveTyping: Boolean,
         coding: TypographyCodingConfig,
         theme: CodingSyntaxTheme,
-        typingBoost: Float,
+        rhythm: CodingRhythmAnalyzer.RhythmFrame,
     ) {
         textPaint.typeface = codeFace
         textPaint.textSize = baseFontPx
         val glowStrength = coding.glowIntensity.coerceIn(0f, 1f)
-        val glowR = (baseFontPx * 0.30f * glowStrength).coerceAtMost(22f)
+        val baseGlowR = (baseFontPx * 0.30f * glowStrength).coerceAtMost(22f)
 
         var x = startX
         for (i in line.segments.indices) {
             val seg = line.segments[i]
             if (liveTyping && songPosMs < seg.startMs) break
 
-            val visibleText = if (liveTyping) {
-                val segDur = (seg.endMs - seg.startMs).coerceAtLeast(65L).toFloat()
-                val elapsed = (songPosMs - seg.startMs).coerceAtLeast(0L).toFloat()
-                val typeWindow = (segDur * (0.72f / typingBoost)).coerceIn(32f, segDur)
-                val frac = (elapsed / typeWindow).coerceIn(0f, 1f)
-                val count = max(1, (seg.text.length * frac).roundToInt().coerceIn(1, seg.text.length))
-                seg.text.substring(0, count)
-            } else {
-                seg.text
-            }
-
             val isCurrentSeg = liveTyping && (
                 (i == line.segments.lastIndex) ||
                     (songPosMs < line.segments[i + 1].startMs)
                 )
 
-            val segColor = resolveSegmentColor(seg, isCurrentSeg, coding, theme)
-            val visW = textPaint.measureText(visibleText)
+            val segBaseColor = resolveSegmentColor(seg, isCurrentSeg, coding, theme)
+            val segStartX = x
+            val len = seg.text.length
 
-            // Subtle VS Code selection highlight box (like `remember` at 00:28-00:29)
-            if (seg.isSelectedBox && visW > 6f) {
-                fillPaint.shader = null
-                fillPaint.color = Gfx.withAlpha(0xFF1D3B5E.toInt(), alpha * 0.65f)
-                canvas.drawRoundRect(
-                    x - 2f,
-                    baselineY - baseFontPx * 0.88f,
-                    x + visW + 2f,
-                    baselineY + baseFontPx * 0.22f,
-                    4f,
-                    4f,
-                    fillPaint,
-                )
-            }
-
-            textPaint.color = Gfx.withAlpha(segColor, alpha)
-            if (glowR > 0.8f && (liveTyping || alpha > 0.45f)) {
-                val gAlpha = if (isCurrentSeg) 0.78f * glowStrength * alpha else 0.36f * glowStrength * alpha
-                textPaint.setShadowLayer(
-                    if (isCurrentSeg) glowR else glowR * 0.62f,
-                    0f,
-                    0f,
-                    Gfx.withAlpha(segColor, gAlpha.coerceIn(0f, 0.90f)),
-                )
-            } else {
-                textPaint.clearShadowLayer()
-            }
-
-            canvas.drawText(visibleText, x, baselineY, textPaint)
-
-            // Crimson wavy error squiggle underline on dramatic/error tokens (00:04, 00:23, 00:25)
-            if (seg.isError && visW > 6f) {
-                drawWavyErrorSquiggle(
-                    canvas = canvas,
-                    x = x,
-                    y = baselineY + baseFontPx * 0.14f,
-                    width = visW,
-                    color = Gfx.withAlpha(0xFFFF2E4C.toInt(), alpha * 0.92f),
+            if (!liveTyping) {
+                // Past line: smooth gentle micro-float with subtle depth fade
+                val g = kineticEngine.evaluateGlyphMotion(
+                    seg = seg,
+                    charIndex = 0,
+                    totalChars = len,
+                    isCurrentSeg = false,
+                    songPosMs = songPosMs,
                     baseFontPx = baseFontPx,
+                    coding = coding,
+                    rhythm = rhythm,
+                    liveTyping = false,
                 )
+                val segW = textPaint.measureText(seg.text)
+                if (seg.isSelectedBox && segW > 6f) {
+                    fillPaint.shader = null
+                    fillPaint.color = Gfx.withAlpha(0xFF1D3B5E.toInt(), rowAlpha * 0.58f)
+                    canvas.drawRoundRect(
+                        segStartX - 2f,
+                        baselineY - baseFontPx * 0.88f + g.offsetY,
+                        segStartX + segW + 2f,
+                        baselineY + baseFontPx * 0.22f + g.offsetY,
+                        4f,
+                        4f,
+                        fillPaint,
+                    )
+                }
+                textPaint.color = Gfx.withAlpha(segBaseColor, rowAlpha)
+                if (baseGlowR > 1.0f && rowAlpha > 0.35f) {
+                    textPaint.setShadowLayer(
+                        baseGlowR * 0.55f,
+                        0f,
+                        0f,
+                        Gfx.withAlpha(segBaseColor, 0.30f * glowStrength * rowAlpha),
+                    )
+                } else {
+                    textPaint.clearShadowLayer()
+                }
+                canvas.drawText(seg.text, segStartX, baselineY + g.offsetY, textPaint)
+                if (seg.isError && segW > 6f) {
+                    drawWavyErrorSquiggle(
+                        canvas,
+                        segStartX,
+                        baselineY + baseFontPx * 0.14f + g.offsetY,
+                        segW,
+                        Gfx.withAlpha(0xFFFF2E4C.toInt(), rowAlpha * 0.85f),
+                        baseFontPx,
+                    )
+                }
+                x += segW
+                continue
             }
 
-            x += visW
+            // Active typing line: render per-character with smooth kinetic entrance, micro-scale, and luminous flare!
+            var visibleWidth = 0f
+            for (c in 0 until len) {
+                val g = kineticEngine.evaluateGlyphMotion(
+                    seg = seg,
+                    charIndex = c,
+                    totalChars = len,
+                    isCurrentSeg = isCurrentSeg,
+                    songPosMs = songPosMs,
+                    baseFontPx = baseFontPx,
+                    coding = coding,
+                    rhythm = rhythm,
+                    liveTyping = true,
+                )
+                val chW = textPaint.measureText(seg.text, c, c + 1)
+                if (g.alpha <= 0.01f) {
+                    break
+                }
+
+                // Selection highlight box behind active word
+                if (c == 0 && seg.isSelectedBox) {
+                    val estW = textPaint.measureText(seg.text)
+                    fillPaint.shader = null
+                    fillPaint.color = Gfx.withAlpha(0xFF1D3B5E.toInt(), rowAlpha * 0.65f * g.alpha)
+                    canvas.drawRoundRect(
+                        segStartX - 2f,
+                        baselineY - baseFontPx * 0.88f,
+                        segStartX + estW + 2f,
+                        baselineY + baseFontPx * 0.22f,
+                        4f,
+                        4f,
+                        fillPaint,
+                    )
+                }
+
+                val glyphAlpha = (g.alpha * rowAlpha).coerceIn(0f, 1f)
+                val glyphColor = blendRgb(segBaseColor, Color.WHITE, g.flareMix)
+                textPaint.color = Gfx.withAlpha(glyphColor, glyphAlpha)
+
+                if (baseGlowR > 0.7f) {
+                    val gRad = baseGlowR * (if (isCurrentSeg) 1.0f + 0.35f * g.flareMix else 0.65f + 0.35f * g.flareMix)
+                    val gAlpha = ((if (isCurrentSeg) 0.76f else 0.38f) + 0.24f * g.flareMix) * glowStrength * glyphAlpha
+                    textPaint.setShadowLayer(gRad.coerceAtMost(26f), 0f, 0f, Gfx.withAlpha(glyphColor, gAlpha.coerceIn(0f, 0.92f)))
+                } else {
+                    textPaint.clearShadowLayer()
+                }
+
+                val cx = x + g.offsetX
+                val cy = baselineY + g.offsetY
+                if (abs(g.scale - 1f) > 0.004f) {
+                    canvas.save()
+                    canvas.scale(g.scale, g.scale, cx + chW * 0.5f, cy - baseFontPx * 0.34f)
+                    canvas.drawText(seg.text, c, c + 1, cx, cy, textPaint)
+                    canvas.restore()
+                } else {
+                    canvas.drawText(seg.text, c, c + 1, cx, cy, textPaint)
+                }
+
+                x += chW
+                visibleWidth += chW
+            }
+
+            if (seg.isError && visibleWidth > 6f) {
+                drawWavyErrorSquiggle(
+                    canvas,
+                    segStartX,
+                    baselineY + baseFontPx * 0.14f,
+                    visibleWidth,
+                    Gfx.withAlpha(0xFFFF2E4C.toInt(), rowAlpha * 0.92f),
+                    baseFontPx,
+                )
+            }
         }
         textPaint.clearShadowLayer()
     }
 
-    /**
-     * Signature vertically-flipped faint OLED mirror reflection directly under the active line
-     * (visible throughout 1000920167.mp4 at 00:00-00:30).
-     */
     private fun drawActiveLineMirrorReflection(
         canvas: Canvas,
-        line: CodeLine,
+        line: CodingKineticEngine.CodeLine,
         songPosMs: Long,
         startX: Float,
         baselineY: Float,
@@ -486,19 +521,18 @@ internal class TypographyCodingRenderer {
         codeFace: Typeface,
         coding: TypographyCodingConfig,
         theme: CodingSyntaxTheme,
-        typingBoost: Float,
-        cursorWorldX: Float,
-        cursorIsError: Boolean,
+        rhythm: CodingRhythmAnalyzer.RhythmFrame,
+        cursor: CodingKineticEngine.CursorSnapshot,
     ) {
-        val reflectAlpha = (0.20f + 0.10f * coding.glowIntensity.coerceIn(0f, 1f)).coerceIn(0.10f, 0.32f)
-        val mirrorAxisY = baselineY + baseFontPx * 0.26f
+        val reflectAlpha = (0.20f + 0.12f * coding.glowIntensity.coerceIn(0f, 1f)).coerceIn(0.10f, 0.34f)
+        val mirrorAxisY = baselineY + baseFontPx * 0.28f
 
         canvas.save()
         canvas.translate(0f, mirrorAxisY)
         canvas.scale(1f, -0.78f)
         canvas.translate(0f, -baselineY)
 
-        drawCodeLineSegments(
+        drawKineticCodeLine(
             canvas = canvas,
             line = line,
             songPosMs = songPosMs,
@@ -506,78 +540,71 @@ internal class TypographyCodingRenderer {
             baselineY = baselineY,
             baseFontPx = baseFontPx,
             codeFace = codeFace,
-            alpha = reflectAlpha,
+            rowAlpha = reflectAlpha,
             liveTyping = true,
             coding = coding,
             theme = theme,
-            typingBoost = typingBoost,
+            rhythm = rhythm,
         )
 
-        // Reflected cursor faint beam
-        val curCol = if (cursorIsError) 0xFFFF3B56.toInt() else Color.WHITE
+        val curCol = if (cursor.isError) 0xFFFF3B56.toInt() else Color.WHITE
         fillPaint.shader = null
         fillPaint.color = Gfx.withAlpha(curCol, reflectAlpha * 0.9f)
-        val pipeW = max(2.5f, baseFontPx * 0.085f)
-        canvas.drawRect(cursorWorldX + 2f, baselineY - baseFontPx * 0.80f, cursorWorldX + 2f + pipeW, baselineY + baseFontPx * 0.12f, fillPaint)
-
+        val pipeW = max(2.5f, baseFontPx * 0.088f)
+        canvas.drawRect(cursor.worldX + 2f, baselineY - baseFontPx * 0.80f, cursor.worldX + 2f + pipeW, baselineY + baseFontPx * 0.12f, fillPaint)
         canvas.restore()
 
-        // Soft vertical fade mask over the reflection so it melts cleanly into black
         fillPaint.shader = LinearGradient(
             0f,
             mirrorAxisY,
             0f,
-            mirrorAxisY + baseFontPx * 0.95f,
-            intArrayOf(0x28020306, 0xCC020306.toInt(), 0xFF020306.toInt()),
-            floatArrayOf(0f, 0.58f, 1f),
+            mirrorAxisY + baseFontPx * 0.96f,
+            intArrayOf(0x26010205, 0xCC010205.toInt(), 0xFF010205.toInt()),
+            floatArrayOf(0f, 0.56f, 1f),
             Shader.TileMode.CLAMP,
         )
-        canvas.drawRect(startX - baseFontPx * 2f, mirrorAxisY, startX + baseFontPx * 36f, mirrorAxisY + baseFontPx * 1.05f, fillPaint)
+        canvas.drawRect(startX - baseFontPx * 2f, mirrorAxisY, startX + baseFontPx * 38f, mirrorAxisY + baseFontPx * 1.08f, fillPaint)
         fillPaint.shader = null
     }
 
     private fun drawGlowingTypingCursor(
         canvas: Canvas,
-        cursorX: Float,
+        cursor: CodingKineticEngine.CursorSnapshot,
         baselineY: Float,
         baseFontPx: Float,
-        isError: Boolean,
         coding: TypographyCodingConfig,
-        theme: CodingSyntaxTheme,
-        jumpTrailDx: Float,
+        rhythm: CodingRhythmAnalyzer.RhythmFrame,
     ) {
-        val cursorColor = if (isError) 0xFFFF3855.toInt() else Color.WHITE
+        val cursorColor = if (cursor.isError) 0xFFFF3855.toInt() else Color.WHITE
         val pipeW = max(3f, baseFontPx * 0.095f)
         val topY = baselineY - baseFontPx * 0.88f
         val botY = baselineY + baseFontPx * 0.18f
 
-        // Subtle cursor motion-trail ghost echoes on line jump (matches 00:05-00:06)
-        if (jumpTrailDx > 2f) {
+        if (cursor.jumpTrailDx > 2f) {
             fillPaint.shader = null
-            for (g in 1..3) {
-                val gx = cursorX - jumpTrailDx * (g * 0.32f)
-                val ga = (0.32f - g * 0.09f).coerceAtLeast(0.05f)
+            for (g in 1..4) {
+                val gx = cursor.worldX - cursor.jumpTrailDx * (g * 0.25f)
+                val ga = (0.34f - g * 0.075f).coerceAtLeast(0.04f)
                 fillPaint.color = Gfx.withAlpha(cursorColor, ga)
                 canvas.drawRoundRect(gx, topY, gx + pipeW, botY, pipeW * 0.4f, pipeW * 0.4f, fillPaint)
             }
         }
 
-        // Outer OLED cursor bloom
-        val glowStrength = (0.45f + 0.55f * coding.glowIntensity.coerceIn(0f, 1f))
+        val glowStrength = (0.48f + 0.52f * coding.glowIntensity.coerceIn(0f, 1f)) * (1f + 0.22f * rhythm.beatPulse)
+        val haloR = baseFontPx * (0.82f + 0.16f * rhythm.beatPulse)
         fillPaint.shader = RadialGradient(
-            cursorX + pipeW * 0.5f,
+            cursor.worldX + pipeW * 0.5f,
             (topY + botY) * 0.5f,
-            baseFontPx * 0.85f,
-            intArrayOf(Gfx.withAlpha(cursorColor, 0.55f * glowStrength), Color.TRANSPARENT),
+            haloR,
+            intArrayOf(Gfx.withAlpha(cursorColor, (0.56f * glowStrength).coerceAtMost(0.85f)), Color.TRANSPARENT),
             floatArrayOf(0f, 1f),
             Shader.TileMode.CLAMP,
         )
-        canvas.drawCircle(cursorX + pipeW * 0.5f, (topY + botY) * 0.5f, baseFontPx * 0.85f, fillPaint)
+        canvas.drawCircle(cursor.worldX + pipeW * 0.5f, (topY + botY) * 0.5f, haloR, fillPaint)
         fillPaint.shader = null
 
-        // Crisp luminous cursor core
         fillPaint.color = cursorColor
-        canvas.drawRoundRect(cursorX + 2f, topY, cursorX + 2f + pipeW, botY, pipeW * 0.45f, pipeW * 0.45f, fillPaint)
+        canvas.drawRoundRect(cursor.worldX + 2f, topY, cursor.worldX + 2f + pipeW, botY, pipeW * 0.45f, pipeW * 0.45f, fillPaint)
     }
 
     private fun drawWavyErrorSquiggle(
@@ -607,7 +634,7 @@ internal class TypographyCodingRenderer {
     }
 
     // =========================================================================
-    // TOP EDITOR CHROME, FUNCTION HEADER & BOTTOM CARGO TERMINAL
+    // TOP EDITOR CHROME, FUNCTION HEADER, CARGO TERMINAL & VIGNETTE
     // =========================================================================
     private fun drawEditorTopChrome(
         canvas: Canvas,
@@ -625,12 +652,10 @@ internal class TypographyCodingRenderer {
         uiPaint.clearShadowLayer()
         uiPaint.textSize = font
 
-        // Tab strip background
         fillPaint.shader = null
-        fillPaint.color = 0xAA0A0D14.toInt()
+        fillPaint.color = 0xAA090C14.toInt()
         canvas.drawRect(left, topY, left + width, topY + tabH, fillPaint)
 
-        // Active `.rs` tab with amber unsaved dot ● (matches 00:00)
         uiPaint.typeface = monoBold
         uiPaint.color = 0xCCFFFFFF.toInt()
         val tabLabel = "$slug.rs"
@@ -639,7 +664,6 @@ internal class TypographyCodingRenderer {
         fillPaint.color = 0xFFFACC15.toInt()
         canvas.drawCircle(left + font * 2.2f + tabW, topY + tabH * 0.52f, font * 0.22f, fillPaint)
 
-        // Breadcrumb below tab: `src > slug.rs > fn slug`
         val breadY = topY + tabH + font * 1.45f
         uiPaint.typeface = monoReg
         uiPaint.color = 0x709BB0D4
@@ -658,13 +682,11 @@ internal class TypographyCodingRenderer {
         typeName: String,
         baseFontPx: Float,
         codeFace: Typeface,
-        theme: CodingSyntaxTheme,
         alpha: Float,
     ) {
         textPaint.typeface = codeFace
         textPaint.textSize = baseFontPx * 0.96f
         textPaint.clearShadowLayer()
-
         val parts = listOf(
             "fn " to 0xFFB366FF.toInt(),
             slug to 0xFF38BDF8.toInt(),
@@ -689,13 +711,14 @@ internal class TypographyCodingRenderer {
         baseFontPx: Float,
         slug: String,
         activeRowNum: Int,
+        bpm: Int,
         monoBold: Typeface,
         monoReg: Typeface,
         theme: CodingSyntaxTheme,
     ) {
         val font = baseFontPx * 0.36f
         fillPaint.shader = null
-        fillPaint.color = 0xCC07090F.toInt()
+        fillPaint.color = 0xCC06080E.toInt()
         canvas.drawRect(left, topY, left + width, topY + baseFontPx * 3.8f, fillPaint)
         fillPaint.color = 0x24FFFFFF
         canvas.drawRect(left, topY, left + width, topY + 1.2f, fillPaint)
@@ -709,296 +732,51 @@ internal class TypographyCodingRenderer {
         uiPaint.color = 0x55FFFFFF
         canvas.drawText("OUTPUT     PROBLEMS", left + font * 8.2f, topY + font * 1.6f, uiPaint)
 
-        // Terminal lines (`$ cargo run`)
         val cmdY = topY + font * 3.4f
-        uiPaint.color = Gfx.withAlpha(theme.greenColor, 0.72f)
+        uiPaint.color = Gfx.withAlpha(theme.greenColor, 0.74f)
         canvas.drawText("valora/$slug (main*) $ ", left + font * 1.4f, cmdY, uiPaint)
         val promptW = uiPaint.measureText("valora/$slug (main*) $ ")
         uiPaint.color = 0xB8FFFFFF.toInt()
-        canvas.drawText("cargo run", left + font * 1.4f + promptW, cmdY, uiPaint)
+        canvas.drawText("cargo run --release", left + font * 1.4f + promptW, cmdY, uiPaint)
 
         uiPaint.color = 0x8094A8C8.toInt()
-        canvas.drawText("   Compiling $slug v1.0.0 (src/$slug.rs:$activeRowNum)", left + font * 1.4f, cmdY + font * 1.55f, uiPaint)
-        uiPaint.color = Gfx.withAlpha(theme.accentPinkColor, 0.70f)
-        canvas.drawText("   Running `target/release/$slug` — synced audio stream", left + font * 1.4f, cmdY + font * 3.0f, uiPaint)
+        canvas.drawText("   Compiling $slug v1.0.0 (src/$slug.rs:$activeRowNum · ${bpm} BPM)", left + font * 1.4f, cmdY + font * 1.55f, uiPaint)
+        uiPaint.color = Gfx.withAlpha(theme.accentPinkColor, 0.72f)
+        canvas.drawText("   Running `target/release/$slug` — kinetic sync active", left + font * 1.4f, cmdY + font * 3.0f, uiPaint)
     }
 
     private fun drawStudioVignette(canvas: Canvas, wf: Float, hf: Float, lighting: Float) {
-        val edgeDark = (0.94f - 0.10f * lighting).coerceIn(0.75f, 0.96f)
+        val edgeDark = (0.94f - 0.10f * lighting).coerceIn(0.76f, 0.96f)
         bgPaint.shader = RadialGradient(
             wf * 0.50f,
             hf * 0.50f,
             max(wf, hf) * 0.64f,
             intArrayOf(
                 Color.TRANSPARENT,
-                Gfx.withAlpha(0xFF000000.toInt(), 0.25f),
+                Gfx.withAlpha(0xFF000000.toInt(), 0.26f),
                 Gfx.withAlpha(0xFF000000.toInt(), edgeDark),
             ),
-            floatArrayOf(0.32f, 0.68f, 1f),
+            floatArrayOf(0.30f, 0.66f, 1f),
             Shader.TileMode.CLAMP,
         )
         canvas.drawRect(0f, 0f, wf, hf, bgPaint)
         bgPaint.shader = null
     }
 
-    // =========================================================================
-    // LYRIC-TO-RUST CODE FORMATTER (Deterministic & Timestamp-Preserving)
-    // =========================================================================
-    private fun ensureCodeLines(lines: List<SyncedLyricLine>, slug: String): List<CodeLine> {
-        var h = 17 * 31 + slug.hashCode()
-        for (l in lines) {
-            h = 31 * h + l.text.hashCode()
-            h = 31 * h + l.startMs.toInt()
-            h = 31 * h + l.endMs.toInt()
-        }
-        if (h == cachedLinesHash && cachedCodeLines.isNotEmpty()) return cachedCodeLines
-
-        val built = if (lines.isEmpty()) {
-            listOf(
-                CodeLine(
-                    lineIndex = 0,
-                    indentSpaces = 2,
-                    startMs = 0L,
-                    endMs = 60_000L,
-                    segments = listOf(
-                        CodeSegment(slug, ROLE_ORANGE, 0L, 600L),
-                        CodeSegment(".", ROLE_CYAN, 600L, 700L),
-                        CodeSegment("play", ROLE_PURPLE, 700L, 1200L),
-                        CodeSegment("(", ROLE_GOLD, 1200L, 1300L),
-                        CodeSegment("\"VALORA\"", ROLE_CYAN, 1300L, 2000L),
-                        CodeSegment(");", ROLE_GOLD, 2000L, 2200L),
-                    ),
-                ),
-            )
-        } else {
-            lines.mapIndexed { idx, line -> formatLyricLineAsRust(idx, line) }
-        }
-        cachedLinesHash = h
-        cachedCodeLines = built
-        return built
-    }
-
-    private fun formatLyricLineAsRust(index: Int, line: SyncedLyricLine): CodeLine {
-        val rawWords = extractTimedWords(line)
-        if (rawWords.isEmpty()) {
-            return CodeLine(index, 2, line.startMs, line.endMs, emptyList())
-        }
-
-        val segs = ArrayList<CodeSegment>(rawWords.size * 2 + 2)
-        val pattern = index % 4
-        val indent = if (pattern == 3) 4 else 2
-
-        fun cleanIdent(s: String): String = s.lowercase().replace(Regex("[^a-z0-9']+"), "").replace("'", "")
-            .ifBlank { "val" }
-
-        fun pascalIdent(s: String): String {
-            val c = cleanIdent(s)
-            return c.replaceFirstChar { it.uppercaseChar() }
-        }
-
-        when {
-            rawWords.size == 1 -> {
-                val w0 = rawWords[0]
-                val err = isErrorWord(w0.text)
-                segs.add(CodeSegment(cleanIdent(w0.text), if (err) ROLE_RED else ROLE_CYAN, w0.startMs, w0.endMs, isError = err))
-                segs.add(CodeSegment("();", ROLE_GOLD, w0.endMs - 30L, w0.endMs))
-            }
-
-            rawWords.size == 2 -> {
-                val (w0, w1) = rawWords
-                val err1 = isErrorWord(w1.text)
-                segs.add(CodeSegment(cleanIdent(w0.text), ROLE_ORANGE, w0.startMs, w0.endMs))
-                segs.add(CodeSegment(".", ROLE_PURPLE, w0.endMs - 20L, w1.startMs.coerceAtLeast(w0.endMs)))
-                segs.add(
-                    CodeSegment(
-                        cleanIdent(w1.text),
-                        if (err1) ROLE_RED else ROLE_GOLD,
-                        w1.startMs,
-                        w1.endMs,
-                        isError = err1,
-                        isSelectedBox = index % 5 == 3 && !err1,
-                    ),
-                )
-                segs.add(CodeSegment("();", ROLE_GOLD, w1.endMs - 30L, w1.endMs))
-            }
-
-            pattern == 0 -> {
-                // Pattern 0: `word0.word1_word2(word3_word4);` (like `pain.is_never(permanent);`)
-                val w0 = rawWords[0]
-                segs.add(CodeSegment(cleanIdent(w0.text), ROLE_ORANGE, w0.startMs, w0.endMs))
-                segs.add(CodeSegment(".", ROLE_PURPLE, w0.endMs - 20L, rawWords[1].startMs.coerceAtLeast(w0.endMs)))
-
-                val splitMid = (rawWords.size / 2).coerceIn(1, rawWords.size - 1)
-                for (i in 1 until splitMid) {
-                    val wi = rawWords[i]
-                    val prefix = if (i > 1) "_" else ""
-                    val err = isErrorWord(wi.text)
-                    segs.add(CodeSegment(prefix + cleanIdent(wi.text), if (err) ROLE_RED else ROLE_PURPLE, wi.startMs, wi.endMs, isError = err))
-                }
-                segs.add(CodeSegment("(", ROLE_GOLD, rawWords[splitMid].startMs - 20L, rawWords[splitMid].startMs))
-                for (i in splitMid until rawWords.size) {
-                    val wi = rawWords[i]
-                    val prefix = if (i > splitMid) "_" else ""
-                    val err = isErrorWord(wi.text)
-                    segs.add(CodeSegment(prefix + cleanIdent(wi.text), if (err) ROLE_RED else ROLE_TEAL, wi.startMs, wi.endMs, isError = err))
-                }
-                segs.add(CodeSegment(");", ROLE_GOLD, rawWords.last().endMs - 30L, rawWords.last().endMs))
-            }
-
-            pattern == 1 -> {
-                // Pattern 1: `word0(word1).word2_word3(word4);` (like `but(tonight).its_killing(me);`)
-                val w0 = rawWords[0]
-                val w1 = rawWords[1]
-                segs.add(CodeSegment(cleanIdent(w0.text), ROLE_PURPLE, w0.startMs, w0.endMs))
-                segs.add(CodeSegment("(", ROLE_GOLD, w1.startMs - 20L, w1.startMs))
-                segs.add(CodeSegment(cleanIdent(w1.text), ROLE_ORANGE, w1.startMs, w1.endMs))
-                segs.add(CodeSegment(").", ROLE_GOLD, w1.endMs - 20L, rawWords[2].startMs.coerceAtLeast(w1.endMs)))
-
-                val hasArg = rawWords.size >= 4
-                val methodEnd = if (hasArg) rawWords.size - 1 else rawWords.size
-                for (i in 2 until methodEnd) {
-                    val wi = rawWords[i]
-                    val prefix = if (i > 2) "_" else ""
-                    val err = isErrorWord(wi.text)
-                    segs.add(CodeSegment(prefix + cleanIdent(wi.text), if (err) ROLE_RED else ROLE_CYAN, wi.startMs, wi.endMs, isError = err))
-                }
-                if (hasArg) {
-                    val last = rawWords.last()
-                    val errLast = isErrorWord(last.text)
-                    segs.add(CodeSegment("(", ROLE_PURPLE, last.startMs - 20L, last.startMs))
-                    segs.add(CodeSegment(cleanIdent(last.text), if (errLast) ROLE_RED else ROLE_CYAN, last.startMs, last.endMs, isError = errLast))
-                    segs.add(CodeSegment(");", ROLE_PURPLE, last.endMs - 30L, last.endMs))
-                } else {
-                    segs.add(CodeSegment("();", ROLE_GOLD, rawWords.last().endMs - 30L, rawWords.last().endMs))
-                }
-            }
-
-            pattern == 2 -> {
-                // Pattern 2: `Word0::word1.word2(Word3);` (like `Perfect::house.with(RoseRed);`)
-                val w0 = rawWords[0]
-                val w1 = rawWords[1]
-                segs.add(CodeSegment(pascalIdent(w0.text), ROLE_TEAL, w0.startMs, w0.endMs))
-                segs.add(CodeSegment("::", ROLE_GOLD, w0.endMs - 20L, w1.startMs.coerceAtLeast(w0.endMs)))
-                segs.add(CodeSegment(cleanIdent(w1.text), ROLE_CYAN, w1.startMs, w1.endMs))
-                if (rawWords.size >= 3) {
-                    val w2 = rawWords[2]
-                    segs.add(CodeSegment(".", ROLE_PURPLE, w1.endMs - 15L, w2.startMs.coerceAtLeast(w1.endMs)))
-                    segs.add(CodeSegment(cleanIdent(w2.text), ROLE_PURPLE, w2.startMs, w2.endMs))
-                }
-                if (rawWords.size >= 4) {
-                    segs.add(CodeSegment("(", ROLE_GOLD, rawWords[3].startMs - 15L, rawWords[3].startMs))
-                    for (i in 3 until rawWords.size) {
-                        val wi = rawWords[i]
-                        val err = isErrorWord(wi.text)
-                        segs.add(CodeSegment(pascalIdent(wi.text), if (err) ROLE_RED else ROLE_GOLD, wi.startMs, wi.endMs, isError = err))
-                    }
-                    segs.add(CodeSegment(");", ROLE_GOLD, rawWords.last().endMs - 30L, rawWords.last().endMs))
-                } else {
-                    segs.add(CodeSegment(";", ROLE_GOLD, rawWords.last().endMs - 30L, rawWords.last().endMs))
-                }
-            }
-
-            else -> {
-                // Pattern 3: `    .word0_word1("Word2");` (like `.lonely("December");`)
-                val w0 = rawWords[0]
-                segs.add(CodeSegment(".", ROLE_GOLD, w0.startMs - 20L, w0.startMs))
-                for (i in 0 until rawWords.size - 1) {
-                    val wi = rawWords[i]
-                    val prefix = if (i > 0) "_" else ""
-                    val err = isErrorWord(wi.text)
-                    segs.add(CodeSegment(prefix + cleanIdent(wi.text), if (err) ROLE_RED else ROLE_CYAN, wi.startMs, wi.endMs, isError = err))
-                }
-                val last = rawWords.last()
-                segs.add(CodeSegment("(\"", ROLE_GOLD, last.startMs - 20L, last.startMs))
-                segs.add(
-                    CodeSegment(
-                        pascalIdent(last.text),
-                        ROLE_TEAL,
-                        last.startMs,
-                        last.endMs,
-                        isSelectedBox = index % 3 == 0,
-                    ),
-                )
-                segs.add(CodeSegment("\");", ROLE_GOLD, last.endMs - 30L, last.endMs))
-            }
-        }
-
-        return CodeLine(
-            lineIndex = index,
-            indentSpaces = indent,
-            startMs = line.startMs,
-            endMs = line.endMs.coerceAtLeast(line.startMs + 250L),
-            segments = segs,
-        )
-    }
-
-    private data class TimedWord(val text: String, val startMs: Long, val endMs: Long)
-
-    private fun extractTimedWords(line: SyncedLyricLine): List<TimedWord> {
-        if (line.words.isNotEmpty()) {
-            val list = ArrayList<TimedWord>(line.words.size)
-            for (w in line.words) {
-                val s = w.charStart.coerceIn(0, line.text.length)
-                val e = w.charEnd.coerceIn(s, line.text.length)
-                val tok = line.text.substring(s, e).trim()
-                if (tok.isNotEmpty()) {
-                    list.add(TimedWord(tok, w.startMs, w.endMs.coerceAtLeast(w.startMs + 80L)))
-                }
-            }
-            if (list.isNotEmpty()) return list
-        }
-        val parts = line.text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-        if (parts.isEmpty()) return emptyList()
-        val dur = (line.endMs - line.startMs).coerceAtLeast(350L).toFloat()
-        val span = dur * 0.88f
-        val weights = FloatArray(parts.size) { parts[it].length.toFloat().coerceAtLeast(1f) + 0.8f }
-        var sum = 0f
-        for (w in weights) sum += w
-        var acc = 0f
-        return List(parts.size) { i ->
-            val ws = line.startMs + (span * (acc / sum)).toLong()
-            acc += weights[i]
-            val we = (line.startMs + (span * (acc / sum)).toLong()).coerceAtLeast(ws + 80L)
-            TimedWord(parts[i], ws, we)
-        }
-    }
-
-    private fun computeCursorWorldX(
-        line: CodeLine,
-        songPosMs: Long,
-        indentUnitPx: Float,
-        typingBoost: Float,
-    ): Pair<Float, Boolean> {
-        var x = line.indentSpaces * indentUnitPx
-        var err = false
-        for (seg in line.segments) {
-            if (songPosMs < seg.startMs) break
-            val segDur = (seg.endMs - seg.startMs).coerceAtLeast(65L).toFloat()
-            val elapsed = (songPosMs - seg.startMs).coerceAtLeast(0L).toFloat()
-            val typeWindow = (segDur * (0.72f / typingBoost)).coerceIn(32f, segDur)
-            val frac = (elapsed / typeWindow).coerceIn(0f, 1f)
-            val count = max(1, (seg.text.length * frac).roundToInt().coerceIn(1, seg.text.length))
-            val vis = seg.text.substring(0, count)
-            x += textPaint.measureText(vis)
-            err = seg.isError
-        }
-        return x to err
-    }
-
     private fun resolveSegmentColor(
-        seg: CodeSegment,
+        seg: CodingKineticEngine.CodeSegment,
         isCurrentSeg: Boolean,
         coding: TypographyCodingConfig,
         theme: CodingSyntaxTheme,
     ): Int {
         if (seg.isError) return 0xFFFF2E4C.toInt()
         val paletteColor = when (seg.role) {
-            ROLE_ORANGE -> 0xFFFF9E2C.toInt()
-            ROLE_PURPLE -> theme.purpleColor
-            ROLE_TEAL -> theme.greenColor
-            ROLE_CYAN -> theme.keywordColor
-            ROLE_GOLD -> theme.stringColor
-            ROLE_RED -> 0xFFFF2E4C.toInt()
+            CodingKineticEngine.ROLE_ORANGE -> 0xFFFF9E2C.toInt()
+            CodingKineticEngine.ROLE_PURPLE -> theme.purpleColor
+            CodingKineticEngine.ROLE_TEAL -> theme.greenColor
+            CodingKineticEngine.ROLE_CYAN -> theme.keywordColor
+            CodingKineticEngine.ROLE_GOLD -> theme.stringColor
+            CodingKineticEngine.ROLE_RED -> 0xFFFF2E4C.toInt()
             else -> coding.textColor
         }
         return if (isCurrentSeg && coding.activeWordColor != CodingColorOption.CYAN.argb) {
@@ -1008,7 +786,15 @@ internal class TypographyCodingRenderer {
         }
     }
 
-    private fun ensureTypefaces(context: Context, font: StudioFont) {
+    private fun blendRgb(from: Int, to: Int, t: Float): Int {
+        val f = t.coerceIn(0f, 1f)
+        val r = (Color.red(from) + (Color.red(to) - Color.red(from)) * f).roundToInt().coerceIn(0, 255)
+        val g = (Color.green(from) + (Color.green(to) - Color.green(from)) * f).roundToInt().coerceIn(0, 255)
+        val b = (Color.blue(from) + (Color.blue(to) - Color.blue(from)) * f).roundToInt().coerceIn(0, 255)
+        return Color.rgb(r, g, b)
+    }
+
+    private fun ensureTypefaces(context: Context, font: StudioFont, weight: Int) {
         if (cachedMonoBold == null) {
             cachedMonoBold = runCatching { Gfx.font(context, "jetbrains_mono", 700, false) }
                 .getOrDefault(Typeface.MONOSPACE)
@@ -1017,29 +803,13 @@ internal class TypographyCodingRenderer {
             cachedMonoReg = runCatching { Gfx.font(context, "jetbrains_mono", 500, false) }
                 .getOrDefault(Typeface.MONOSPACE)
         }
-        if (cachedFont != font || cachedCodeFace == null) {
+        val safeWeight = weight.coerceIn(400, 800)
+        if (cachedFont != font || cachedFontWeight != safeWeight || cachedCodeFace == null) {
             cachedFont = font
-            cachedCodeFace = runCatching { font.typeface(context) }
+            cachedFontWeight = safeWeight
+            cachedCodeFace = runCatching { Gfx.font(context, font.resName, safeWeight, font.italic) }
                 .getOrDefault(cachedMonoBold ?: Typeface.MONOSPACE)
         }
-    }
-
-    private fun findActiveCodeLineIndex(lines: List<CodeLine>, songPosMs: Long): Int {
-        if (lines.isEmpty()) return -1
-        var best = -1
-        for (i in lines.indices) {
-            if (lines[i].startMs <= songPosMs) {
-                best = i
-            } else {
-                break
-            }
-        }
-        return best
-    }
-
-    private fun isErrorWord(word: String): Boolean {
-        val c = word.lowercase().trim { !it.isLetterOrDigit() }
-        return c in ERROR_WORDS
     }
 
     private fun buildSlug(title: String): String =
@@ -1048,28 +818,5 @@ internal class TypographyCodingRenderer {
     private fun buildPascalType(raw: String): String {
         val first = raw.split(Regex("[^A-Za-z0-9]+")).firstOrNull { it.isNotBlank() } ?: "Sound"
         return first.lowercase().replaceFirstChar { it.uppercaseChar() }.take(14)
-    }
-
-    private fun easeCubicOut(t: Float): Float {
-        val x = t.coerceIn(0f, 1f)
-        val inv = 1f - x
-        return 1f - inv * inv * inv
-    }
-
-    private fun lerp(a: Float, b: Float, t: Float): Float = a + (b - a) * t
-
-    companion object {
-        private const val ROLE_ORANGE = 1
-        private const val ROLE_PURPLE = 2
-        private const val ROLE_TEAL = 3
-        private const val ROLE_CYAN = 4
-        private const val ROLE_GOLD = 5
-        private const val ROLE_RED = 6
-
-        private val ERROR_WORDS = setOf(
-            "killing", "kill", "pain", "torture", "passed", "red", "rosered", "blood", "cry",
-            "hurt", "broken", "die", "dead", "burn", "flames", "insane", "wrong", "hate",
-            "luka", "sakit", "hancur", "hilang", "pergi", "tangis", "mati", "benci",
-        )
     }
 }
