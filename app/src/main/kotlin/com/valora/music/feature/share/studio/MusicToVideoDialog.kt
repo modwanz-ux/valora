@@ -35,14 +35,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
@@ -944,7 +936,7 @@ fun MusicToVideoDialog(
                         StudioFontGrid(selected = config.font) { config = config.copy(font = it) }
                     }
 
-                    // ANIMASI LIRIK (100 Pilihan: 50 Gaya iPhone + 50 Premium)
+                    // ANIMASI LIRIK (3 Pilihan Independen: Referensi 1, Referensi 2, Referensi 3)
                     StudioSectionCard("ANIMASI LIRIK") {
                         LyricAnimationPickerCard(
                             selectedId = config.lyricAnimationId,
@@ -2282,254 +2274,28 @@ private fun LyricAnimationPickerCard(
     selectedId: String,
     onSelect: (String) -> Unit,
 ) {
-    var filterTab by remember { mutableIntStateOf(0) } // 0 = Semua, 1 = Gaya iPhone (1), 2 = Referensi (99)
-    var searchQuery by remember { mutableStateOf("") }
-
     val selectedSpec = remember(selectedId) { LyricAnimations.byId(selectedId) }
 
-    val filtered = remember(filterTab, searchQuery) {
-        val base = when (filterTab) {
-            1 -> LyricAnimations.iphonePresets
-            2 -> LyricAnimations.referencePresets
-            else -> LyricAnimations.all
-        }
-        val q = searchQuery.trim().lowercase()
-        if (q.isEmpty()) base
-        else base.filter { spec ->
-            spec.label.lowercase().contains(q) ||
-                spec.category.label.lowercase().contains(q) ||
-                spec.index.toString() == q
-        }
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        // Active preset status bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF17191E))
-                .border(1.dp, Color(0xFF2B2E36), RoundedCornerShape(12.dp))
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f),
-            ) {
-                val activeDotColor = remember(selectedSpec.id) {
-                    val raw = when {
-                        selectedSpec.glowColor != android.graphics.Color.BLACK -> selectedSpec.glowColor
-                        selectedSpec.sungColor != android.graphics.Color.WHITE -> selectedSpec.sungColor
-                        else -> selectedSpec.highlightColor
-                    }
-                    Color(raw)
-                }
-                Box(
-                    modifier = Modifier
-                        .size(9.dp)
-                        .clip(CircleShape)
-                        .background(activeDotColor),
-                )
-                Text(
-                    text = "#${selectedSpec.index} · ${selectedSpec.label}",
-                    color = Color.White,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            val isIphone = selectedSpec.category == LyricAnimCategory.IPHONE
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(if (isIphone) Color(0x2660A5FA) else Color(0x33F59E0B))
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
-            ) {
-                Text(
-                    text = selectedSpec.category.label,
-                    color = if (isIphone) Color(0xFF93C5FD) else Color(0xFFFCD34D),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-        }
-
-        // Compact search input
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF17191E))
-                .border(1.dp, Color(0xFF2B2E36), RoundedCornerShape(12.dp))
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Search,
-                contentDescription = null,
-                tint = Color(0x88FFFFFF),
-                modifier = Modifier.size(16.dp),
-            )
-            Box(modifier = Modifier.weight(1f)) {
-                if (searchQuery.isEmpty()) {
-                    Text(
-                        text = "Cari animasi (iPhone, Mesin Ketik, Karaoke...)",
-                        color = Color(0x66FFFFFF),
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                BasicTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    singleLine = true,
-                    textStyle = TextStyle(
-                        color = Color.White,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                    ),
-                    cursorBrush = SolidColor(Color.White),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            if (searchQuery.isNotEmpty()) {
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = "Hapus pencarian",
-                    tint = Color(0xAAFFFFFF),
-                    modifier = Modifier
-                        .size(16.dp)
-                        .clickable { searchQuery = "" },
-                )
-            }
-        }
-
-        // 3 Filter tabs: Semua (100), iPhone (1), Referensi (99)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            StudioPillButton(
-                text = "Semua (${LyricAnimations.all.size})",
-                selected = filterTab == 0,
-                modifier = Modifier.weight(1f),
-                onClick = { filterTab = 0 },
-            )
-            StudioPillButton(
-                text = "iPhone (${LyricAnimations.iphonePresets.size})",
-                selected = filterTab == 1,
-                modifier = Modifier.weight(1f),
-                onClick = { filterTab = 1 },
-            )
-            StudioPillButton(
-                text = "Referensi (${LyricAnimations.referencePresets.size})",
-                selected = filterTab == 2,
-                modifier = Modifier.weight(1f),
-                onClick = { filterTab = 2 },
-            )
-        }
-
-        // Fixed-height 2-column LazyVerticalGrid (smooth 60fps & safe inside verticalScroll)
-        if (filtered.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(84.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFF17191E)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "Animasi tidak ditemukan",
-                    color = Color(0x88FFFFFF),
-                    fontSize = 12.sp,
+            LyricAnimations.all.forEach { spec ->
+                StudioPillButton(
+                    text = spec.label,
+                    selected = spec.id == selectedSpec.id,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onSelect(spec.id) },
                 )
             }
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(244.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(items = filtered, key = { it.id }) { spec ->
-                    val isSelected = spec.id == selectedSpec.id
-                    val isIphone = spec.category == LyricAnimCategory.IPHONE
-                    val accentColor = remember(spec.id) {
-                        val raw = when {
-                            spec.glowColor != android.graphics.Color.BLACK -> spec.glowColor
-                            spec.sungColor != android.graphics.Color.WHITE -> spec.sungColor
-                            else -> spec.highlightColor
-                        }
-                        Color(raw)
-                    }
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (isSelected) Color.White else Color(0xFF1A1C21))
-                            .border(
-                                width = 1.dp,
-                                color = if (isSelected) Color.White else Color(0xFF2B2E36),
-                                shape = RoundedCornerShape(12.dp),
-                            )
-                            .clickable { onSelect(spec.id) }
-                            .padding(horizontal = 10.dp, vertical = 9.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(if (isSelected) Color.Black else accentColor),
-                                )
-                                Text(
-                                    text = "#${spec.index}",
-                                    color = if (isSelected) Color(0xAA000000) else Color(0x88FFFFFF),
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                            Text(
-                                text = if (isIphone) "iPhone" else "Referensi",
-                                color = when {
-                                    isSelected -> Color(0xAA000000)
-                                    isIphone -> Color(0xFF93C5FD)
-                                    else -> Color(0xFFFCD34D)
-                                },
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                        Text(
-                            text = spec.label,
-                            color = if (isSelected) Color.Black else Color.White,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
         }
+        Text(
+            text = selectedSpec.subtitle,
+            color = Color(0x99FFFFFF),
+            fontSize = 11.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
