@@ -1,42 +1,41 @@
 package com.valora.music.feature.share.studio
 
 import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.pow
 import kotlin.math.sin
 
 /**
- * Deterministic Music & Rhythm Analysis module for Typography Coding.
+ * Deterministic Music & Rhythm Analysis module for Typography Coding (v43 Smooth Calibration).
  *
- * Estimates beat tempo, rhythmic pulse, vocal intensity, phrase energy (calm vs. dense/climax),
- * and instrumental transitions directly from the song's synced lyric cadence and timestamps so
- * both Live Preview and Full HD MP4 export produce frame-identical musical responsiveness.
+ * Calibrated specifically for silky-smooth macro camera flow matching the reference aesthetic:
+ * - No aggressive per-line camera yo-yo zoom-outs on consecutive lyric lines.
+ * - `transitionFactor` rises gently ONLY during genuine instrumental pauses (> 900 ms) so
+ *   the camera stays intimately locked on the active line during singing.
+ * - Soft, musical beat/groove curves scaled smoothly to song tempo (ballad vs. upbeat).
  */
 internal class CodingRhythmAnalyzer {
 
     data class RhythmFrame(
-        /** Sharp percussive beat impulse [0..1] peaking right on each beat downbeat. */
+        /** Soft musical beat pulse [0..1] peaking smoothly on downbeats. */
         val beatPulse: Float,
         /** Smooth continuous sinusoidal groove wave [-1..+1] synchronized to estimated tempo. */
         val grooveWave: Float,
         /** Normalized vocal intensity [0..1] (high while actively singing, low in instrumental gaps). */
         val vocalIntensity: Float,
-        /** Phrase energy [0..1] derived from word/syllable density (soft verse vs. energetic chorus). */
+        /** Phrase energy [0..1] derived from word/syllable density (soft ballad vs. energetic chorus). */
         val phraseEnergy: Float,
         /** True during high-density energetic passages / climax phrases. */
         val isClimax: Boolean,
-        /** Smooth transition factor [0..1] rising during gaps between lines or verses. */
+        /** Gentle pull-back factor [0..1] rising ONLY on genuine instrumental pauses (> 900 ms). */
         val transitionFactor: Float,
-        /** Estimated tempo in BPM (clamped to realistic musical range 78..152 BPM). */
+        /** Estimated tempo in BPM (clamped to realistic musical range 72..148 BPM). */
         val estimatedBpm: Float,
     )
 
     private var cachedHash = 0
-    private var cachedBpm = 112f
+    private var cachedBpm = 104f
     private var cachedLineEnergies = FloatArray(0)
 
     fun analyze(
@@ -50,62 +49,72 @@ internal class CodingRhythmAnalyzer {
 
         val strength = if (beatSyncEnabled) beatSyncStrength.coerceIn(0f, 1.3f) else 0f
         val bpm = cachedBpm
-        val beatPeriodMs = (60_000f / bpm).coerceAtLeast(350f)
+        val beatPeriodMs = (60_000f / bpm).coerceAtLeast(380f)
 
         // Phase aligned to first lyric start so beats naturally land on musical bars
         val phaseOriginMs = lines.firstOrNull()?.startMs ?: 0L
         val relMs = (songPosMs - phaseOriginMs).coerceAtLeast(0L).toFloat()
         val beatCycle = (relMs % beatPeriodMs) / beatPeriodMs // [0..1)
-        val rawBeatPulse = exp(-beatCycle * 5.8f) // crisp attack, natural musical decay
+        // Smooth rounded attack instead of harsh spike so motion never jerks
+        val attackBlend = min(1f, beatCycle / 0.08f)
+        val rawBeatPulse = attackBlend * exp(-beatCycle * 4.4f)
         val grooveWave = sin((relMs / beatPeriodMs) * (2.0 * PI)).toFloat()
 
-        // Vocal & phrase energy analysis
         val vocalIntensity: Float
         val phraseEnergy: Float
         val transitionFactor: Float
 
         if (activeIdx in lines.indices) {
             val line = lines[activeIdx]
-            val lineDur = (line.endMs - line.startMs).coerceAtLeast(300L).toFloat()
+            val lineDur = (line.endMs - line.startMs).coerceAtLeast(350L).toFloat()
             val posInLine = (songPosMs - line.startMs).toFloat()
             val insideLine = songPosMs in line.startMs..line.endMs
 
-            // Smooth attack & release on vocal intensity
             vocalIntensity = when {
-                posInLine < 0f -> 0.15f
+                posInLine < 0f -> 0.18f
                 insideLine -> {
-                    val attack = (posInLine / min(180f, lineDur * 0.25f)).coerceIn(0f, 1f)
-                    val release = ((line.endMs - songPosMs).toFloat() / min(220f, lineDur * 0.25f)).coerceIn(0f, 1f)
-                    (0.35f + 0.65f * min(attack, release)).coerceIn(0.25f, 1f)
+                    val attack = easeCubicOut((posInLine / min(260f, lineDur * 0.28f)).coerceIn(0f, 1f))
+                    val release = easeCubicOut(((line.endMs - songPosMs).toFloat() / min(280f, lineDur * 0.28f)).coerceIn(0f, 1f))
+                    (0.40f + 0.60f * min(attack, release)).coerceIn(0.28f, 1f)
                 }
                 else -> {
                     val afterEnd = (songPosMs - line.endMs).toFloat()
-                    (0.35f * exp(-afterEnd / 320f)).coerceIn(0.12f, 0.35f)
+                    (0.40f * exp(-afterEnd / 460f)).coerceIn(0.14f, 0.40f)
                 }
             }
 
-            phraseEnergy = if (activeIdx < cachedLineEnergies.size) cachedLineEnergies[activeIdx] else 0.55f
+            phraseEnergy = if (activeIdx < cachedLineEnergies.size) cachedLineEnergies[activeIdx] else 0.50f
 
-            // Transition factor rises smoothly at line boundaries and instrumental pauses
+            // ONLY pull back gently during genuine instrumental pauses (> 900 ms) or outro.
+            // Never whip the camera out between normal consecutive lyric lines!
             val nextStart = if (activeIdx < lines.lastIndex) lines[activeIdx + 1].startMs else Long.MAX_VALUE
-            val gapAfter = if (nextStart < Long.MAX_VALUE) (nextStart - line.endMs).coerceAtLeast(0L) else 1500L
-            val entryPull = (1f - easeCubicOut((posInLine / 340f).coerceIn(0f, 1f))) * 0.85f
-            val endLead = if (songPosMs > line.endMs - 220L) {
-                val t = ((songPosMs - (line.endMs - 220L)).toFloat() / (220f + min(gapAfter.toFloat(), 450f))).coerceIn(0f, 1f)
-                easeCubicOut(t) * if (gapAfter > 500L) 1.0f else 0.65f
+            val gapAfter = if (nextStart < Long.MAX_VALUE) (nextStart - line.endMs).coerceAtLeast(0L) else 2400L
+
+            transitionFactor = if (gapAfter > 900L && songPosMs > line.endMs) {
+                val intoGap = (songPosMs - line.endMs).toFloat()
+                val timeUntilNext = if (nextStart < Long.MAX_VALUE) (nextStart - songPosMs).toFloat() else 9999f
+                val rise = easeCubicOut((intoGap / 550f).coerceIn(0f, 1f))
+                val settle = easeCubicOut((timeUntilNext / 550f).coerceIn(0f, 1f))
+                val gapStrength = ((gapAfter - 900f) / 1400f).coerceIn(0.18f, 0.72f)
+                (min(rise, settle) * gapStrength).coerceIn(0f, 0.72f)
             } else {
                 0f
             }
-            transitionFactor = max(entryPull, endLead).coerceIn(0f, 1f)
         } else {
-            vocalIntensity = 0.20f
-            phraseEnergy = 0.38f
-            transitionFactor = 0.80f
+            // Intro before the very first lyric line: calm, gentle establishing framing
+            vocalIntensity = 0.22f
+            phraseEnergy = 0.32f
+            val firstStart = lines.firstOrNull()?.startMs ?: 0L
+            val untilFirst = (firstStart - songPosMs).coerceAtLeast(0L).toFloat()
+            transitionFactor = if (firstStart > 0L) {
+                easeCubicOut((untilFirst / 900f).coerceIn(0f, 1f)) * 0.65f
+            } else {
+                0f
+            }
         }
 
-        // Climax detection: dense energetic phrase during active singing
-        val isClimax = phraseEnergy >= 0.68f && vocalIntensity >= 0.55f
-        val effectiveBeat = (rawBeatPulse * (0.45f + 0.55f * phraseEnergy) * strength).coerceIn(0f, 1.2f)
+        val isClimax = phraseEnergy >= 0.70f && vocalIntensity >= 0.58f
+        val effectiveBeat = (rawBeatPulse * (0.40f + 0.60f * phraseEnergy) * strength).coerceIn(0f, 1.0f)
 
         return RhythmFrame(
             beatPulse = effectiveBeat,
@@ -129,12 +138,11 @@ internal class CodingRhythmAnalyzer {
         cachedHash = h
 
         if (lines.isEmpty()) {
-            cachedBpm = 112f
+            cachedBpm = 104f
             cachedLineEnergies = FloatArray(0)
             return
         }
 
-        // Estimate natural musical cadence from inter-line intervals & word density
         var wordRateSum = 0f
         var validCount = 0
         val energies = FloatArray(lines.size)
@@ -142,22 +150,20 @@ internal class CodingRhythmAnalyzer {
             val l = lines[i]
             val durSec = ((l.endMs - l.startMs).coerceAtLeast(350L)) / 1000f
             val wordCount = l.text.trim().split(Regex("\\s+")).count { it.isNotEmpty() }.coerceAtLeast(1)
-            val wps = (wordCount / durSec).coerceIn(0.6f, 6.5f)
+            val wps = (wordCount / durSec).coerceIn(0.6f, 6.2f)
             wordRateSum += wps
             validCount++
-            // Normalize words-per-second into [0.22..1.0] phrase energy
-            energies[i] = ((wps - 1.0f) / 3.4f).coerceIn(0.22f, 1.0f)
+            energies[i] = ((wps - 1.0f) / 3.4f).coerceIn(0.20f, 1.0f)
         }
-        // Smooth adjacent phrase energies so verses/choruses flow organically
         for (i in energies.indices) {
             val prev = if (i > 0) energies[i - 1] else energies[i]
             val next = if (i < energies.lastIndex) energies[i + 1] else energies[i]
-            energies[i] = (prev * 0.2f + energies[i] * 0.6f + next * 0.2f).coerceIn(0.22f, 1.0f)
+            energies[i] = (prev * 0.22f + energies[i] * 0.56f + next * 0.22f).coerceIn(0.20f, 1.0f)
         }
         cachedLineEnergies = energies
 
-        val avgWps = if (validCount > 0) wordRateSum / validCount else 2.4f
-        cachedBpm = (82f + avgWps * 14.5f).coerceIn(84f, 148f)
+        val avgWps = if (validCount > 0) wordRateSum / validCount else 2.2f
+        cachedBpm = (76f + avgWps * 14.0f).coerceIn(76f, 144f)
     }
 
     private fun easeCubicOut(t: Float): Float {

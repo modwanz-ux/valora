@@ -117,8 +117,8 @@ internal class TypographyCodingRenderer {
         }
 
         // World typography metrics (adaptive for 9:16, 1:1, and 16:9)
-        val baseFontPx = (minDim * 0.072f * coding.fontSizeScale.coerceIn(0.70f, 1.45f)).coerceIn(18f, 96f)
-        val lineStepY = (baseFontPx * coding.lineSpacing.coerceIn(1.05f, 1.75f) * 1.18f).coerceAtLeast(baseFontPx * 1.35f)
+        val baseFontPx = (minDim * 0.064f * coding.fontSizeScale.coerceIn(0.70f, 1.45f)).coerceIn(16f, 88f)
+        val lineStepY = (baseFontPx * coding.lineSpacing.coerceIn(1.05f, 1.75f) * 1.24f).coerceAtLeast(baseFontPx * 1.40f)
         val indentUnitPx = baseFontPx * 0.60f
 
         textPaint.typeface = codeFace
@@ -147,8 +147,8 @@ internal class TypographyCodingRenderer {
             textPaint = textPaint,
         )
 
-        val focusScreenX = wf * (0.54f + coding.lyricsOffsetX * 0.72f + coding.panelOffsetX * 0.50f)
-        val focusScreenY = hf * (0.51f + coding.lyricsOffsetY * 0.72f + coding.panelOffsetY * 0.50f)
+        val focusScreenX = wf * (0.48f + coding.lyricsOffsetX * 0.72f + coding.panelOffsetX * 0.50f)
+        val focusScreenY = hf * (0.52f + coding.lyricsOffsetY * 0.72f + coding.panelOffsetY * 0.50f)
 
         // 5. Apply Real 3D Perspective Camera Projection (`android.graphics.Camera`)
         canvas.save()
@@ -219,9 +219,9 @@ internal class TypographyCodingRenderer {
                     worldRight,
                     barTop,
                     intArrayOf(
-                        Gfx.withAlpha(0xFF0C111C.toInt(), panelAlpha * 0.82f),
-                        Gfx.withAlpha(0xFF172034.toInt(), panelAlpha * (0.92f + 0.08f * rhythm.beatPulse)),
-                        Gfx.withAlpha(0xFF0C111C.toInt(), panelAlpha * 0.68f),
+                        Gfx.withAlpha(0xFF070A12.toInt(), panelAlpha * 0.68f),
+                        Gfx.withAlpha(0xFF121B2E.toInt(), panelAlpha * (0.78f + 0.06f * rhythm.beatPulse)),
+                        Gfx.withAlpha(0xFF060910.toInt(), panelAlpha * 0.55f),
                     ),
                     floatArrayOf(0f, 0.45f, 1f),
                     Shader.TileMode.CLAMP,
@@ -229,9 +229,8 @@ internal class TypographyCodingRenderer {
                 canvas.drawRect(worldLeft, barTop, worldRight, barBot, fillPaint)
                 fillPaint.shader = null
 
-                fillPaint.color = 0x22FFFFFF
+                fillPaint.color = 0x0AFFFFFF
                 canvas.drawRect(worldLeft, barTop, worldRight, barTop + 1f, fillPaint)
-                canvas.drawRect(worldLeft, barBot - 1f, worldRight, barBot, fillPaint)
             }
 
             // Left line numbers & neon-green git diff gutter bar
@@ -325,7 +324,7 @@ internal class TypographyCodingRenderer {
         }
 
         // 9. Bottom Cargo Terminal Strip (`TERMINAL | OUTPUT | PROBLEMS`, revealed on camera pull-back)
-        val terminalTopY = (max(activeIdx, 0) + 2.35f) * lineStepY
+        val terminalTopY = (max(activeIdx, 0) + 3.10f) * lineStepY
         drawBottomCargoTerminal(
             canvas = canvas,
             left = -baseFontPx * 1.85f,
@@ -524,7 +523,7 @@ internal class TypographyCodingRenderer {
         rhythm: CodingRhythmAnalyzer.RhythmFrame,
         cursor: CodingKineticEngine.CursorSnapshot,
     ) {
-        val reflectAlpha = (0.20f + 0.12f * coding.glowIntensity.coerceIn(0f, 1f)).coerceIn(0.10f, 0.34f)
+        val reflectAlpha = (0.18f + 0.11f * coding.glowIntensity.coerceIn(0f, 1f)).coerceIn(0.10f, 0.30f)
         val mirrorAxisY = baselineY + baseFontPx * 0.28f
 
         canvas.save()
