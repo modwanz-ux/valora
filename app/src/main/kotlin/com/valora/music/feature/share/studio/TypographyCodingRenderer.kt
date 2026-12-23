@@ -763,7 +763,7 @@ internal class TypographyCodingRenderer {
             val w = weight.coerceIn(400, 800)
             cachedCodeFace = when (font) {
                 StudioFont.MONO -> runCatching { Gfx.font(context, "jetbrains_mono", w, false) }.getOrDefault(Typeface.MONOSPACE)
-                else -> runCatching { Gfx.font(context, font.family, w, false) }.getOrDefault(cachedMonoBold ?: Typeface.MONOSPACE)
+                else -> runCatching { Gfx.font(context, font.resName, w, font.italic) }.getOrDefault(cachedMonoBold ?: Typeface.MONOSPACE)
             }
             cachedFont = font
             cachedFontWeight = w
