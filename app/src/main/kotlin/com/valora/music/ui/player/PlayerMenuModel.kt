@@ -18,7 +18,6 @@ internal enum class PlayerMenuEntry {
     ARTIST,
     COPY_LINK,
     POSTER,
-    LISTEN_TOGETHER,
     EQUALIZER,
     STYLE,
     TEMPO,
@@ -71,7 +70,7 @@ internal data class PlayerMenuState(
 
     companion object {
         val PALETTE = listOf(PlayerMenuEntry.PLAYLIST, PlayerMenuEntry.SHARE, PlayerMenuEntry.RADIO, PlayerMenuEntry.TIMER)
-        val SONG_ROWS = listOf(PlayerMenuEntry.ALBUM, PlayerMenuEntry.ARTIST, PlayerMenuEntry.COPY_LINK, PlayerMenuEntry.POSTER, PlayerMenuEntry.LISTEN_TOGETHER)
+        val SONG_ROWS = listOf(PlayerMenuEntry.ALBUM, PlayerMenuEntry.ARTIST, PlayerMenuEntry.COPY_LINK, PlayerMenuEntry.POSTER)
         val SOUND_ROWS = listOf(PlayerMenuEntry.EQUALIZER, PlayerMenuEntry.STYLE, PlayerMenuEntry.TEMPO, PlayerMenuEntry.AMBIENT, PlayerMenuEntry.SYSTEM_EQ)
         val LAST_ROW = listOf(PlayerMenuEntry.MORE)
 
@@ -96,7 +95,6 @@ internal object PlayerMenuIcons {
             PlayerMenuEntry.ARTIST -> "artist"
             PlayerMenuEntry.COPY_LINK -> "link"
             PlayerMenuEntry.POSTER -> "image"
-            PlayerMenuEntry.LISTEN_TOGETHER -> "people"
             PlayerMenuEntry.EQUALIZER -> "equalizer"
             PlayerMenuEntry.STYLE -> "sparkles"
             PlayerMenuEntry.TEMPO -> "speed"
@@ -108,7 +106,7 @@ internal object PlayerMenuIcons {
 
 /** The ids of the feature actions the menu places itself; any other player action of a feature gets a row of its own. */
 internal val PlayerMenuKnownActions: Set<String> =
-    setOf("sleep_timer", "tempo", "equalizer", "sound_style", "system_equalizer", "ambient", "poster", "share_song_card", "share_video", "listen_together")
+    setOf("sleep_timer", "tempo", "equalizer", "sound_style", "system_equalizer", "ambient", "poster", "share_song_card", "share_video")
 
 /** The words the menu writes from live values. */
 internal object PlayerMenuText {

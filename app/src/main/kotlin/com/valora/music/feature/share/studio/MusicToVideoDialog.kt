@@ -772,44 +772,64 @@ fun MusicToVideoDialog(
                                 },
                                 modifier = Modifier.weight(1f),
                             )
-                            val frameStepMs = (1000L / config.exportFps.coerceAtLeast(24)).coerceAtLeast(16L)
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF1F222A))
-                                    .clickable {
-                                        if (previewPlaying) {
-                                            previewPlayer.pause()
-                                            previewPlaying = false
+                            fun jumpPreview(forward: Boolean) {
+                                val curRelMs = previewPosState.longValue.coerceIn(0L, clipLenMs)
+                                val curAbsMs = clipStartMs + curRelMs
+                                val targetRelMs = if (syncedLines.isNotEmpty()) {
+                                    if (forward) {
+                                        val nextLine = syncedLines.firstOrNull { line ->
+                                            line.startMs > curAbsMs + 250L && line.startMs < clipEndMs
                                         }
-                                        val nextPos = (previewPosState.longValue - frameStepMs).coerceAtLeast(0L)
-                                        previewPosState.longValue = nextPos
-                                        previewPlayer.seekTo(nextPos)
-                                        configVersionState.intValue++
-                                    },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(Icons.Rounded.SkipPrevious, contentDescription = "Mundur 1 frame", tint = Color.White, modifier = Modifier.size(17.dp))
+                                        if (nextLine != null) {
+                                            (nextLine.startMs - clipStartMs).coerceIn(0L, clipLenMs)
+                                        } else {
+                                            (curRelMs + 5_000L).coerceAtMost(clipLenMs)
+                                        }
+                                    } else {
+                                        val prevLine = syncedLines.lastOrNull { line ->
+                                            line.startMs >= clipStartMs && line.startMs < curAbsMs - 800L
+                                        }
+                                        if (prevLine != null) {
+                                            (prevLine.startMs - clipStartMs).coerceIn(0L, clipLenMs)
+                                        } else {
+                                            (curRelMs - 5_000L).coerceAtLeast(0L)
+                                        }
+                                    }
+                                } else {
+                                    if (forward) {
+                                        (curRelMs + 5_000L).coerceAtMost(clipLenMs)
+                                    } else {
+                                        (curRelMs - 5_000L).coerceAtLeast(0L)
+                                    }
+                                }
+                                previewPosState.longValue = targetRelMs
+                                runCatching {
+                                    if (previewPlayer.playbackState == Player.STATE_IDLE) {
+                                        previewPlayer.prepare()
+                                    }
+                                    previewPlayer.seekTo(targetRelMs)
+                                }
+                                if (!previewPlaying) configVersionState.intValue++
                             }
                             Box(
                                 modifier = Modifier
-                                    .size(32.dp)
+                                    .size(34.dp)
                                     .clip(CircleShape)
                                     .background(Color(0xFF1F222A))
-                                    .clickable {
-                                        if (previewPlaying) {
-                                            previewPlayer.pause()
-                                            previewPlaying = false
-                                        }
-                                        val nextPos = (previewPosState.longValue + frameStepMs).coerceAtMost(clipLenMs)
-                                        previewPosState.longValue = nextPos
-                                        previewPlayer.seekTo(nextPos)
-                                        configVersionState.intValue++
-                                    },
+                                    .clickable { jumpPreview(forward = false) },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(Icons.Rounded.SkipNext, contentDescription = "Maju 1 frame", tint = Color.White, modifier = Modifier.size(17.dp))
+                                Icon(Icons.Rounded.SkipPrevious, contentDescription = "Lirik sebelumnya / mundur 5 detik", tint = Color.White, modifier = Modifier.size(18.dp))
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF1F222A))
+                                    .clickable { jumpPreview(forward = true) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Rounded.SkipNext, contentDescription = "Lirik berikutnya / maju 5 detik", tint = Color.White, modifier = Modifier.size(18.dp))
                             }
                         }
                         Text(
@@ -936,13 +956,106 @@ fun MusicToVideoDialog(
                         StudioFontGrid(selected = config.font) { config = config.copy(font = it) }
                     }
 
-                    // ANIMASI LIRIK (3 Pilihan Independen: Referensi 1, Referensi 2, Referensi 3)
+                    // ANIMASI LIRIK (3 Pilihan Independen: Karaoke, Fade, Luminous)
                     StudioSectionCard("ANIMASI LIRIK") {
                         LyricAnimationPickerCard(
                             selectedId = config.lyricAnimationId,
                             onSelect = { selectedAnimId ->
                                 config = config.copy(lyricAnimationId = selectedAnimId)
                             },
+                        )
+                    }
+
+                    // PENGATURAN POSISI MANUAL (Lirik, Judul Lagu, Nama Penyanyi)
+                    StudioSectionCard("POSISI MANUAL TEKS") {
+                        val hasCustomPos =
+                            config.lyricsOffsetX != 0f || config.lyricsOffsetY != 0f ||
+                                config.titleOffsetX != 0f || config.titleOffsetY != 0f ||
+                                config.artistOffsetX != 0f || config.artistOffsetY != 0f
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Geser X (kiri/kanan) & Y (atas/bawah)",
+                                color = Color(0x99FFFFFF),
+                                fontSize = 11.sp,
+                            )
+                            Text(
+                                text = "Reset Posisi",
+                                color = if (hasCustomPos) Color.White else Color(0x55FFFFFF),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (hasCustomPos) Color(0x2BFFFFFF) else Color(0x10FFFFFF))
+                                    .clickable(enabled = hasCustomPos) {
+                                        config = config.copy(
+                                            lyricsOffsetX = 0f,
+                                            lyricsOffsetY = 0f,
+                                            titleOffsetX = 0f,
+                                            titleOffsetY = 0f,
+                                            artistOffsetX = 0f,
+                                            artistOffsetY = 0f,
+                                        )
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                            )
+                        }
+                        Spacer(Modifier.height(10.dp))
+
+                        Text("Posisi Lirik", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(4.dp))
+                        AnimeSliderRow(
+                            label = "Horizontal (Kiri / Kanan)",
+                            valueText = "${(config.lyricsOffsetX * 100).toInt()}%",
+                            value = config.lyricsOffsetX,
+                            valueRange = -0.40f..0.40f,
+                            onValueChange = { config = config.copy(lyricsOffsetX = it) },
+                        )
+                        AnimeSliderRow(
+                            label = "Vertikal (Atas / Bawah)",
+                            valueText = "${(config.lyricsOffsetY * 100).toInt()}%",
+                            value = config.lyricsOffsetY,
+                            valueRange = -0.40f..0.40f,
+                            onValueChange = { config = config.copy(lyricsOffsetY = it) },
+                        )
+
+                        Spacer(Modifier.height(10.dp))
+                        Text("Posisi Judul Lagu", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(4.dp))
+                        AnimeSliderRow(
+                            label = "Horizontal (Kiri / Kanan)",
+                            valueText = "${(config.titleOffsetX * 100).toInt()}%",
+                            value = config.titleOffsetX,
+                            valueRange = -0.40f..0.40f,
+                            onValueChange = { config = config.copy(titleOffsetX = it) },
+                        )
+                        AnimeSliderRow(
+                            label = "Vertikal (Atas / Bawah)",
+                            valueText = "${(config.titleOffsetY * 100).toInt()}%",
+                            value = config.titleOffsetY,
+                            valueRange = -0.40f..0.40f,
+                            onValueChange = { config = config.copy(titleOffsetY = it) },
+                        )
+
+                        Spacer(Modifier.height(10.dp))
+                        Text("Posisi Nama Penyanyi", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(4.dp))
+                        AnimeSliderRow(
+                            label = "Horizontal (Kiri / Kanan)",
+                            valueText = "${(config.artistOffsetX * 100).toInt()}%",
+                            value = config.artistOffsetX,
+                            valueRange = -0.40f..0.40f,
+                            onValueChange = { config = config.copy(artistOffsetX = it) },
+                        )
+                        AnimeSliderRow(
+                            label = "Vertikal (Atas / Bawah)",
+                            valueText = "${(config.artistOffsetY * 100).toInt()}%",
+                            value = config.artistOffsetY,
+                            valueRange = -0.40f..0.40f,
+                            onValueChange = { config = config.copy(artistOffsetY = it) },
                         )
                     }
 

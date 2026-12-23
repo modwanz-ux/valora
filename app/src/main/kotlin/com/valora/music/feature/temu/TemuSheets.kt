@@ -255,7 +255,7 @@ internal fun MembersSheet(graph: AppGraph, full: TemuFull, meId: String?, onDism
     val page = remember { nav?.current }
     val left = nav != null && nav.current !== page
     LaunchedEffect(left) { if (left) onDismiss() }
-    val openLabel = stringResource(R.string.live_chat_open_profile)
+    val openLabel = stringResource(R.string.valora_open_profile)
     AuMenuSheet(onDismiss = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 16.dp)) {
             SheetTitle(stringResource(R.string.temu_members_title))

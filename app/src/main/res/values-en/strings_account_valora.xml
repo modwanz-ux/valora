@@ -93,4 +93,13 @@
     <string name="account_username_too_soon">You can change it again on %1$s</string>
     <string name="account_gate_title">Sign in to continue</string>
     <string name="account_gate_line">This needs an Valora account.</string>
+    <string name="valora_username_short">At least 3 characters</string>
+    <string name="valora_username_long">At most 20 characters</string>
+    <string name="valora_username_chars">Only lowercase letters, numbers, dots, and underscores</string>
+    <string name="valora_username_start">Must start with a letter or number</string>
+    <string name="valora_username_dots">Cannot contain two dots in a row</string>
+    <string name="valora_username_end">Cannot end with a dot</string>
+    <string name="valora_username_hint">Username</string>
+    <string name="valora_username_checking">Checking availability…</string>
+    <string name="valora_open_profile">Open profile</string>
 </resources>

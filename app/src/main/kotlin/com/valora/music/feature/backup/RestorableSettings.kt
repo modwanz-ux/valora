@@ -63,7 +63,7 @@ internal object RestorableSettings {
             "playback_stop_on_task_clear", "playback_video_autoplay", "playback_video_default", "playback_video_mode", "player_keep_screen_on",
             "playlists_add_dialog_desc", "playlists_add_dialog_sort", "playlists_add_position", "playlists_edit_locked", "playlists_entry_desc",
             "playlists_entry_sort", "playlists_swipe_to_remove", "poster_video_fps", "poster_video_height", "privacy_pause_listen_history",
-            "privacy_pause_search_history", "search_source", "sound_eq_enabled", "sound_loudness_level", "sound_normalization",
+            "privacy_pause_search_history", "sound_eq_enabled", "sound_loudness_level", "sound_normalization",
             "sound_pitch_semitones", "sound_skip_silence", "sound_style", "sound_tempo", "update_notify", "you_streak_on_home",
             "you_streak_recoveries",
         )

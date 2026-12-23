@@ -12,8 +12,6 @@ import com.valora.music.feature.account.valora.AccountException
 import com.valora.music.feature.account.valora.AccountMessages
 import com.valora.music.feature.account.valora.AccountProblem
 import com.valora.music.feature.account.valora.ValoraLogin
-import com.valora.music.feature.live.LiveConnection
-import com.valora.music.feature.live.RoomCodes
 import com.valora.music.feature.social.Avatars
 import com.valora.music.feature.social.SocialClient
 import com.valora.music.feature.social.SocialErrors
@@ -100,16 +98,6 @@ class SealFailureTest {
     }
 
     @Test
-    fun `the live socket stops once and does not try again`() {
-        val graph = untouchedGraph()
-        repeat(3) { LiveConnection.hold(graph, "seal-test-$it") }
-        val stop = runBlocking { withTimeout(5_000) { LiveConnection.stopped.first { it != null } } }
-        assertEquals(LiveConnection.Stop.UNKNOWN_COPY, stop)
-        assertEquals("no connection attempt, no retry", LiveConnection.Status.OFF, LiveConnection.status.value)
-        repeat(3) { LiveConnection.release("seal-test-$it") }
-    }
-
-    @Test
     fun `the update check asks nothing`() {
         val asked = ArrayList<String>()
         val client = Call.Factory { request -> asked += request.url.toString(); error("a closed vault must not reach the network") }
@@ -141,15 +129,10 @@ class SealFailureTest {
     @Test
     fun `invite links keep the app link and drop the server's`() {
         assertEquals("valora://temu/$code", TemuCodes.link(code))
-        assertEquals("valora://room/$code", RoomCodes.link(code))
         assertEquals(code, TemuCodes.fromLink("valora://temu/$code"))
-        assertEquals(code, RoomCodes.fromLink("VALORA://room/${code.lowercase()}"))
         assertNull(TemuCodes.fromLink("https://srv.valora.id/t/$code"))
-        assertNull(RoomCodes.fromLink("https://srv.valora.id/r/$code"))
         assertEquals(code, TemuCodes.findIn("Gabung ke Titik Temu: valora://temu/$code"))
         assertNull(TemuCodes.findIn("Gabung ke Titik Temu: https://srv.valora.id/t/$code"))
-        assertEquals(code, RoomCodes.findIn("Dengar bersama: valora://room/$code"))
-        assertNull(RoomCodes.findIn("Dengar bersama: https://srv.valora.id/r/$code"))
         // the bare code still works: it needs no server to be read
         assertEquals(code, TemuCodes.parse(" k7p2-qx9m "))
     }

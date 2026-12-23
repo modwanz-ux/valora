@@ -122,15 +122,12 @@ import com.valora.music.ui.screens.common.toAlbum
 import com.valora.music.ui.screens.common.toArtist
 import com.valora.music.ui.screens.common.toPlaylist
 import com.valora.music.ui.screens.common.toTrack
-import com.valora.music.ui.screens.search.DeviceChip
 import com.valora.music.ui.screens.search.Discovery
 import com.valora.music.ui.screens.search.DiscoveryData
 import com.valora.music.ui.screens.search.ResultChip
 import com.valora.music.ui.screens.search.ResultKind
 import com.valora.music.ui.screens.search.ResultsView
 import com.valora.music.ui.screens.search.SearchModel
-import com.valora.music.ui.screens.search.SearchPrefs
-import com.valora.music.ui.screens.search.SearchSource
 import com.valora.music.ui.screens.start.YtLinks
 import com.valora.music.ui.theme.Au
 import com.valora.engine.YouTubeMusic
@@ -173,7 +170,6 @@ private class HideKeyboardOnScroll(private val hide: () -> Unit) : NestedScrollC
 @Composable
 private fun SearchPage(model: SearchModel, actions: ItemActions, bottomPadding: PaddingValues, screen: ScreenScope?, standalone: Boolean, onBack: (() -> Unit)?) {
     val graph = LocalContext.current.graph
-    val source by graph.prefs.state(SearchPrefs.Source)
     val preferAudio by graph.prefs.state(ContentPrefs.PreferAudio)
     val focus = LocalFocusManager.current
     val requester = remember { FocusRequester() }
@@ -291,7 +287,7 @@ private fun SearchPage(model: SearchModel, actions: ItemActions, bottomPadding: 
                 Column(Modifier.fillMaxSize().statusBarsPadding()) {
                     SearchPill(
                         value = field,
-                        hint = stringResource(if (source == SearchSource.DEVICE) R.string.search_hint_device else R.string.search_hint_youtube),
+                        hint = stringResource(R.string.search_hint_youtube),
                         onValueChange = {
                             field = it
                             model.type(it)
@@ -303,15 +299,7 @@ private fun SearchPage(model: SearchModel, actions: ItemActions, bottomPadding: 
                         requester = requester,
                         onFocus = { focused = it },
                     )
-                    SourceSwitch(source == SearchSource.DEVICE) { device ->
-                        graph.prefs.put(SearchPrefs.Source, if (device) SearchSource.DEVICE else SearchSource.YOUTUBE)
-                        if (device) model.runDevice() else model.refreshSuggestions()
-                    }
-                    if (source == SearchSource.DEVICE) {
-                        DeviceView(model, bottomPadding, screen, actions) { focus.clearFocus() }
-                    } else {
-                        Suggestions(model, rowActions, bottomPadding, screen, { focus.clearFocus() }, onQuery = ::submit, onFill = onFill)
-                    }
+                    Suggestions(model, rowActions, bottomPadding, screen, { focus.clearFocus() }, onQuery = ::submit, onFill = onFill)
                 }
             }
         }
@@ -381,55 +369,6 @@ private fun PillIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, labe
         Modifier.size(40.dp).clip(CircleShape).clickable(remember { MutableInteractionSource() }, ripple(color = tint), onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, label, tint = tint, modifier = Modifier.size(22.dp)) }
-}
-
-/**
- * The source switch "YouTube | Perangkat" (spec 3.2, 1.8.5): 20 dp sides, 8 dp above and below, a 36 dp capsule track
- * (control glass / surface2) with 3 dp padding and a sliding thumb (dark: white 14 % with a 0.8 dp white 12 % border;
- * light: surface1 with a soft shadow); labels Chip 13 sp, SemiBold ink when chosen, Medium text2 otherwise.
- */
-@Composable
-private fun SourceSwitch(device: Boolean, onChange: (Boolean) -> Unit) {
-    val c = Au.colors
-    val ios = Au.look.iosMotion
-    val pos by androidx.compose.animation.core.animateFloatAsState(
-        if (device) 1f else 0f,
-        if (ios) androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 400f) else androidx.compose.animation.core.spring(dampingRatio = 0.72f, stiffness = 1500f),
-        label = "segment",
-    )
-    val pill = com.valora.music.ui.theme.AuShape.Pill
-    Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
-        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(36.dp).controlGlass(pill).padding(3.dp)) {
-            val half = maxWidth / 2
-            val stretch = if (ios) 1f + 0.10f * (1f - kotlin.math.abs(pos * 2f - 1f)) else 1f
-            Box(
-                Modifier
-                    .offset(x = half * pos)
-                    .graphicsLayer { scaleX = stretch }
-                    .size(half, maxHeight)
-                    .then(
-                        if (c.dark) {
-                            Modifier.clip(pill).background(Color.White.copy(alpha = 0.14f)).border(0.8.dp, Color.White.copy(alpha = 0.12f), pill)
-                        } else {
-                            Modifier.shadow(3.dp, pill, ambientColor = Color.Black.copy(alpha = 0.08f), spotColor = Color.Black.copy(alpha = 0.14f)).clip(pill).background(c.surface)
-                        },
-                    ),
-            )
-            Row(Modifier.fillMaxSize()) {
-                Segment(stringResource(R.string.search_source_youtube), !device, Modifier.weight(1f)) { onChange(false) }
-                Segment(stringResource(R.string.search_source_device), device, Modifier.weight(1f)) { onChange(true) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Segment(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val color by androidx.compose.animation.animateColorAsState(if (selected) Au.colors.text else Au.colors.muted, label = "segInk")
-    val interactions = remember { MutableInteractionSource() }
-    Box(modifier.fillMaxHeight().iosSquash(interactions, 0.95f).clickable(interactions, null, onClick = onClick), contentAlignment = Alignment.Center) {
-        Text(label, style = Ts.chip.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium), color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
 }
 
 /**
@@ -788,73 +727,6 @@ private fun Results(model: SearchModel, actions: ItemActions, bottomPadding: Pad
 }
 
 /** A group header of the device search "Semua" view (spec 3.5): 52 dp, Section title, `navigate_next` 24 dp in text2. */
-@Composable
-private fun DeviceGroupHeader(title: String, onClick: () -> Unit) {
-    val interactions = remember { MutableInteractionSource() }
-    Row(Modifier.fillMaxWidth().height(52.dp).specClick(interactions, onClick = onClick).padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, style = Ts.section, color = Au.colors.text, maxLines = 1, modifier = Modifier.weight(1f))
-        Icon(AuIcons.ChevronRight, null, tint = Au.colors.muted, modifier = Modifier.size(24.dp))
-    }
-}
-
-@Composable
-private fun DeviceView(model: SearchModel, bottomPadding: PaddingValues, screen: ScreenScope?, actions: ItemActions, hideKeyboard: () -> Unit) {
-    val d = model.device
-    val scroll = remember { DragHidesKeyboard(hideKeyboard) }
-    val chip = model.deviceChip
-    val labels = listOf(R.string.search_chip_all, R.string.search_chip_songs, R.string.search_chip_albums, R.string.search_chip_artists, R.string.search_device_playlists)
-    Column(Modifier.fillMaxSize()) {
-        SpecChipRow { DeviceChip.entries.forEach { c -> SpecChip(stringResource(labels[c.ordinal]), c == chip) { model.deviceChip = c } } }
-        if (model.text.isBlank() || d == null) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { EmptyState(stringResource(R.string.search_device_hint)) }
-            return@Column
-        }
-        val songs = remember(d) { d.songs.map(SongEntity::toTrack) }
-        val rowActions =
-            remember(songs, screen, actions) {
-                ItemActions(
-                    onPlay = { t, _ ->
-                        val p = screen?.player
-                        if (p != null && p.current?.mediaId == t.videoId) {
-                            p.toggle()
-                        } else {
-                            val i = songs.indexOfFirst { it.videoId == t.videoId }.coerceAtLeast(0)
-                            p?.playList(songs, i) ?: actions.onPlay(t, songs)
-                        }
-                    },
-                    onOpen = actions.onOpen,
-                    onPlayNext = actions.onPlayNext,
-                    onAddToQueue = actions.onAddToQueue,
-                )
-            }
-        LazyColumn(Modifier.fillMaxSize().background(Au.colors.background).nestedScroll(scroll), contentPadding = PaddingValues(bottom = bottomPadding.calculateBottomPadding())) {
-            if (d.empty) item(key = "none") { EmptyState(stringResource(R.string.search_no_results), Modifier.padding(top = 48.dp)) }
-            val all = chip == DeviceChip.ALL
-            val cap = if (all) 3 else Int.MAX_VALUE
-            if ((all || chip == DeviceChip.SONGS) && songs.isNotEmpty()) {
-                if (all) item(key = "hs") { DeviceGroupHeader(stringResource(R.string.search_chip_songs)) { model.deviceChip = DeviceChip.SONGS } }
-                itemsIndexed(songs.take(cap), key = { i, t -> "s:${t.videoId}:$i" }, contentType = { _, _ -> "song" }) { _, t -> SongRow(t, rowActions, songs, showLibrary = true) }
-            }
-            if ((all || chip == DeviceChip.ALBUMS) && d.albums.isNotEmpty()) {
-                if (all) item(key = "ha") { DeviceGroupHeader(stringResource(R.string.search_chip_albums)) { model.deviceChip = DeviceChip.ALBUMS } }
-                items(d.albums.take(cap), key = { "a:" + it.id }, contentType = { "item" }) { a -> ItemRow(a.toAlbum(), actions, showMore = false) }
-            }
-            if ((all || chip == DeviceChip.ARTISTS) && d.artists.isNotEmpty()) {
-                if (all) item(key = "hr") { DeviceGroupHeader(stringResource(R.string.search_chip_artists)) { model.deviceChip = DeviceChip.ARTISTS } }
-                items(d.artists.take(cap), key = { "r:" + it.id }, contentType = { "item" }) { a -> ItemRow(a.toArtist(), actions, showMore = false) }
-            }
-            if ((all || chip == DeviceChip.PLAYLISTS) && d.playlists.isNotEmpty()) {
-                if (all) item(key = "hp") { DeviceGroupHeader(stringResource(R.string.search_device_playlists)) { model.deviceChip = DeviceChip.PLAYLISTS } }
-                items(d.playlists.take(cap), key = { "p:" + it.id }) { p ->
-                    val asItem = p.toPlaylist()
-                    val open = ItemActions(actions.onPlay, { if (screen?.openIfExists(com.valora.music.feature.playlists.PlaylistScreens.LOCAL, mapOf("id" to p.id)) != true) actions.onOpen(asItem) }, actions.onPlayNext, actions.onAddToQueue)
-                    ItemRow(asItem, open, showMore = false)
-                }
-            }
-        }
-    }
-}
-
 /** A failure that only means "no connection" (the old app keeps its loading rows for it). */
 private fun isOfflineFailure(e: Throwable): Boolean = (e is com.valora.engine.net.YtException && e.status == 0) || e is java.io.IOException
 

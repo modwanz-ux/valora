@@ -24,7 +24,7 @@ class PlayerMenuModelTest {
     @Test
     fun theMenuHoldsFifteenEntriesOnce() {
         val all = PlayerMenuState.ALL
-        assertEquals(15, all.size)
+        assertEquals(14, all.size)
         assertEquals(PlayerMenuEntry.entries.toSet(), all.toSet())
         assertEquals(all.size, all.toSet().size)
     }
@@ -33,7 +33,7 @@ class PlayerMenuModelTest {
     fun theSectionsAreTheRoundButtonsTheSongRowsTheSoundRowsAndTheFullMenu() {
         assertEquals(listOf(PlayerMenuEntry.PLAYLIST, PlayerMenuEntry.SHARE, PlayerMenuEntry.RADIO, PlayerMenuEntry.TIMER), PlayerMenuState.PALETTE)
         assertEquals(
-            listOf(PlayerMenuEntry.ALBUM, PlayerMenuEntry.ARTIST, PlayerMenuEntry.COPY_LINK, PlayerMenuEntry.POSTER, PlayerMenuEntry.LISTEN_TOGETHER),
+            listOf(PlayerMenuEntry.ALBUM, PlayerMenuEntry.ARTIST, PlayerMenuEntry.COPY_LINK, PlayerMenuEntry.POSTER),
             PlayerMenuState.SONG_ROWS,
         )
         assertEquals(
@@ -45,7 +45,7 @@ class PlayerMenuModelTest {
 
     @Test
     fun everyActionIdTheOldGridPlacedItselfIsStillKnown() {
-        for (id in listOf("sleep_timer", "tempo", "equalizer", "sound_style", "system_equalizer", "ambient", "poster", "share_song_card", "share_video", "listen_together")) {
+        for (id in listOf("sleep_timer", "tempo", "equalizer", "sound_style", "system_equalizer", "ambient", "poster", "share_song_card", "share_video")) {
             assertTrue(id, id in PlayerMenuKnownActions)
         }
     }
@@ -95,7 +95,7 @@ class PlayerMenuModelTest {
         assertFalse(state.enabled(PlayerMenuEntry.RADIO))
         assertTrue(state.enabled(PlayerMenuEntry.SHARE))
         // the rows that cannot run are left out
-        assertEquals(listOf(PlayerMenuEntry.POSTER, PlayerMenuEntry.LISTEN_TOGETHER), state.songRows)
+        assertEquals(listOf(PlayerMenuEntry.POSTER), state.songRows)
         assertEquals(PlayerMenuState.SOUND_ROWS, state.soundRows)
         assertEquals(PlayerMenuState.LAST_ROW, state.lastRow)
     }
@@ -121,7 +121,6 @@ class PlayerMenuModelTest {
         for (local in listOf(false, true)) for (video in listOf(false, true)) for (menus in listOf(false, true)) {
             val state = PlayerMenuState(local, video, menus, hasArtist = false, hasAlbum = false)
             assertEquals(PlayerMenuState.SOUND_ROWS, state.soundRows)
-            assertTrue(PlayerMenuEntry.LISTEN_TOGETHER in state.songRows)
             assertTrue(PlayerMenuEntry.POSTER in state.songRows)
             assertTrue(PlayerMenuEntry.TIMER in state.shown)
         }

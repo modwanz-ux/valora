@@ -73,15 +73,19 @@ internal object VideoTemplateRenderer {
         } else {
             listOf(SyncedLyricLine(title.ifBlank { "VALORA" }, clipStartMs, clipStartMs + 60_000L))
         }
+        val lyricsLeft = textX + config.lyricsOffsetX * wf
+        val lyricsTop = hf * 0.13f + config.lyricsOffsetY * hf
+        val lyricsBottom = hf * 0.695f + config.lyricsOffsetY * hf
+
         val engine = threadEngine.get() ?: StudioLyricsEngine().also { threadEngine.set(it) }
         engine.draw(
             canvas = canvas,
             lines = effectiveLines,
             songPosMs = songPosMs,
-            left = textX,
-            top = hf * 0.13f,
+            left = lyricsLeft,
+            top = lyricsTop,
             maxWidth = maxW,
-            bottom = hf * 0.695f,
+            bottom = lyricsBottom,
             textSizePx = hf * 0.054f,
             typeface = lyricFace,
             alignment = Layout.Alignment.ALIGN_NORMAL,
@@ -92,16 +96,17 @@ internal object VideoTemplateRenderer {
             preset = LyricAnimations.byId(config.lyricAnimationId),
         )
 
-        // Rock-solid, non-jumping Artist & Song Title footer with subtle accent hairline
-        val lineY = hf * 0.715f
+        // Rock-solid, non-jumping Artist & Song Title footer with independent manual positioning
+        val artistX = textX + config.artistOffsetX * wf
+        val artistBaseY = hf * 0.772f + config.artistOffsetY * hf
+        val lineY = artistBaseY - hf * 0.057f
         val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Gfx.withAlpha(accentColor, 0.55f)
             strokeCap = Paint.Cap.ROUND
             strokeWidth = max(2.2f, hf * 0.0038f)
         }
-        canvas.drawLine(textX, lineY, textX + wf * 0.036f, lineY, barPaint)
+        canvas.drawLine(artistX, lineY, artistX + wf * 0.036f, lineY, barPaint)
 
-        val artistBaseY = hf * 0.772f
         val artistStr = artist.ifBlank { "VALORA" }
         val artistPaint = TextPaint(sharpFlags).apply {
             color = 0xF5FFFFFF.toInt()
@@ -110,14 +115,16 @@ internal object VideoTemplateRenderer {
             setShadowLayer(5f, 0f, 1.8f, 0x99000000.toInt())
         }
         val artistEllip = ellipsize(artistStr, artistPaint, maxW * 0.84f)
-        canvas.drawText(artistEllip, textX, artistBaseY, artistPaint)
+        canvas.drawText(artistEllip, artistX, artistBaseY, artistPaint)
 
         if (config.showVerifiedBadge) {
             val artistW = artistPaint.measureText(artistEllip)
             val badgeR = hf * 0.012f
-            drawVerifiedBadge(canvas, textX + artistW + badgeR * 1.6f, artistBaseY - badgeR * 0.65f, badgeR)
+            drawVerifiedBadge(canvas, artistX + artistW + badgeR * 1.6f, artistBaseY - badgeR * 0.65f, badgeR)
         }
 
+        val titleX = textX + config.titleOffsetX * wf
+        val titleY = hf * 0.772f + hf * 0.042f + config.titleOffsetY * hf
         val titlePaint = TextPaint(sharpFlags).apply {
             color = 0xB8DCEEFF.toInt()
             typeface = uiMed
@@ -125,7 +132,7 @@ internal object VideoTemplateRenderer {
             setShadowLayer(4f, 0f, 1.5f, 0x88000000.toInt())
         }
         val titleEllip = ellipsize(title.ifBlank { "VALORA" }, titlePaint, maxW)
-        canvas.drawText(titleEllip, textX, artistBaseY + hf * 0.042f, titlePaint)
+        canvas.drawText(titleEllip, titleX, titleY, titlePaint)
 
         // Optional @username / watermark
         val handle = config.username.trim().removePrefix("@")

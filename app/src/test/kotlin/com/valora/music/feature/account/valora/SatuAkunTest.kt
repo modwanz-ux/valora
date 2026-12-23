@@ -2,9 +2,6 @@ package com.valora.music.feature.account.valora
 
 import com.valora.music.R
 import com.valora.music.feature.account.valora.SatuAkun.WelcomeStep
-import com.valora.music.feature.live.LiveGate
-import com.valora.music.feature.live.LiveGates
-import com.valora.music.feature.live.LiveMessages
 import com.valora.music.feature.social.SocialAccount
 import com.valora.music.feature.social.SocialErrors
 import com.valora.music.feature.social.SocialProblem
@@ -78,7 +75,6 @@ class SatuAkunTest {
         assertEquals("a plain 403 stays forbidden", SocialProblem.FORBIDDEN, SocialErrors.of(403, """{"error":"forbidden"}"""))
         assertEquals("its message", R.string.social_err_need_account, SocialErrors.message(SocialProblem.NEED_ACCOUNT))
         assertEquals("Titik Temu says the same", R.string.social_err_need_account, TemuMessages.of(SocialProblem.NEED_ACCOUNT, TemuPlace.PAGE))
-        assertEquals("the live code", R.string.social_err_need_account, LiveMessages.of("need_account"))
     }
 
     @Test
@@ -120,10 +116,6 @@ class SatuAkunTest {
         assertFalse("an old anonymous identity", SatuAkun.signedIn(null, "u_1"))
         assertFalse("another user", SatuAkun.signedIn("u_1", "u_2"))
         assertFalse("nothing", SatuAkun.signedIn(null, null))
-        assertEquals("no account", LiveGate.ACCOUNT, LiveGates.of(signedIn = false, username = "rizal", rulesAccepted = true))
-        assertEquals("no username", LiveGate.NAME, LiveGates.of(signedIn = true, username = null, rulesAccepted = true))
-        assertEquals("rules once", LiveGate.RULES, LiveGates.of(signedIn = true, username = "rizal", rulesAccepted = false))
-        assertEquals("ready", LiveGate.READY, LiveGates.of(signedIn = true, username = "rizal", rulesAccepted = true))
         assertTrue("after a sign-in the username is asked", SatuAkun.askUsernameAfterSignIn(hasUsername = false, toLive = false))
         assertFalse("not with one", SatuAkun.askUsernameAfterSignIn(hasUsername = true, toLive = false))
         assertFalse("Dengar Bersama asks it itself", SatuAkun.askUsernameAfterSignIn(hasUsername = false, toLive = true))

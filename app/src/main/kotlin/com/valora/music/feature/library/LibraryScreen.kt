@@ -367,7 +367,6 @@ private fun CollectionsBlock(scope: ScreenScope, query: String) {
         LibShortcut(AuIcons.TrendingUp, "Terakhir diputar", "Riwayat putar", listOf(Color(0xFF5B9BF8), Color(0xFF3572E6)), Route.Feature(com.valora.music.ui.screens.common.YtScreens.HISTORY)),
         LibShortcut(SpecIcons.Offline, "Diunduh", "Musik offline", listOf(Color(0xFF3BB59B), Color(0xFF248F7E)), Route.Feature(PlaylistScreens.AUTO, mapOf("kind" to "downloaded"))),
         LibShortcut(AuIcons.Storage, "Di HP", "FLAC & file lokal", listOf(Color(0xFF3B6EF6), Color(0xFF1E44B8)), Route.Feature(LocalScreens.ON_DEVICE)),
-        LibShortcut(AuIcons.Radio, "Dengar Bersama", "Ruang & obrolan", listOf(Color(0xFFD65DB1), Color(0xFF7B52F4)), com.valora.music.feature.live.LiveNav.roomRoute),
         LibShortcut(AuIcons.PlaylistPlay, "Tersimpan", "Playlist & koleksi", listOf(Color(0xFFF26B5B), Color(0xFFE8964A)), Route.Feature(PlaylistScreens.CACHED)),
     )
     val f = Text.fold(query.trim())

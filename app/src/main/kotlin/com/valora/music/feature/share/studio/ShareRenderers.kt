@@ -686,9 +686,13 @@ object ShareRenderers {
                 textSize = hf * 0.032f
                 setShadowLayer(4f, 0f, 1.5f, 0x88000000.toInt())
             }
-            val titleY = hf * 0.19f + waveY
-            canvas.drawText(ellipsize(title.ifBlank { "VALORA" }, titlePaint, blockW.toFloat()), blockX, titleY, titlePaint)
-            val artistY = titleY + hf * 0.046f
+            val baseTitleY = hf * 0.19f + waveY
+            val titleX = blockX + config.titleOffsetX * wf
+            val titleY = baseTitleY + config.titleOffsetY * hf
+            canvas.drawText(ellipsize(title.ifBlank { "VALORA" }, titlePaint, blockW.toFloat()), titleX, titleY, titlePaint)
+
+            val artistX = blockX + config.artistOffsetX * wf
+            val artistY = baseTitleY + hf * 0.046f + config.artistOffsetY * hf
             val handleText = config.username.trim().removePrefix("@")
             val badgeR = artistPaint.textSize * 0.40f
             val badgeGap = artistPaint.textSize * 0.32f
@@ -696,8 +700,8 @@ object ShareRenderers {
             val badgeReserve = if (config.showVerifiedBadge) badgeR * 2f + badgeGap * 1.4f else 0f
             val maxArtistW = (blockW.toFloat() - badgeReserve - handleW).coerceAtLeast(hf * 0.14f)
             val drawnArtist = ellipsize(artist, artistPaint, maxArtistW)
-            canvas.drawText(drawnArtist, blockX, artistY, artistPaint)
-            var cursorX = blockX + artistPaint.measureText(drawnArtist)
+            canvas.drawText(drawnArtist, artistX, artistY, artistPaint)
+            var cursorX = artistX + artistPaint.measureText(drawnArtist)
             if (config.showVerifiedBadge && drawnArtist.isNotBlank()) {
                 val badgeCx = cursorX + badgeGap + badgeR
                 val badgeCy = artistY - artistPaint.textSize * 0.33f
@@ -708,22 +712,24 @@ object ShareRenderers {
                 val handlePaint = TextPaint(artistPaint).apply {
                     color = 0xD8FFFFFF.toInt()
                 }
-                val remW = (blockX + blockW - (cursorX + badgeGap)).coerceAtLeast(0f)
+                val remW = (artistX + blockW - (cursorX + badgeGap)).coerceAtLeast(0f)
                 if (remW > artistPaint.textSize * 1.5f) {
                     canvas.drawText(ellipsize(handleText, handlePaint, remW), cursorX + badgeGap, artistY, handlePaint)
                 }
             }
 
-            // Reference 1 Lyrics Engine: continuous word/line karaoke sweep + critically-damped scroll glide
+            // Independent Lyrics Engine viewport with manual X/Y positioning
             val songPosMs = (if (config.fullSong) 0L else config.startMs) + tMs.toLong()
             if (syncedLines.isNotEmpty()) {
-                val lyricsTop = (artistY + hf * 0.040f).coerceAtLeast(hf * 0.24f)
-                val lyricsBottom = hf * 0.875f
+                val baseLyricsTop = (baseTitleY + hf * 0.046f + hf * 0.040f).coerceAtLeast(hf * 0.24f)
+                val lyricsLeft = blockX + config.lyricsOffsetX * wf
+                val lyricsTop = baseLyricsTop + config.lyricsOffsetY * hf
+                val lyricsBottom = hf * 0.875f + config.lyricsOffsetY * hf
                 lyricsEngine.draw(
                     canvas = canvas,
                     lines = syncedLines,
                     songPosMs = songPosMs,
-                    left = blockX,
+                    left = lyricsLeft,
                     top = lyricsTop,
                     maxWidth = blockW.toFloat(),
                     bottom = lyricsBottom,
@@ -1038,8 +1044,12 @@ object ShareRenderers {
                 setShadowLayer(3f, 0f, 1.2f, 0x77000000.toInt())
             }
 
-            canvas.drawText(ellipsize(title.ifBlank { "VALORA" }, titlePaint, textMaxW), contentL, titleY, titlePaint)
+            val titleX = contentL + config.titleOffsetX * wf
+            val finalTitleY = titleY + config.titleOffsetY * cardH
+            canvas.drawText(ellipsize(title.ifBlank { "VALORA" }, titlePaint, textMaxW), titleX, finalTitleY, titlePaint)
 
+            val artistX = contentL + config.artistOffsetX * wf
+            val finalArtistY = artistY + config.artistOffsetY * cardH
             val handleText = config.username.trim().removePrefix("@")
             val badgeR = artistPaint.textSize * 0.35f
             val badgeGap = artistPaint.textSize * 0.26f
@@ -1047,18 +1057,18 @@ object ShareRenderers {
             val badgeReserve = if (config.showVerifiedBadge) badgeR * 2f + badgeGap * 1.2f else 0f
             val maxArtistW = (textMaxW - badgeReserve - handleReserve).coerceAtLeast(80f)
             val drawnArtist = ellipsize(artist, artistPaint, maxArtistW)
-            canvas.drawText(drawnArtist, contentL, artistY, artistPaint)
-            var artCursorX = contentL + artistPaint.measureText(drawnArtist)
+            canvas.drawText(drawnArtist, artistX, finalArtistY, artistPaint)
+            var artCursorX = artistX + artistPaint.measureText(drawnArtist)
             if (config.showVerifiedBadge && drawnArtist.isNotBlank()) {
                 val bx = artCursorX + badgeGap + badgeR
-                val by = artistY - artistPaint.textSize * 0.32f
+                val by = finalArtistY - artistPaint.textSize * 0.32f
                 drawVerifiedBadge(canvas, bx, by, badgeR)
                 artCursorX = bx + badgeR
             }
             if (handleText.isNotBlank()) {
-                val remW = (contentL + textMaxW - artCursorX).coerceAtLeast(0f)
+                val remW = (artistX + textMaxW - artCursorX).coerceAtLeast(0f)
                 if (remW > artistPaint.textSize * 2f) {
-                    canvas.drawText(ellipsize(" · $handleText", artistPaint, remW), artCursorX, artistY, artistPaint)
+                    canvas.drawText(ellipsize(" · $handleText", artistPaint, remW), artCursorX, finalArtistY, artistPaint)
                 }
             }
 
@@ -1082,14 +1092,15 @@ object ShareRenderers {
                 },
             )
 
-            // Reference 1 Lyrics Engine viewport inside Apple Playing glass card
-            val lyricTop = divY + cardH * 0.008f
+            // Independent Lyrics Engine viewport inside Apple Playing glass card
+            val lyricLeft = contentL + config.lyricsOffsetX * wf
+            val lyricTop = divY + cardH * 0.008f + config.lyricsOffsetY * cardH
             val lyricBottom = lyricTop + cardH * 0.114f
             lyricsEngine.draw(
                 canvas = canvas,
                 lines = syncedLines,
                 songPosMs = songPosMs,
-                left = contentL,
+                left = lyricLeft,
                 top = lyricTop,
                 maxWidth = contentW,
                 bottom = lyricBottom,

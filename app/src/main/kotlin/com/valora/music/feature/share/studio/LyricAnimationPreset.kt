@@ -7,13 +7,13 @@ import android.graphics.Color
  * None of the three pipelines share visual tricks or bleed configuration into another.
  */
 enum class LyricRendererKind {
-    /** Video Referensi 1: Multi-line critically-damped scroll + 20ms cascade + soft DST_OUT karaoke sweep. */
+    /** Karaoke: Multi-line critically-damped scroll + 20ms cascade + soft DST_OUT karaoke sweep. */
     REF1_APPLE_SWEEP_LIST,
 
-    /** Video Referensi 2: Single-slot stationary clean fade-in -> solid crisp white hold -> clean fade-out. */
+    /** Fade: Single-slot stationary clean fade-in -> solid crisp white hold -> clean fade-out. */
     REF2_CLEAN_SINGLE_FADE,
 
-    /** Video Referensi 3: Tight vertical aperture window + simultaneous upward slot-glide + luminous white bloom. */
+    /** Luminous: Tight vertical aperture window + simultaneous upward slot-glide + luminous white bloom. */
     REF3_GLOW_APERTURE_SCROLL,
 }
 
@@ -69,21 +69,21 @@ data class LyricAnimationSpec(
 )
 
 /**
- * Exactly 3 independent lyric animation presets replicating Video Referensi 1, 2, and 3.
+ * Exactly 3 independent lyric animation presets replicating Karaoke, 2, and 3.
  */
 object LyricAnimations {
 
     /**
-     * REFERENSI 1 (Video Referensi 1 — VALORA / Apple Music BetterLyrics):
+     * KARAOKE (Karaoke — VALORA / Apple Music BetterLyrics):
      * - Multi-line vertical list with soft top (13%) and bottom (86%) viewport fade.
      * - Critically-damped scroll glide (omega = 9.0) with 20ms cascade wave on upcoming lines.
      * - Left-to-right soft DST_OUT karaoke sweep (edge = 0.56 * textSize) synced to word timestamps.
      * - Inactive lines gently scaled (0.94) and dimmed (0.56 -> 0.18).
      */
-    val REFERENSI_1 = LyricAnimationSpec(
-        id = "ref_1",
+    val KARAOKE = LyricAnimationSpec(
+        id = "karaoke",
         index = 1,
-        label = "Referensi 1",
+        label = "Karaoke",
         subtitle = "Multi-baris · Karaoke Sweep & Glide",
         rendererKind = LyricRendererKind.REF1_APPLE_SWEEP_LIST,
         animInDurationMs = 260L,
@@ -115,17 +115,17 @@ object LyricAnimations {
     )
 
     /**
-     * REFERENSI 2 (Video Referensi 2 — Clean Single-Slot Editorial Fade):
+     * FADE (Fade — Clean Single-Slot Editorial Fade):
      * - Displays ONLY the current active lyric line in a fixed stationary slot (no stacked lines).
      * - Smooth opacity fade-in (220ms, Cubic Ease-Out) with imperceptible micro-settle.
      * - Rock-solid crisp pure white hold (alpha = 1.0, scale = 1.0, zero glow, zero sweep).
      * - Clean opacity fade-out (200ms, Cubic Ease-In-Out) finishing before the next line starts
      *   (zero overlap / zero collision).
      */
-    val REFERENSI_2 = LyricAnimationSpec(
-        id = "ref_2",
+    val FADE = LyricAnimationSpec(
+        id = "fade",
         index = 2,
-        label = "Referensi 2",
+        label = "Fade",
         subtitle = "Satu Baris · Clean Fade In/Out",
         rendererKind = LyricRendererKind.REF2_CLEAN_SINGLE_FADE,
         animInDurationMs = 220L,
@@ -157,17 +157,17 @@ object LyricAnimations {
     )
 
     /**
-     * REFERENSI 3 (Video Referensi 3 — Tight Aperture Vertical Scroll + Luminous White Glow):
+     * LUMINOUS (Luminous — Tight Aperture Vertical Scroll + Luminous White Glow):
      * - Tight vertical aperture window (~2.25x line height) with soft vertical top/bottom alpha mask.
      * - Only the centered active line is visible at rest; on each transition (~380ms Quintic Ease-Out),
      *   the outgoing line glides UP out through the top fade edge while the incoming line glides UP
      *   from the bottom fade edge simultaneously.
      * - Crisp uniform white text with a radiant double-pass white outer halo glow (no karaoke sweep).
      */
-    val REFERENSI_3 = LyricAnimationSpec(
-        id = "ref_3",
+    val LUMINOUS = LyricAnimationSpec(
+        id = "luminous",
         index = 3,
-        label = "Referensi 3",
+        label = "Luminous",
         subtitle = "Aperture Scroll · Luminous White Glow",
         rendererKind = LyricRendererKind.REF3_GLOW_APERTURE_SCROLL,
         animInDurationMs = 380L,
@@ -198,14 +198,14 @@ object LyricAnimations {
         lineSpacingMult = 1.18f,
     )
 
-    val all: List<LyricAnimationSpec> = listOf(REFERENSI_1, REFERENSI_2, REFERENSI_3)
+    val all: List<LyricAnimationSpec> = listOf(KARAOKE, FADE, LUMINOUS)
 
-    val default: LyricAnimationSpec = REFERENSI_1
+    val default: LyricAnimationSpec = KARAOKE
 
     fun byId(id: String?): LyricAnimationSpec = when (id) {
-        REFERENSI_1.id, "iphone_01" -> REFERENSI_1
-        REFERENSI_2.id -> REFERENSI_2
-        REFERENSI_3.id -> REFERENSI_3
-        else -> REFERENSI_1
+        KARAOKE.id, "ref_1", "iphone_01" -> KARAOKE
+        FADE.id, "ref_2" -> FADE
+        LUMINOUS.id, "ref_3" -> LUMINOUS
+        else -> KARAOKE
     }
 }

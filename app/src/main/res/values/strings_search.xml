@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="search_hint_youtube">Cari lagu, album, artis…</string>
-    <string name="search_hint_device">Cari di ponsel…</string>
-    <string name="search_source_youtube">YouTube</string>
-    <string name="search_source_device">Ponsel</string>
     <string name="search_clear">Hapus teks</string>
     <string name="search_recognize">Kenali musik</string>
     <string name="search_fill">Isi kolom pencarian</string>

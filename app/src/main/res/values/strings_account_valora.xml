@@ -92,4 +92,13 @@
     <string name="account_username_too_soon">Bisa diganti lagi pada %1$s</string>
     <string name="account_gate_title">Masuk untuk lanjut</string>
     <string name="account_gate_line">Fitur ini perlu Akun Valora.</string>
+    <string name="valora_username_short">Minimal 3 karakter</string>
+    <string name="valora_username_long">Maksimal 20 karakter</string>
+    <string name="valora_username_chars">Hanya huruf kecil, angka, titik, dan garis bawah</string>
+    <string name="valora_username_start">Harus diawali huruf atau angka</string>
+    <string name="valora_username_dots">Tidak boleh ada dua titik berurutan</string>
+    <string name="valora_username_end">Tidak boleh diakhiri titik</string>
+    <string name="valora_username_hint">Nama pengguna</string>
+    <string name="valora_username_checking">Memeriksa ketersediaan…</string>
+    <string name="valora_open_profile">Buka profil</string>
 </resources>

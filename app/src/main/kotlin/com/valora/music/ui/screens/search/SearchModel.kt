@@ -4,12 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.valora.music.AppGraph
-import com.valora.music.core.db.AlbumEntity
-import com.valora.music.core.db.ArtistEntity
-import com.valora.music.core.db.PlaylistEntity
 import com.valora.music.core.db.SearchQueryEntity
-import com.valora.music.core.db.SongEntity
-import com.valora.music.core.settings.Pref
 import com.valora.music.feature.account.Connectivity
 import com.valora.music.feature.explore.ContentFilter
 import com.valora.music.feature.explore.ContentPrefs
@@ -32,12 +27,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.text.Normalizer
-
-enum class SearchSource { YOUTUBE, DEVICE }
-
-object SearchPrefs {
-    val Source = Pref.enum("search_source", SearchSource.YOUTUBE)
-}
 
 /** Result chips (4.4); [filter] null = the All view. */
 enum class ResultChip(val filter: SearchFilter?) {
@@ -63,12 +52,6 @@ sealed interface ResultsView {
 
 class Suggest(val history: List<String>, val queries: List<String>, val items: List<MusicItem>, val linkItem: MusicItem? = null, val isLink: Boolean = false)
 
-class DeviceResults(val songs: List<SongEntity>, val albums: List<AlbumEntity>, val artists: List<ArtistEntity>, val playlists: List<PlaylistEntity>) {
-    val empty get() = songs.isEmpty() && albums.isEmpty() && artists.isEmpty() && playlists.isEmpty()
-}
-
-enum class DeviceChip { ALL, SONGS, ALBUMS, ARTISTS, PLAYLISTS }
-
 /** The Search tab's state: text, suggestions, online results and device search (section 4). */
 class SearchModel(private val scope: CoroutineScope, private val graph: AppGraph) {
     private val yt = graph.youtube
@@ -87,21 +70,13 @@ class SearchModel(private val scope: CoroutineScope, private val graph: AppGraph
     var results by mutableStateOf<ResultsView>(ResultsView.Loading)
         private set
 
-    var deviceChip by mutableStateOf(DeviceChip.ALL)
-    var device by mutableStateOf<DeviceResults?>(null)
-        private set
-
     private var suggestJob: Job? = null
-    private var deviceJob: Job? = null
     private var resultsJob: Job? = null
     private var allCache: AllResults? = null
-
-    private val source: SearchSource get() = prefs.now(SearchPrefs.Source)
 
     fun type(value: String) {
         text = value
         refreshSuggestions()
-        if (source == SearchSource.DEVICE) runDevice()
     }
 
     fun refreshSuggestions() {
@@ -123,7 +98,7 @@ class SearchModel(private val scope: CoroutineScope, private val graph: AppGraph
                     return@launch
                 }
                 suggest = Suggest(starts, suggest.queries.takeIf { suggest.history == starts }.orEmpty(), suggest.items.takeIf { suggest.history == starts }.orEmpty())
-                if (source == SearchSource.DEVICE || !Connectivity.online.value) {
+                if (!Connectivity.online.value) {
                     suggest = Suggest(starts, emptyList(), emptyList())
                     return@launch
                 }
@@ -295,35 +270,6 @@ class SearchModel(private val scope: CoroutineScope, private val graph: AppGraph
         if (top is Artist) grouped[ResultKind.ARTISTS]?.removeAll { (it as? Artist)?.browseId == (top as Artist).browseId }
         val sections = ResultKind.entries.mapNotNull { k -> grouped[k]?.takeIf { it.isNotEmpty() }?.let { k to it.toList() } }
         return AllResults(top, topArtist, sections)
-    }
-
-    // ---- device search --------------------------------------------------------------------------------------------
-
-    fun runDevice() {
-        deviceJob?.cancel()
-        val q = text.trim()
-        if (q.isEmpty()) {
-            device = null
-            return
-        }
-        deviceJob =
-            scope.launch {
-                delay(200)
-                val like = q.replace("!", "!!").replace("%", "!%").replace("_", "!_")
-                val dao = graph.db.ytPages()
-                val hideVideo = prefs.now(ContentPrefs.HideVideoSongs)
-                device =
-                    withContext(Dispatchers.IO) {
-                        runCatching {
-                            DeviceResults(
-                                dao.deviceSongs(like, 500).filter { !(hideVideo && it.isVideo) },
-                                dao.deviceAlbums(like, 200),
-                                dao.deviceArtists(like, 200),
-                                dao.devicePlaylists(like, 200),
-                            )
-                        }.getOrDefault(DeviceResults(emptyList(), emptyList(), emptyList(), emptyList()))
-                    }
-            }
     }
 
     companion object {

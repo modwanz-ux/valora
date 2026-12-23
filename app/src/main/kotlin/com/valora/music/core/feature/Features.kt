@@ -36,7 +36,6 @@ object Features {
             com.valora.music.feature.island.IslandFeature,
             com.valora.music.feature.lockscreen.LockScreenFeature,
             com.valora.music.feature.temu.TemuFeature,
-            com.valora.music.feature.live.LiveFeature,
             com.valora.music.feature.account.valora.ValoraAccountFeature,
             com.valora.music.feature.seal.SealFeature,
         )

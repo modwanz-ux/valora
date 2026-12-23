@@ -46,7 +46,6 @@ import com.valora.music.R
 import com.valora.music.core.feature.ScreenScope
 import com.valora.music.feature.account.valora.AccountGate
 import com.valora.music.feature.account.valora.screenGate
-import com.valora.music.feature.live.JoinCodeAlert
 import com.valora.music.feature.social.SocialAccount
 import com.valora.music.feature.social.SocialException
 import com.valora.music.feature.social.SocialIdentity
@@ -263,8 +262,7 @@ private fun TemuList(scope: ScreenScope) {
 internal fun TemuFlowSheets(flow: TemuFlow) {
     when (val s = flow.step) {
         TemuFlow.Step.None -> {}
-        // the shared centred pop-up of Dengar Bersama: Titik Temu and room codes both work (DENGAR-BERSAMA-2.md 3.2)
-        TemuFlow.Step.Code -> JoinCodeAlert(flow.busy, flow.codeError, onSubmit = flow::submitCode, onEdit = { flow.codeError = null }, onDismiss = flow::dismiss)
+        TemuFlow.Step.Code -> TemuCodeAlert(flow.busy, flow.codeError, onSubmit = flow::submitCode, onEdit = { flow.codeError = null }, onDismiss = flow::dismiss)
         is TemuFlow.Step.Confirm -> ConfirmSheet(s.invite, flow.busy, onJoin = flow::confirm, onDismiss = flow::dismiss)
     }
 }

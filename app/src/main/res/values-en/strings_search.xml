@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="search_hint_youtube">Search songs, albums, artists…</string>
-    <string name="search_hint_device">Search this phone…</string>
-    <string name="search_source_youtube">YouTube</string>
-    <string name="search_source_device">Phone</string>
     <string name="search_clear">Clear text</string>
     <string name="search_recognize">Identify a song</string>
     <string name="search_fill">Fill in search</string>

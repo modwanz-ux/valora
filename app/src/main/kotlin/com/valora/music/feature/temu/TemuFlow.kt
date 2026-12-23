@@ -6,8 +6,6 @@ import androidx.compose.runtime.setValue
 import com.valora.music.AppGraph
 import com.valora.music.R
 import com.valora.music.feature.account.valora.AccountGate
-import com.valora.music.feature.live.JoinCodes
-import com.valora.music.feature.live.LiveFeature
 import com.valora.music.feature.social.SocialException
 import com.valora.music.feature.social.SocialProblem
 import com.valora.music.ui.nav.Route
@@ -70,25 +68,21 @@ internal class TemuFlow(
      * A code from "Gabung dengan kode" or its scanner: a Titik Temu invite goes on to the join question here, a room
      * code to Dengar Bersama; a code that is neither says so under the field.
      */
-    fun submitCode(typed: JoinCodes.Typed) {
+    fun submitCode(code: String) {
         if (busy) return
         codeError = null
         busy = true
         scope.launch {
             try {
-                when (val target = JoinCodes.resolve(graph, typed)) {
-                    is JoinCodes.Resolved.Room -> {
-                        step = Step.None
-                        openRoute(LiveFeature.joinRoute(target.code, target.name))
-                    }
-                    is JoinCodes.Resolved.Temu -> joinNow(target.code, target.invite)
-                    JoinCodes.Resolved.NotFound -> codeError = context.getString(R.string.temu_err_code)
-                }
+                val invite = TemuRepo.invite(graph, code)
+                joinNow(code, invite)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: SocialException) {
                 if (e.problem == SocialProblem.NEED_ACCOUNT || e.problem == SocialProblem.UNAUTHORIZED) {
                     step = Step.None
+                } else if (e.problem == SocialProblem.NOT_FOUND || e.problem == SocialProblem.BAD_REQUEST) {
+                    codeError = context.getString(R.string.temu_err_code)
                 } else {
                     codeError = context.getString(TemuMessages.of(e.problem, TemuPlace.CODE))
                 }

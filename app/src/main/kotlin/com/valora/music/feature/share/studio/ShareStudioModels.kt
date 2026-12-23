@@ -345,6 +345,13 @@ data class MusicVideoConfig(
     val textSide: VideoTextSide = VideoTextSide.RIGHT,
     val font: StudioFont = StudioFont.JAKARTA,
     val lyricAnimationId: String = LyricAnimations.default.id,
+    // Manual independent position offsets (normalized fraction of video width/height, -0.40..0.40)
+    val lyricsOffsetX: Float = 0.0f,
+    val lyricsOffsetY: Float = 0.0f,
+    val titleOffsetX: Float = 0.0f,
+    val titleOffsetY: Float = 0.0f,
+    val artistOffsetX: Float = 0.0f,
+    val artistOffsetY: Float = 0.0f,
     val videoTemplate: VideoTemplatePreset = VideoTemplatePreset.BUNGA,
     val visualStyle: VideoVisualStyle = VideoVisualStyle.FLOWER_PNG,
     val flower: FlowerStyle = FlowerStyle.AMBER_LILY,

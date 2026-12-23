@@ -276,12 +276,12 @@ internal fun rememberUsernamePick(graph: AppGraph): UsernamePick {
 
 private fun ruleText(p: Usernames.Problem): Int =
     when (p) {
-        Usernames.Problem.SHORT -> R.string.live_username_short
-        Usernames.Problem.LONG -> R.string.live_username_long
-        Usernames.Problem.CHARS -> R.string.live_username_chars
-        Usernames.Problem.START -> R.string.live_username_start
-        Usernames.Problem.DOTS -> R.string.live_username_dots
-        Usernames.Problem.END -> R.string.live_username_end
+        Usernames.Problem.SHORT -> R.string.valora_username_short
+        Usernames.Problem.LONG -> R.string.valora_username_long
+        Usernames.Problem.CHARS -> R.string.valora_username_chars
+        Usernames.Problem.START -> R.string.valora_username_start
+        Usernames.Problem.DOTS -> R.string.valora_username_dots
+        Usernames.Problem.END -> R.string.valora_username_end
         Usernames.Problem.RESERVED -> R.string.account_username_refused
     }
 
@@ -316,7 +316,7 @@ internal fun UsernameForm(
             pick.text,
             { pick.text = Usernames.typed(it) },
             modifier = fieldModifier,
-            hint = stringResource(R.string.live_username_hint),
+            hint = stringResource(R.string.valora_username_hint),
             prefix = "@",
             keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Done),
             isError = refused,
@@ -334,7 +334,7 @@ internal fun UsernameForm(
                 UsernamePick.Status.Checking -> {
                     BrandLoader(size = 16.dp)
                     Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.live_username_checking), style = Ts.secondary, color = c.muted)
+                    Text(stringResource(R.string.valora_username_checking), style = Ts.secondary, color = c.muted)
                 }
                 UsernamePick.Status.Available -> {
                     Icon(AuIcons.Check, null, tint = c.accent, modifier = Modifier.size(16.dp))

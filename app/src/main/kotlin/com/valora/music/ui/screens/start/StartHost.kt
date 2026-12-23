@@ -119,8 +119,6 @@ private fun handle(intent: Intent, scope: ScreenScope) {
             if (text.isEmpty()) return
             // a shared Titik Temu invite: only its confirm sheet opens (FEATURES 40); Akun Valora first (SATU-AKUN.md 3.2)
             com.valora.music.feature.temu.TemuLinks.routeForText(text)?.let { r -> gated(scope, r, toLive = false); return }
-            // a shared Dengar Bersama room invite: the room's join question opens (FEATURES 41)
-            com.valora.music.feature.live.LiveLinks.routeForText(text)?.let { r -> gated(scope, r, toLive = true); return }
             // a shared playlist link: its page opens, no account needed (FEATURES 44)
             com.valora.music.feature.playlists.PlaylistLinks.routeForText(text)?.let { r -> scope.open(r); return }
             val link = YtLinks.findIn(text)?.let { YtLinks.parse(it, allowBareId = false) }
@@ -131,8 +129,6 @@ private fun handle(intent: Intent, scope: ScreenScope) {
             val uri = intent.dataString ?: return
             // Titik Temu invite links (srv.valora.id/t/CODE, valora://temu/CODE): nothing joins before "Gabung"
             com.valora.music.feature.temu.TemuLinks.routeFor(uri)?.let { r -> gated(scope, r, toLive = false); return }
-            // Dengar Bersama room links (srv.valora.id/r/CODE, valora://room/CODE): joining waits for "Gabung"
-            com.valora.music.feature.live.LiveLinks.routeFor(uri)?.let { r -> gated(scope, r, toLive = true); return }
             // shared playlist links (srv.valora.id/p/CODE): the page opens, no account needed (FEATURES 44)
             com.valora.music.feature.playlists.PlaylistLinks.routeFor(uri)?.let { r -> scope.open(r); return }
             val link = YtLinks.parse(uri, allowBareId = false)

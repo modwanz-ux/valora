@@ -122,21 +122,6 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="valora" android:host="temu" />
             </intent-filter>
-            <!-- Dengar Bersama room invites (FEATURES 41): an App Link like the Titik Temu one, and valora://room -->
-            <intent-filter android:autoVerify="true">
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" />
-                <data android:host="srv.valora.id" />
-                <data android:pathPrefix="/r/" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="valora" android:host="room" />
-            </intent-filter>
             <!-- shared playlists (FEATURES 44): an App Link like the room and Titik Temu ones; the page needs no account -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
