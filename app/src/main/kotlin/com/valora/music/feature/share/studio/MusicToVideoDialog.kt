@@ -480,9 +480,9 @@ fun MusicToVideoDialog(
                 exportProgress = 1f
                 activeJob = null
                 generatedFile = file
-                scope.launch(Dispatchers.IO) {
+                graph.scope.launch(Dispatchers.IO) {
                     val uri = VideoMaker.saveToGallery(
-                        context,
+                        context.applicationContext,
                         file,
                         ImageSaver.timestampName("Valora-Video"),
                         VideoMaker.SaveKind.VIDEO,
@@ -493,7 +493,7 @@ fun MusicToVideoDialog(
                             saveError = null
                             Toast.makeText(
                                 context,
-                                "Video selesai & otomatis tersimpan ke Galeri (Movies/MusicToVideo)!",
+                                "Video selesai & otomatis tersimpan ke Galeri (DCIM/Valora)!",
                                 Toast.LENGTH_LONG,
                             ).show()
                         } else {
@@ -2008,7 +2008,7 @@ fun MusicToVideoDialog(
                                             .padding(horizontal = 12.dp, vertical = 8.dp),
                                     ) {
                                         Text(
-                                            "Tersimpan otomatis ke Galeri (Movies/MusicToVideo)",
+                                            "Tersimpan otomatis ke Galeri (DCIM/Valora)",
                                             color = Color(0xFF86EFAC),
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Medium,
@@ -2057,7 +2057,7 @@ fun MusicToVideoDialog(
                                                         }
                                                         Toast.makeText(
                                                             context,
-                                                            if (uri != null) "Video berhasil disimpan ke Galeri (Movies/MusicToVideo)" else "Gagal menyimpan video ke Galeri",
+                                                            if (uri != null) "Video berhasil disimpan ke Galeri (DCIM/Valora)" else "Gagal menyimpan video ke Galeri",
                                                             Toast.LENGTH_SHORT,
                                                         ).show()
                                                     }
@@ -2101,7 +2101,7 @@ fun MusicToVideoDialog(
 
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                "Ekspor ${config.exportQuality.label} · ${config.exportFps} FPS (${config.exportWidth()}×${config.exportHeight()}) tanpa watermark paksa · otomatis tersimpan ke Galeri (Movies/MusicToVideo).",
+                                "Ekspor ${config.exportQuality.label} · ${config.exportFps} FPS (${config.exportWidth()}×${config.exportHeight()}) tanpa watermark paksa · otomatis tersimpan ke Galeri (DCIM/Valora).",
                                 color = Color(0x70FFFFFF),
                                 fontSize = 11.sp,
                             )

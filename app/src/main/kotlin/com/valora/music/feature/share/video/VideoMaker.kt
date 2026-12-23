@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.media.MediaMetadataRetriever
 import android.media.MediaScannerConnection
 import android.media.metrics.LogSessionId
 import android.net.Uri
@@ -399,22 +400,66 @@ object VideoMaker {
         }
 
     private fun saveQ(context: Context, file: File, baseName: String, kind: SaveKind): Uri? {
+        // Primary folder DCIM/Valora ensures instant visibility in Xiaomi/HyperOS, Samsung, OPPO & Google Photos Gallery
+        return saveQIntoPath(context, file, baseName, kind, Environment.DIRECTORY_DCIM + "/Valora")
+            ?: if (!kind.picture) {
+                saveQIntoPath(context, file, baseName, kind, Environment.DIRECTORY_MOVIES + "/Valora")
+            } else {
+                null
+            }
+    }
+
+    private fun saveQIntoPath(
+        context: Context,
+        file: File,
+        baseName: String,
+        kind: SaveKind,
+        relativePath: String,
+    ): Uri? {
         val resolver = context.contentResolver
         val nowMs = System.currentTimeMillis()
         val nowSec = nowMs / 1000L
+
+        var videoDurationMs = 0L
+        var videoWidth = 0
+        var videoHeight = 0
+        if (!kind.picture) {
+            runCatching {
+                val mmr = MediaMetadataRetriever()
+                try {
+                    mmr.setDataSource(file.absolutePath)
+                    videoDurationMs = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                    videoWidth = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+                    videoHeight = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+                } finally {
+                    runCatching { mmr.release() }
+                }
+            }
+        }
+
         val values =
             ContentValues().apply {
+                put(MediaStore.MediaColumns.TITLE, baseName)
                 put(MediaStore.MediaColumns.DISPLAY_NAME, "$baseName.${kind.ext}")
                 put(MediaStore.MediaColumns.MIME_TYPE, kind.mime)
-                put(MediaStore.MediaColumns.RELATIVE_PATH, if (kind.picture) Environment.DIRECTORY_DCIM + "/Valora" else Environment.DIRECTORY_MOVIES + "/MusicToVideo")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
                 put(MediaStore.MediaColumns.DATE_ADDED, nowSec)
                 put(MediaStore.MediaColumns.DATE_MODIFIED, nowSec)
                 put(MediaStore.MediaColumns.DATE_TAKEN, nowMs)
                 if (file.length() > 0L) put(MediaStore.MediaColumns.SIZE, file.length())
+                if (!kind.picture) {
+                    if (videoDurationMs > 0L) put(MediaStore.Video.Media.DURATION, videoDurationMs)
+                    if (videoWidth > 0) put(MediaStore.Video.Media.WIDTH, videoWidth)
+                    if (videoHeight > 0) put(MediaStore.Video.Media.HEIGHT, videoHeight)
+                }
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
         val collection =
-            if (kind.picture) MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY) else MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            if (kind.picture) {
+                MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            } else {
+                MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            }
         val uri = resolver.insert(collection, values) ?: return null
         try {
             val written = resolver.openOutputStream(uri, "w")?.use { o ->
@@ -430,16 +475,34 @@ object VideoMaker {
             }
             resolver.update(uri, doneValues, null, null)
             runCatching { resolver.notifyChange(uri, null) }
+            // Trigger MediaScanner so OEM galleries (Xiaomi/MIUI/HyperOS/Samsung) index the video immediately
+            runCatching {
+                @Suppress("DEPRECATION")
+                resolver.query(uri, arrayOf(MediaStore.MediaColumns.DATA), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) {
+                        val realPath = c.getString(0)
+                        if (!realPath.isNullOrBlank()) {
+                            MediaScannerConnection.scanFile(
+                                context.applicationContext,
+                                arrayOf(realPath),
+                                arrayOf(kind.mime),
+                                null,
+                            )
+                        }
+                    }
+                }
+            }
             return uri
         } catch (t: Throwable) {
             runCatching { resolver.delete(uri, null, null) }
-            throw t
+            Log.w(TAG, "saveQIntoPath($relativePath) failed", t)
+            return null
         }
     }
 
     @Suppress("DEPRECATION")
     private fun saveLegacy(context: Context, file: File, baseName: String, kind: SaveKind): Uri? {
-        val dir = if (kind.picture) File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM), "Valora") else File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "MusicToVideo")
+        val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM), "Valora")
         if (!dir.isDirectory && !dir.mkdirs()) return null
         var target = File(dir, "$baseName.${kind.ext}")
         var n = 1
