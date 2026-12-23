@@ -124,6 +124,18 @@ enum class VideoVisualStyle(
     ),
 }
 
+/** Selectable output aspect ratios for Music to Video (Preview & MP4 Export). */
+enum class VideoAspectRatio(
+    val badge: String,
+    val label: String,
+    val previewW: Int,
+    val previewH: Int,
+) {
+    LANDSCAPE_16_9("16:9", "16:9 Landscape", 854, 480),
+    PORTRAIT_9_16("9:16", "9:16 Portrait", 540, 960),
+    SQUARE_1_1("1:1", "1:1 Kotak", 640, 640),
+}
+
 enum class VideoTextSide(val label: String) {
     RIGHT("Teks Kanan"),
     LEFT("Teks Kiri"),
@@ -497,6 +509,7 @@ data class MusicVideoConfig(
     /** Multi-layer VALORA Visual Effects Studio stack (replaces all legacy rain/snow fields). */
     val vfxLayers: List<ActiveVfxLayer> = listOf(ActiveVfxLayer.defaultFor(VfxEffect.HUJAN_DI_KACA)),
     /** Export resolution & frame rate (no forced watermark). */
+    val aspectRatio: VideoAspectRatio = VideoAspectRatio.LANDSCAPE_16_9,
     val exportQuality: VideoExportQuality = VideoExportQuality.FHD_1080P,
     val exportFps: Int = 30,
     val showWatermark: Boolean = false,
@@ -528,17 +541,28 @@ data class MusicVideoConfig(
             )
         }
 
-    fun isPortraitMode(): Boolean = visualStyle == VideoVisualStyle.APPLE_PLAYING
+    fun effectiveAspectRatio(): VideoAspectRatio =
+        if (visualStyle == VideoVisualStyle.APPLE_PLAYING) VideoAspectRatio.PORTRAIT_9_16 else aspectRatio
 
-    fun aspectBadge(): String = visualStyle.aspectBadge
+    fun isPortraitMode(): Boolean = effectiveAspectRatio() == VideoAspectRatio.PORTRAIT_9_16
 
-    fun previewWidth(): Int = if (isPortraitMode()) 540 else 854
+    fun aspectBadge(): String = effectiveAspectRatio().badge
 
-    fun previewHeight(): Int = if (isPortraitMode()) 960 else 480
+    fun previewWidth(): Int = effectiveAspectRatio().previewW
 
-    fun exportWidth(): Int = if (isPortraitMode()) exportQuality.shortSide else exportQuality.longSide
+    fun previewHeight(): Int = effectiveAspectRatio().previewH
 
-    fun exportHeight(): Int = if (isPortraitMode()) exportQuality.longSide else exportQuality.shortSide
+    fun exportWidth(): Int = when (effectiveAspectRatio()) {
+        VideoAspectRatio.LANDSCAPE_16_9 -> exportQuality.longSide
+        VideoAspectRatio.PORTRAIT_9_16 -> exportQuality.shortSide
+        VideoAspectRatio.SQUARE_1_1 -> exportQuality.shortSide
+    }
+
+    fun exportHeight(): Int = when (effectiveAspectRatio()) {
+        VideoAspectRatio.LANDSCAPE_16_9 -> exportQuality.shortSide
+        VideoAspectRatio.PORTRAIT_9_16 -> exportQuality.longSide
+        VideoAspectRatio.SQUARE_1_1 -> exportQuality.shortSide
+    }
 
     fun clipEndMs(songDurationMs: Long): Long {
         val safeDur = songDurationMs.coerceAtLeast(15_000L)

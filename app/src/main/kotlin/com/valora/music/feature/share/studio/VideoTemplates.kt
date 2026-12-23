@@ -42,7 +42,7 @@ enum class VideoTemplatePreset(
     TYPOGRAPHY_CODING(
         number = 3,
         label = "Typography Coding",
-        shortDesc = "Editor kode & terminal modern dengan syntax highlighting, efek typing sinkron vokal, panel artwork & audio visualizer.",
+        shortDesc = "Sinematik Rust IDE gelap dengan kamera macro mengikuti kursor typing, syntax highlighting menyala & refleksi kaca OLED.",
         thumbTop = 0xFF090C16.toInt(),
         thumbMid = 0xFF15142B.toInt(),
         thumbBot = 0xFF070A12.toInt(),

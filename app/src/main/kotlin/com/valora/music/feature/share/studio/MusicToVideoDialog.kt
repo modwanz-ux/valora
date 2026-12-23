@@ -928,6 +928,25 @@ fun MusicToVideoDialog(
                         )
                     }
 
+                    // RASIO ASPEK (16:9, 9:16, 1:1)
+                    if (config.visualStyle != VideoVisualStyle.APPLE_PLAYING) {
+                        StudioSectionCard("RASIO ASPEK") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                VideoAspectRatio.entries.forEach { ar ->
+                                    StudioPillButton(
+                                        text = ar.badge,
+                                        selected = config.aspectRatio == ar,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = { config = config.copy(aspectRatio = ar) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     // PENGATURAN KHUSUS TYPOGRAPHY CODING (17 kontrol lengkap + Reset Default)
                     if (config.visualStyle == VideoVisualStyle.TYPOGRAPHY_CODING) {
                         StudioSectionCard("PENGATURAN TYPOGRAPHY CODING") {
