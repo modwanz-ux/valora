@@ -14,7 +14,7 @@ import kotlin.math.max
 /**
  * Typography & Reference-1 Lyrics Engine renderer for Anime Cinematic mode:
  * - Soft dark text-side readability scrim so lyrics stay crystal-clear over bright bokeh/custom backgrounds.
- * - Powered by [StudioLyricsEngine] (VALORA Reference 1 karaoke sweep + critically-damped scroll glide).
+ * - Powered by [StudioLyricsEngine] (VALORA Word-by-Word Lyrics + Fade + Luminous pipelines).
  * - Thread-isolated engine instance via [ThreadLocal] so live preview and background MP4 export never collide.
  * - Fixed, non-jumping artist/title footer & subtle accent hairline below the lyrics viewport.
  */

@@ -956,7 +956,7 @@ fun MusicToVideoDialog(
                         StudioFontGrid(selected = config.font) { config = config.copy(font = it) }
                     }
 
-                    // ANIMASI LIRIK (3 Pilihan Independen: Karaoke, Fade, Luminous)
+                    // ANIMASI LIRIK (3 Pilihan Independen: Word, Fade, Luminous)
                     StudioSectionCard("ANIMASI LIRIK") {
                         LyricAnimationPickerCard(
                             selectedId = config.lyricAnimationId,

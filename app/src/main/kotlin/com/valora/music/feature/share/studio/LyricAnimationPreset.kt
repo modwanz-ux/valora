@@ -7,8 +7,8 @@ import android.graphics.Color
  * None of the three pipelines share visual tricks or bleed configuration into another.
  */
 enum class LyricRendererKind {
-    /** Karaoke: Multi-line critically-damped scroll + 20ms cascade + soft DST_OUT karaoke sweep. */
-    REF1_APPLE_SWEEP_LIST,
+    /** Word: Multi-line centered scroll + per-word Word-by-Word Lyrics animation (lift, pop & glow). */
+    WORD_BY_WORD_LYRICS,
 
     /** Fade: Single-slot stationary clean fade-in -> solid crisp white hold -> clean fade-out. */
     REF2_CLEAN_SINGLE_FADE,
@@ -69,46 +69,47 @@ data class LyricAnimationSpec(
 )
 
 /**
- * Exactly 3 independent lyric animation presets replicating Karaoke, 2, and 3.
+ * Exactly 3 independent lyric animation presets: Word, Fade, and Luminous.
  */
 object LyricAnimations {
 
     /**
-     * KARAOKE (Karaoke — VALORA / Apple Music BetterLyrics):
-     * - Multi-line vertical list with soft top (13%) and bottom (86%) viewport fade.
+     * WORD (Word-by-Word Lyrics):
+     * - Multi-line centered vertical list (active line locked at 50% center) with symmetrical top/bottom fade.
      * - Critically-damped scroll glide (omega = 9.0) with 20ms cascade wave on upcoming lines.
-     * - Left-to-right soft DST_OUT karaoke sweep (edge = 0.56 * textSize) synced to word timestamps.
+     * - True per-word Word-by-Word animation: each word illuminates individually with gentle upward lift,
+     *   subtle scale pop, and soft luminous halo synced to word timestamps (with smart auto-word timing).
      * - Inactive lines gently scaled (0.94) and dimmed (0.56 -> 0.18).
      */
-    val KARAOKE = LyricAnimationSpec(
-        id = "karaoke",
+    val WORD = LyricAnimationSpec(
+        id = "word",
         index = 1,
-        label = "Karaoke",
-        subtitle = "Multi-baris · Karaoke Sweep & Glide",
-        rendererKind = LyricRendererKind.REF1_APPLE_SWEEP_LIST,
-        animInDurationMs = 260L,
-        animOutDurationMs = 260L,
-        transitionDurationMs = 260L,
+        label = "Word",
+        subtitle = "Kata per Kata · Word-by-Word Lyrics",
+        rendererKind = LyricRendererKind.WORD_BY_WORD_LYRICS,
+        animInDurationMs = 150L,
+        animOutDurationMs = 220L,
+        transitionDurationMs = 240L,
         delayMs = 0L,
         minGapBeforeNextMs = 0L,
         easing = LyricEasing.CRITICALLY_DAMPED,
         omega = 9.0f,
         waveDelayMs = 20f,
-        edgeWidthFactor = 0.56f,
+        edgeWidthFactor = 0f,
         positionAnchorFrac = 0.50f,
         apertureHeightFactor = 0f,
         enterShiftYFactor = 0f,
         activeOpacity = 1.0f,
-        unsungOpacity = 0.40f,
+        unsungOpacity = 0.36f,
         inactiveBaseOpacity = 0.56f,
         inactiveStepOpacity = 0.09f,
         inactiveMinOpacity = 0.18f,
         activeScale = 1.0f,
         inactiveScale = 0.94f,
         textColor = Color.WHITE,
-        glowColor = Color.BLACK,
-        glowRadiusFactor = 1.0f,
-        glowAlpha = 0.68f,
+        glowColor = Color.WHITE,
+        glowRadiusFactor = 1.15f,
+        glowAlpha = 0.56f,
         doublePassBloom = false,
         letterSpacingExtra = 0.006f,
         lineSpacingMult = 1.18f,
@@ -162,7 +163,7 @@ object LyricAnimations {
      * - Only the centered active line is visible at rest; on each transition (~380ms Quintic Ease-Out),
      *   the outgoing line glides UP out through the top fade edge while the incoming line glides UP
      *   from the bottom fade edge simultaneously.
-     * - Crisp uniform white text with a radiant double-pass white outer halo glow (no karaoke sweep).
+     * - Crisp uniform white text with a radiant double-pass white outer halo glow.
      */
     val LUMINOUS = LyricAnimationSpec(
         id = "luminous",
@@ -198,14 +199,14 @@ object LyricAnimations {
         lineSpacingMult = 1.18f,
     )
 
-    val all: List<LyricAnimationSpec> = listOf(KARAOKE, FADE, LUMINOUS)
+    val all: List<LyricAnimationSpec> = listOf(WORD, FADE, LUMINOUS)
 
-    val default: LyricAnimationSpec = KARAOKE
+    val default: LyricAnimationSpec = WORD
 
     fun byId(id: String?): LyricAnimationSpec = when (id) {
-        KARAOKE.id, "ref_1", "iphone_01" -> KARAOKE
+        WORD.id, "karaoke", "ref_1", "iphone_01" -> WORD
         FADE.id, "ref_2" -> FADE
         LUMINOUS.id, "ref_3" -> LUMINOUS
-        else -> KARAOKE
+        else -> WORD
     }
 }
