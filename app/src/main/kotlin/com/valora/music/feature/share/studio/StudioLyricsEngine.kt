@@ -13,7 +13,6 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import com.valora.music.feature.share.Gfx
 import kotlin.math.abs
-import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -22,21 +21,28 @@ import kotlin.math.roundToInt
 /**
  * Pure timeline-deterministic Android Canvas lyrics animation engine for Music to Video.
  *
- * Rebuilt from the ground up with 3 completely isolated, independent render pipelines:
- * - [LyricRendererKind.WORD_BY_WORD_LYRICS]: Word-by-Word Lyrics (multi-line centered
- *   critically-damped glide, 20ms cascade wave, individual per-word illumination, lift, pop & glow).
- * - [LyricRendererKind.REF2_CLEAN_SINGLE_FADE]: Video Referensi 2 (single stationary slot,
- *   clean 220ms fade-in, crisp solid white hold, clean 200ms fade-out with anti-collision gap).
- * - [LyricRendererKind.REF3_GLOW_APERTURE_SCROLL]: Video Referensi 3 (tight vertical aperture
- *   window with top/bottom soft fade mask, simultaneous 380ms upward slot-glide of outgoing &
- *   incoming lines, and radiant double-pass luminous white outer glow).
+ * Built with 5 completely isolated, independent render pipelines — one per reference video:
+ * - [LyricRendererKind.REF1_CLEAN_FADE]: Referensi 1 (1000920108.mp4) — Single centered stationary
+ *   line, clean 200ms fade-in, solid crisp white hold, clean 180ms fade-out with anti-collision gap.
+ * - [LyricRendererKind.REF2_WORD_GLOW_REVEAL]: Referensi 2 (1000920112.mp4) — Single centered line,
+ *   word-by-word progressive reveal from hidden with soft warm-blush glow transitioning to crisp
+ *   luminous pure white, then clean line fade-out.
+ * - [LyricRendererKind.REF3_WORD_ACCENT_POP]: Referensi 3 (1000920113.mp4) — Left-aligned compact
+ *   block, word-by-word pop-in from hidden where the active spoken word illuminates in vivid red
+ *   glow (#FF4554) before settling to white, exiting with an upward ghost-blur dissolve.
+ * - [LyricRendererKind.REF4_WORD_KINETIC_SHEEN]: Referensi 4 (1000920114.mp4) — Centered block,
+ *   word-by-word kinetic horizontal slide + scale-in from hidden with a diagonal glossy specular
+ *   shimmer sweep across the revealed phrase, then clean fade-out.
+ * - [LyricRendererKind.REF5_APERTURE_LUMINOUS_SCROLL]: Referensi 5 (1000920060.mp4) — Tight
+ *   vertical aperture window with top/bottom soft fade mask, simultaneous 380ms Quintic Ease-Out
+ *   upward slot-glide of outgoing & incoming lines, and double-pass luminous white outer bloom.
  *
  * Architectural guarantees:
- * - Zero frame-to-frame animation state: every property (position, opacity, scale, sweep, glow)
- *   is a pure deterministic function of [songPosMs]. Seek, pause, resume, song switch, and MP4
- *   export produce pixel-identical frames at every timestamp.
- * - Zero per-frame StaticLayout allocations: bounded layout cache keyed by content hash, width,
- *   text size, typeface, alignment, and spacing.
+ * - Zero frame-to-frame animation state: every property (position, opacity, scale, color, glow,
+ *   shimmer) is a pure deterministic function of [songPosMs]. Seek, pause, resume, preset switch,
+ *   and MP4 export produce identical frames at every timestamp.
+ * - Zero cross-preset contamination: switching presets immediately isolates layout, alignment,
+ *   spacing, and render path via [CacheKey] and independent pipeline methods.
  */
 internal class StudioLyricsEngine {
 
@@ -53,11 +59,7 @@ internal class StudioLyricsEngine {
     private class MeasuredCache(
         val key: CacheKey,
         val layouts: Array<StaticLayout>,
-        val tops: FloatArray,
-        val heights: FloatArray,
         val wordTokens: Array<Array<WordToken>>,
-        val rowPadPx: Float,
-        val waveRefPx: Float,
     )
 
     private data class CacheKey(
@@ -72,8 +74,8 @@ internal class StudioLyricsEngine {
     )
 
     /**
-     * Explicit per-line timeline window guaranteeing synchronized entry, hold, exit,
-     * and zero overlap/collision when adjacent lines are close together.
+     * Explicit per-line timeline window guaranteeing synchronized Start Time, Animation In,
+     * Hold, Animation Out, End Time, and zero overlap/collision between adjacent lines.
      */
     private data class LyricTimelineWindow(
         val inStartMs: Long,
@@ -86,30 +88,15 @@ internal class StudioLyricsEngine {
 
     private val sharpFlags = Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG
 
-    // Reusable TextPaint for per-word Word-by-Word Lyrics rendering (zero per-frame alloc)
-    private val wordPaint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG)
+    // Reusable TextPaint for per-word rendering (zero per-frame allocations)
+    private val wordPaint = TextPaint(sharpFlags)
 
-    // Reference 1 full viewport vertical fade mask (DST_IN)
-    private val viewportMaskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
-    }
-    private var cachedMaskHeight = -1f
-    private var cachedTopFadeFrac = -1f
-    private var cachedBotFadeFrac = -1f
-
-    // Reference 3 tight vertical aperture fade mask (DST_IN)
+    // Referensi 5 tight vertical aperture fade mask (DST_IN)
     private val apertureMaskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
     }
     private var cachedApertureTop = -1f
     private var cachedApertureBottom = -1f
-
-    // Reusable 8-segment buffer for Reference 1 deterministic critically-damped scroll glide
-    private val segStartMs = LongArray(MAX_SEGMENTS)
-    private val segFrom = FloatArray(MAX_SEGMENTS)
-    private val segVel = FloatArray(MAX_SEGMENTS)
-    private val segTo = FloatArray(MAX_SEGMENTS)
-    private var segCount = 0
 
     fun draw(
         canvas: Canvas,
@@ -122,297 +109,105 @@ internal class StudioLyricsEngine {
         textSizePx: Float,
         typeface: Typeface,
         alignment: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL,
-        anchorFrac: Float = 0.30f,
-        topFadeFrac: Float = 0.13f,
-        bottomFadeFrac: Float = 0.86f,
+        anchorFrac: Float = 0.50f,
+        topFadeFrac: Float = 0.16f,
+        bottomFadeFrac: Float = 0.84f,
         shadowRadiusPx: Float = 6f,
         preset: LyricAnimationSpec = LyricAnimations.default,
     ) {
         if (lines.isEmpty()) return
-        val viewportH = (bottom - top)
+        val viewportH = bottom - top
         if (viewportH <= 8f || maxWidth <= 24f) return
 
         val widthInt = maxWidth.roundToInt().coerceAtLeast(32)
+        val effectiveAlignment = preset.preferredAlignment
         val measured = ensureMeasured(
             lines = lines,
             maxWidthPx = widthInt,
             textSizePx = textSizePx,
             typeface = typeface,
-            alignment = alignment,
+            alignment = effectiveAlignment,
             letterSpacingExtra = preset.letterSpacingExtra,
             lineSpacingMult = preset.lineSpacingMult,
         )
 
         when (preset.rendererKind) {
-            LyricRendererKind.WORD_BY_WORD_LYRICS -> {
-                drawWordByWordLyrics(
-                    canvas = canvas,
-                    lines = lines,
-                    measured = measured,
-                    songPosMs = songPosMs,
-                    left = left,
-                    top = top,
-                    maxWidth = maxWidth,
-                    viewportH = viewportH,
-                    textSizePx = textSizePx,
-                    alignment = alignment,
-                    topFadeFrac = topFadeFrac,
-                    bottomFadeFrac = bottomFadeFrac,
-                    shadowRadiusPx = shadowRadiusPx,
-                    preset = preset,
-                )
-            }
-
-            LyricRendererKind.REF2_CLEAN_SINGLE_FADE -> {
-                drawReference2CleanSingleFade(
-                    canvas = canvas,
-                    lines = lines,
-                    measured = measured,
-                    songPosMs = songPosMs,
-                    left = left,
-                    top = top,
-                    maxWidth = maxWidth,
-                    viewportH = viewportH,
-                    textSizePx = textSizePx,
-                    shadowRadiusPx = shadowRadiusPx,
-                    preset = preset,
-                )
-            }
-
-            LyricRendererKind.REF3_GLOW_APERTURE_SCROLL -> {
-                drawReference3GlowApertureScroll(
-                    canvas = canvas,
-                    lines = lines,
-                    measured = measured,
-                    songPosMs = songPosMs,
-                    left = left,
-                    top = top,
-                    maxWidth = maxWidth,
-                    viewportH = viewportH,
-                    textSizePx = textSizePx,
-                    shadowRadiusPx = shadowRadiusPx,
-                    preset = preset,
-                )
-            }
-        }
-    }
-
-    // =========================================================================
-    // PIPELINE 1 — WORD (True Word-by-Word Lyrics, Centered Multi-Line Glide)
-    // =========================================================================
-    private fun drawWordByWordLyrics(
-        canvas: Canvas,
-        lines: List<SyncedLyricLine>,
-        measured: MeasuredCache,
-        songPosMs: Long,
-        left: Float,
-        top: Float,
-        maxWidth: Float,
-        viewportH: Float,
-        textSizePx: Float,
-        alignment: Layout.Alignment,
-        topFadeFrac: Float,
-        bottomFadeFrac: Float,
-        shadowRadiusPx: Float,
-        preset: LyricAnimationSpec,
-    ) {
-        val layouts = measured.layouts
-        val tops = measured.tops
-        val heights = measured.heights
-        val wordTokensAll = measured.wordTokens
-        val rowPad = measured.rowPadPx
-
-        val hasWordTiming = lines.any { it.words.isNotEmpty() }
-        val scrollLeadMs = if (hasWordTiming) 0L else 180L
-
-        val anchorIdx = findAnchorIndex(lines, songPosMs, scrollLeadMs).coerceIn(0, lines.lastIndex)
-        val omega = preset.omega.coerceIn(5.0f, 18.0f)
-        val effectiveAnchor = preset.positionAnchorFrac.coerceIn(0.15f, 0.85f)
-        buildGlideTrajectory(lines, tops, heights, viewportH, effectiveAnchor, anchorIdx, scrollLeadMs, omega)
-
-        ensureViewportMask(viewportH, topFadeFrac, bottomFadeFrac)
-
-        val padX = textSizePx * 0.85f
-        val layerSave = canvas.saveLayer(left - padX, top, left + maxWidth + padX, top + viewportH, null)
-        canvas.translate(left, top)
-        canvas.clipRect(-padX, 0f, maxWidth + padX, viewportH)
-
-        val pivotX = when (alignment) {
-            Layout.Alignment.ALIGN_CENTER -> maxWidth * 0.5f
-            Layout.Alignment.ALIGN_OPPOSITE -> maxWidth
-            else -> 0f
-        }
-
-        val minRow = (anchorIdx - 6).coerceAtLeast(0)
-        val maxRow = (anchorIdx + 8).coerceAtMost(lines.lastIndex)
-
-        for (i in minRow..maxRow) {
-            val line = lines[i]
-            val layout = layouts[i]
-            val rowTop = tops[i]
-            val rowH = heights[i]
-
-            val waveDelayMs = if (i > anchorIdx && preset.waveDelayMs > 0f) {
-                val distPx = (rowTop - tops[anchorIdx]).coerceAtLeast(0f)
-                ((distPx / measured.waveRefPx) * preset.waveDelayMs).coerceIn(0f, 240f).toLong()
-            } else {
-                0L
-            }
-
-            val scrollY = evaluateGlide(songPosMs - waveDelayMs, omega)
-            val drawY = rowTop - scrollY
-            if (drawY + rowH < -rowPad * 2f || drawY > viewportH + rowPad * 2f) continue
-
-            val activeWeight = computeRef1ActiveWeight(lines, i, anchorIdx, songPosMs, preset.transitionDurationMs.toFloat())
-            val dist = abs(i - anchorIdx).coerceAtMost(5)
-            val restAlpha = max(
-                preset.inactiveBaseOpacity - preset.inactiveStepOpacity * max(dist, 1),
-                preset.inactiveMinOpacity,
+            LyricRendererKind.REF1_CLEAN_FADE -> drawRef1CleanFade(
+                canvas = canvas,
+                lines = lines,
+                measured = measured,
+                songPosMs = songPosMs,
+                left = left,
+                top = top,
+                maxWidth = maxWidth,
+                viewportH = viewportH,
+                textSizePx = textSizePx,
+                shadowRadiusPx = shadowRadiusPx,
+                preset = preset,
             )
-            val rowAlpha = lerp(restAlpha, preset.activeOpacity, activeWeight).coerceIn(0.02f, 1.0f)
-            val rowScale = lerp(preset.inactiveScale, preset.activeScale, activeWeight)
-            val isActiveWordLine = i == anchorIdx && songPosMs >= line.startMs - 80L && songPosMs <= line.endMs + 280L
 
-            canvas.save()
-            canvas.translate(0f, drawY + rowPad)
-            if (abs(rowScale - 1f) > 0.0005f) {
-                canvas.scale(rowScale, rowScale, pivotX, layout.height * 0.5f)
-            }
+            LyricRendererKind.REF2_WORD_GLOW_REVEAL -> drawRef2WordGlowReveal(
+                canvas = canvas,
+                lines = lines,
+                measured = measured,
+                songPosMs = songPosMs,
+                left = left,
+                top = top,
+                maxWidth = maxWidth,
+                viewportH = viewportH,
+                textSizePx = textSizePx,
+                shadowRadiusPx = shadowRadiusPx,
+                preset = preset,
+            )
 
-            if (isActiveWordLine) {
-                val tokens = wordTokensAll[i]
-                if (tokens.isNotEmpty()) {
-                    drawWordByWordLine(
-                        canvas = canvas,
-                        basePaint = layout.paint,
-                        tokens = tokens,
-                        songPosMs = songPosMs,
-                        textSizePx = textSizePx,
-                        shadowRadiusPx = shadowRadiusPx,
-                        rowAlpha = rowAlpha,
-                        preset = preset,
-                    )
-                } else {
-                    val tp = layout.paint
-                    tp.color = Gfx.withAlpha(preset.textColor, rowAlpha)
-                    tp.setShadowLayer(shadowRadiusPx * 0.7f, 0f, shadowRadiusPx * 0.2f, Gfx.withAlpha(Color.BLACK, 0.45f * rowAlpha))
-                    layout.draw(canvas)
-                }
-            } else {
-                val tp = layout.paint
-                tp.color = Gfx.withAlpha(preset.textColor, rowAlpha)
-                if (shadowRadiusPx > 0.5f) {
-                    tp.setShadowLayer(
-                        shadowRadiusPx * 0.65f,
-                        0f,
-                        shadowRadiusPx * 0.22f,
-                        Gfx.withAlpha(Color.BLACK, 0.42f * rowAlpha),
-                    )
-                } else {
-                    tp.clearShadowLayer()
-                }
-                layout.draw(canvas)
-            }
-            canvas.restore()
-        }
+            LyricRendererKind.REF3_WORD_ACCENT_POP -> drawRef3WordAccentPop(
+                canvas = canvas,
+                lines = lines,
+                measured = measured,
+                songPosMs = songPosMs,
+                left = left,
+                top = top,
+                maxWidth = maxWidth,
+                viewportH = viewportH,
+                textSizePx = textSizePx,
+                shadowRadiusPx = shadowRadiusPx,
+                preset = preset,
+            )
 
-        canvas.drawRect(-padX, 0f, maxWidth + padX, viewportH, viewportMaskPaint)
-        canvas.restoreToCount(layerSave)
-    }
+            LyricRendererKind.REF4_WORD_KINETIC_SHEEN -> drawRef4WordKineticSheen(
+                canvas = canvas,
+                lines = lines,
+                measured = measured,
+                songPosMs = songPosMs,
+                left = left,
+                top = top,
+                maxWidth = maxWidth,
+                viewportH = viewportH,
+                textSizePx = textSizePx,
+                shadowRadiusPx = shadowRadiusPx,
+                preset = preset,
+            )
 
-    /**
-     * Renders each word of the active line independently with true Word-by-Word Lyrics physics:
-     * - Upcoming words stay softly dimmed at resting baseline.
-     * - The currently sung word illuminates smoothly to pure white, lifts gently upward,
-     *   subtly pops in scale around its own center, and emits a clean luminous halo.
-     * - Completed words settle back to crisp pure white on the baseline.
-     */
-    private fun drawWordByWordLine(
-        canvas: Canvas,
-        basePaint: TextPaint,
-        tokens: Array<WordToken>,
-        songPosMs: Long,
-        textSizePx: Float,
-        shadowRadiusPx: Float,
-        rowAlpha: Float,
-        preset: LyricAnimationSpec,
-    ) {
-        wordPaint.set(basePaint)
-        wordPaint.flags = sharpFlags
-
-        val maxLiftPx = textSizePx * 0.072f
-        val restDropPx = textSizePx * 0.015f
-        val maxPopScale = 0.042f
-
-        for (k in tokens.indices) {
-            val tok = tokens[k]
-            val durMs = (tok.endMs - tok.startMs).coerceAtLeast(110L).toFloat()
-            val attackMs = min(durMs * 0.55f, preset.animInDurationMs.toFloat().coerceAtLeast(90f))
-            val releaseMs = preset.animOutDurationMs.toFloat().coerceAtLeast(140f)
-
-            val spokenProgress: Float
-            val activePulse: Float
-
-            if (songPosMs < tok.startMs) {
-                spokenProgress = 0f
-                activePulse = 0f
-            } else if (songPosMs <= tok.endMs) {
-                val elapsed = (songPosMs - tok.startMs).toFloat()
-                spokenProgress = easeCubicOut((elapsed / attackMs).coerceIn(0f, 1f))
-                val rise = easeCubicOut((elapsed / min(durMs * 0.42f, 130f)).coerceIn(0f, 1f))
-                val tail = if (durMs > 240f) {
-                    1f - 0.18f * easeCubicInOut(((elapsed - durMs * 0.65f) / (durMs * 0.35f)).coerceIn(0f, 1f))
-                } else {
-                    1f
-                }
-                activePulse = (rise * tail).coerceIn(0f, 1f)
-            } else {
-                spokenProgress = 1f
-                val sinceEnd = (songPosMs - tok.endMs).toFloat()
-                activePulse = (1f - easeCubicInOut((sinceEnd / releaseMs).coerceIn(0f, 1f))).coerceIn(0f, 1f)
-            }
-
-            val wordAlpha = lerp(preset.unsungOpacity, 1.0f, spokenProgress) * rowAlpha
-            val offsetY = lerp(restDropPx, 0f, spokenProgress) - (maxLiftPx * activePulse)
-            val scale = 1.0f + maxPopScale * activePulse
-
-            wordPaint.color = Gfx.withAlpha(preset.textColor, wordAlpha.coerceIn(0.02f, 1f))
-
-            if (activePulse > 0.02f && shadowRadiusPx > 0.5f) {
-                val glowR = (shadowRadiusPx * preset.glowRadiusFactor * (0.45f + 0.55f * activePulse)).coerceIn(1f, 24f)
-                wordPaint.setShadowLayer(
-                    glowR,
-                    0f,
-                    0f,
-                    Gfx.withAlpha(preset.glowColor, preset.glowAlpha * activePulse * rowAlpha),
-                )
-            } else if (shadowRadiusPx > 0.5f) {
-                wordPaint.setShadowLayer(
-                    shadowRadiusPx * 0.60f,
-                    0f,
-                    shadowRadiusPx * 0.20f,
-                    Gfx.withAlpha(Color.BLACK, 0.42f * wordAlpha),
-                )
-            } else {
-                wordPaint.clearShadowLayer()
-            }
-
-            canvas.save()
-            if (abs(offsetY) > 0.05f) {
-                canvas.translate(0f, offsetY)
-            }
-            if (abs(scale - 1f) > 0.0005f) {
-                canvas.scale(scale, scale, tok.x + tok.width * 0.5f, tok.centerY)
-            }
-            canvas.drawText(tok.text, tok.x, tok.baselineY, wordPaint)
-            canvas.restore()
+            LyricRendererKind.REF5_APERTURE_LUMINOUS_SCROLL -> drawRef5ApertureLuminousScroll(
+                canvas = canvas,
+                lines = lines,
+                measured = measured,
+                songPosMs = songPosMs,
+                left = left,
+                top = top,
+                maxWidth = maxWidth,
+                viewportH = viewportH,
+                textSizePx = textSizePx,
+                shadowRadiusPx = shadowRadiusPx,
+                preset = preset,
+            )
         }
     }
 
     // =========================================================================
-    // PIPELINE 2 — REFERENSI 2 (Video Referensi 2: Clean Single-Slot Fade)
+    // PIPELINE 1 — REFERENSI 1 (1000920108.mp4: Clean Stationary Single Fade)
     // =========================================================================
-    private fun drawReference2CleanSingleFade(
+    private fun drawRef1CleanFade(
         canvas: Canvas,
         lines: List<SyncedLyricLine>,
         measured: MeasuredCache,
@@ -448,18 +243,17 @@ internal class StudioLyricsEngine {
 
         val layout = measured.layouts[activeIdx]
         val slotCenterY = top + viewportH * preset.positionAnchorFrac
-        // Imperceptible micro-settle on fade-in, 100% stationary during hold & fade-out
-        val microShiftY = (1f - inAlpha) * textSizePx * preset.enterShiftYFactor
-        val drawY = slotCenterY - layout.height * 0.5f + microShiftY
+        val drawY = slotCenterY - layout.height * 0.5f
 
         val tp = layout.paint
+        tp.shader = null
         tp.color = Gfx.withAlpha(preset.textColor, alpha)
-        val effShadow = shadowRadiusPx * preset.glowRadiusFactor
+        val effShadow = max(textSizePx * 0.12f, shadowRadiusPx * preset.glowRadiusFactor).coerceAtMost(14f)
         if (effShadow > 0.5f) {
             tp.setShadowLayer(
                 effShadow,
                 0f,
-                effShadow * 0.25f,
+                effShadow * 0.18f,
                 Gfx.withAlpha(preset.glowColor, preset.glowAlpha * alpha),
             )
         } else {
@@ -467,16 +261,398 @@ internal class StudioLyricsEngine {
         }
 
         canvas.save()
-        canvas.clipRect(left - 12f, top, left + maxWidth + 12f, top + viewportH)
+        canvas.clipRect(left - 16f, top, left + maxWidth + 16f, top + viewportH)
         canvas.translate(left, drawY)
         layout.draw(canvas)
         canvas.restore()
     }
 
     // =========================================================================
-    // PIPELINE 3 — REFERENSI 3 (Video Referensi 3: Tight Aperture Scroll + Glow)
+    // PIPELINE 2 — REFERENSI 2 (1000920112.mp4: Word-by-Word Warm Blush -> White Glow)
     // =========================================================================
-    private fun drawReference3GlowApertureScroll(
+    private fun drawRef2WordGlowReveal(
+        canvas: Canvas,
+        lines: List<SyncedLyricLine>,
+        measured: MeasuredCache,
+        songPosMs: Long,
+        left: Float,
+        top: Float,
+        maxWidth: Float,
+        viewportH: Float,
+        textSizePx: Float,
+        shadowRadiusPx: Float,
+        preset: LyricAnimationSpec,
+    ) {
+        val activeIdx = findStrictActiveLineIndex(lines, songPosMs, preset.delayMs)
+        if (activeIdx < 0) return
+
+        val window = computeSingleSlotTimeline(lines, activeIdx, preset)
+        if (songPosMs < window.inStartMs || songPosMs > window.outEndMs) return
+
+        val outDur = (window.outEndMs - window.outStartMs).coerceAtLeast(1L).toFloat()
+        val outT = if (songPosMs <= window.outStartMs) {
+            0f
+        } else {
+            ((songPosMs - window.outStartMs).toFloat() / outDur).coerceIn(0f, 1f)
+        }
+        val lineOutAlpha = (1f - easeCubicInOut(outT)) * preset.activeOpacity
+        if (lineOutAlpha <= 0.005f) return
+
+        val layout = measured.layouts[activeIdx]
+        val tokens = measured.wordTokens[activeIdx]
+        val slotCenterY = top + viewportH * preset.positionAnchorFrac
+        val drawY = slotCenterY - layout.height * 0.5f
+
+        canvas.save()
+        canvas.clipRect(left - textSizePx * 0.5f, top, left + maxWidth + textSizePx * 0.5f, top + viewportH)
+        canvas.translate(left, drawY)
+
+        if (tokens.isEmpty()) {
+            val tp = layout.paint
+            tp.shader = null
+            tp.color = Gfx.withAlpha(preset.textColor, lineOutAlpha)
+            tp.setShadowLayer(
+                (shadowRadiusPx * preset.glowRadiusFactor).coerceIn(2f, 18f),
+                0f,
+                0f,
+                Gfx.withAlpha(preset.glowColor, preset.glowAlpha * lineOutAlpha),
+            )
+            layout.draw(canvas)
+            canvas.restore()
+            return
+        }
+
+        wordPaint.set(layout.paint)
+        wordPaint.flags = sharpFlags
+        wordPaint.shader = null
+
+        val revealLimitMs = (window.outStartMs - 60L).coerceAtLeast(window.inStartMs + 80L)
+        val rawSpanMs = (tokens.last().startMs - tokens.first().startMs).coerceAtLeast(1L)
+        val maxAllowedSpanMs = (revealLimitMs - window.inStartMs).coerceAtLeast(80L)
+        val timeScale = if (rawSpanMs > maxAllowedSpanMs) maxAllowedSpanMs.toFloat() / rawSpanMs.toFloat() else 1f
+
+        val baseGlowR = max(textSizePx * 0.22f, shadowRadiusPx * preset.glowRadiusFactor).coerceAtMost(20f)
+
+        for (k in tokens.indices) {
+            val tok = tokens[k]
+            val tokStart = window.inStartMs + ((tok.startMs - tokens.first().startMs).coerceAtLeast(0L) * timeScale).toLong()
+            if (songPosMs < tokStart) continue // Strictly hidden before its timestamp
+
+            val elapsed = (songPosMs - tokStart).toFloat()
+            val fadeT = (elapsed / preset.animInDurationMs.toFloat().coerceAtLeast(80f)).coerceIn(0f, 1f)
+            val fadeEase = easeCubicOut(fadeT)
+
+            // Warm blush/rose tint during entry -> settles to crisp luminous pure white
+            val tintT = (elapsed / preset.transitionDurationMs.toFloat().coerceAtLeast(100f)).coerceIn(0f, 1f)
+            val tintEase = easeCubicOut(tintT)
+            val blendedColor = blendRgb(preset.accentColor, preset.textColor, tintEase)
+            val blendedGlow = blendRgb(preset.accentColor, preset.glowColor, tintEase)
+
+            val wordAlpha = (fadeEase * lineOutAlpha).coerceIn(0f, 1f)
+            if (wordAlpha <= 0.005f) continue
+
+            val microScale = lerp(preset.enterScale, preset.activeScale, fadeEase)
+            val microShiftY = (1f - fadeEase) * textSizePx * preset.enterShiftYFactor
+
+            wordPaint.color = Gfx.withAlpha(blendedColor, wordAlpha)
+            wordPaint.setShadowLayer(
+                baseGlowR * (0.75f + 0.25f * (1f - tintEase)),
+                0f,
+                0f,
+                Gfx.withAlpha(blendedGlow, preset.glowAlpha * wordAlpha),
+            )
+
+            canvas.save()
+            if (abs(microShiftY) > 0.05f) {
+                canvas.translate(0f, microShiftY)
+            }
+            if (abs(microScale - 1f) > 0.0005f) {
+                canvas.scale(microScale, microScale, tok.x + tok.width * 0.5f, tok.centerY)
+            }
+            canvas.drawText(tok.text, tok.x, tok.baselineY, wordPaint)
+            canvas.restore()
+        }
+
+        canvas.restore()
+    }
+
+    // =========================================================================
+    // PIPELINE 3 — REFERENSI 3 (1000920113.mp4: Word Pop-In + Red Active Accent + Ghost Exit)
+    // =========================================================================
+    private fun drawRef3WordAccentPop(
+        canvas: Canvas,
+        lines: List<SyncedLyricLine>,
+        measured: MeasuredCache,
+        songPosMs: Long,
+        left: Float,
+        top: Float,
+        maxWidth: Float,
+        viewportH: Float,
+        textSizePx: Float,
+        shadowRadiusPx: Float,
+        preset: LyricAnimationSpec,
+    ) {
+        val activeIdx = findStrictActiveLineIndex(lines, songPosMs, preset.delayMs)
+        if (activeIdx < 0) return
+
+        val window = computeSingleSlotTimeline(lines, activeIdx, preset)
+        if (songPosMs < window.inStartMs || songPosMs > window.outEndMs) return
+
+        val outDur = (window.outEndMs - window.outStartMs).coerceAtLeast(1L).toFloat()
+        val outT = if (songPosMs <= window.outStartMs) {
+            0f
+        } else {
+            ((songPosMs - window.outStartMs).toFloat() / outDur).coerceIn(0f, 1f)
+        }
+        val outEase = easeCubicInOut(outT)
+        val lineOutAlpha = (1f - outEase) * preset.activeOpacity
+        if (lineOutAlpha <= 0.005f) return
+
+        val layout = measured.layouts[activeIdx]
+        val tokens = measured.wordTokens[activeIdx]
+        val slotCenterY = top + viewportH * preset.positionAnchorFrac
+        val exitShiftY = outEase * textSizePx * preset.exitShiftYFactor
+        val drawY = slotCenterY - layout.height * 0.5f + exitShiftY
+
+        canvas.save()
+        canvas.clipRect(left - textSizePx * 0.45f, top, left + maxWidth + textSizePx * 0.45f, top + viewportH)
+        canvas.translate(left, drawY)
+
+        if (tokens.isEmpty()) {
+            val tp = layout.paint
+            tp.shader = null
+            tp.color = Gfx.withAlpha(preset.textColor, lineOutAlpha)
+            layout.draw(canvas)
+            canvas.restore()
+            return
+        }
+
+        wordPaint.set(layout.paint)
+        wordPaint.flags = sharpFlags
+        wordPaint.shader = null
+
+        val revealLimitMs = (window.outStartMs - 50L).coerceAtLeast(window.inStartMs + 80L)
+        val rawSpanMs = (tokens.last().startMs - tokens.first().startMs).coerceAtLeast(1L)
+        val maxAllowedSpanMs = (revealLimitMs - window.inStartMs).coerceAtLeast(80L)
+        val timeScale = if (rawSpanMs > maxAllowedSpanMs) maxAllowedSpanMs.toFloat() / rawSpanMs.toFloat() else 1f
+
+        val scaledStarts = LongArray(tokens.size) { idx ->
+            window.inStartMs + ((tokens[idx].startMs - tokens.first().startMs).coerceAtLeast(0L) * timeScale).toLong()
+        }
+
+        val activeGlowR = max(textSizePx * 0.26f, shadowRadiusPx * preset.glowRadiusFactor).coerceAtMost(22f)
+        val settleShadowR = max(textSizePx * 0.10f, shadowRadiusPx * 0.65f).coerceAtMost(10f)
+
+        for (k in tokens.indices) {
+            val tok = tokens[k]
+            val tokStart = scaledStarts[k]
+            if (songPosMs < tokStart) continue // Strictly hidden before its timestamp
+
+            val nextStart = if (k < tokens.lastIndex) {
+                scaledStarts[k + 1]
+            } else {
+                min(tokStart + max(240L, tok.endMs - tok.startMs), window.outStartMs)
+            }
+
+            val elapsed = (songPosMs - tokStart).toFloat()
+            val enterT = (elapsed / preset.animInDurationMs.toFloat().coerceAtLeast(60f)).coerceIn(0f, 1f)
+            val enterEase = easeQuadOut(enterT)
+
+            // Vivid red highlight while this word is the active spoken word -> cools smoothly to crisp white
+            val cooldownStart = nextStart
+            val redStrength = if (songPosMs < cooldownStart) {
+                1f
+            } else {
+                val coolElapsed = (songPosMs - cooldownStart).toFloat()
+                1f - easeCubicOut((coolElapsed / preset.transitionDurationMs.toFloat().coerceAtLeast(80f)).coerceIn(0f, 1f))
+            }.coerceIn(0f, 1f)
+
+            val wordColor = blendRgb(preset.textColor, preset.accentColor, redStrength)
+            val wordAlpha = (enterEase * lineOutAlpha).coerceIn(0f, 1f)
+            if (wordAlpha <= 0.005f) continue
+
+            val scale = lerp(preset.enterScale, preset.activeScale, enterEase)
+            val enterY = (1f - enterEase) * textSizePx * preset.enterShiftYFactor
+
+            canvas.save()
+            if (abs(enterY) > 0.05f) {
+                canvas.translate(0f, enterY)
+            }
+            if (abs(scale - 1f) > 0.0005f) {
+                canvas.scale(scale, scale, tok.x + tok.width * 0.5f, tok.centerY)
+            }
+
+            // Soft upward ghost-blur pass during phrase exit (matches 1000920113.mp4 dissolve)
+            if (preset.exitGhostBlur && outT > 0.02f) {
+                val ghostAlpha = (wordAlpha * 0.34f * outT).coerceIn(0f, 0.34f)
+                val ghostOffset = -textSizePx * 0.16f * outEase
+                wordPaint.color = Gfx.withAlpha(wordColor, ghostAlpha)
+                wordPaint.setShadowLayer(
+                    activeGlowR * (0.6f + 0.6f * outEase),
+                    0f,
+                    0f,
+                    Gfx.withAlpha(wordColor, ghostAlpha * 0.9f),
+                )
+                canvas.drawText(tok.text, tok.x, tok.baselineY + ghostOffset, wordPaint)
+            }
+
+            wordPaint.color = Gfx.withAlpha(wordColor, wordAlpha)
+            if (redStrength > 0.04f) {
+                wordPaint.setShadowLayer(
+                    activeGlowR * (0.55f + 0.45f * redStrength),
+                    0f,
+                    0f,
+                    Gfx.withAlpha(preset.glowColor, preset.glowAlpha * redStrength * wordAlpha),
+                )
+            } else {
+                wordPaint.setShadowLayer(
+                    settleShadowR,
+                    0f,
+                    settleShadowR * 0.22f,
+                    Gfx.withAlpha(Color.BLACK, 0.50f * wordAlpha),
+                )
+            }
+            canvas.drawText(tok.text, tok.x, tok.baselineY, wordPaint)
+            canvas.restore()
+        }
+
+        canvas.restore()
+    }
+
+    // =========================================================================
+    // PIPELINE 4 — REFERENSI 4 (1000920114.mp4: Kinetic Word Slide + Glossy Shimmer)
+    // =========================================================================
+    private fun drawRef4WordKineticSheen(
+        canvas: Canvas,
+        lines: List<SyncedLyricLine>,
+        measured: MeasuredCache,
+        songPosMs: Long,
+        left: Float,
+        top: Float,
+        maxWidth: Float,
+        viewportH: Float,
+        textSizePx: Float,
+        shadowRadiusPx: Float,
+        preset: LyricAnimationSpec,
+    ) {
+        val activeIdx = findStrictActiveLineIndex(lines, songPosMs, preset.delayMs)
+        if (activeIdx < 0) return
+
+        val window = computeSingleSlotTimeline(lines, activeIdx, preset)
+        if (songPosMs < window.inStartMs || songPosMs > window.outEndMs) return
+
+        val outDur = (window.outEndMs - window.outStartMs).coerceAtLeast(1L).toFloat()
+        val outT = if (songPosMs <= window.outStartMs) {
+            0f
+        } else {
+            ((songPosMs - window.outStartMs).toFloat() / outDur).coerceIn(0f, 1f)
+        }
+        val lineOutAlpha = (1f - easeCubicInOut(outT)) * preset.activeOpacity
+        if (lineOutAlpha <= 0.005f) return
+
+        val layout = measured.layouts[activeIdx]
+        val tokens = measured.wordTokens[activeIdx]
+        val slotCenterY = top + viewportH * preset.positionAnchorFrac
+        val drawY = slotCenterY - layout.height * 0.5f
+
+        canvas.save()
+        canvas.clipRect(left - textSizePx * 0.55f, top, left + maxWidth + textSizePx * 0.55f, top + viewportH)
+        canvas.translate(left, drawY)
+
+        if (tokens.isEmpty()) {
+            val tp = layout.paint
+            tp.shader = null
+            tp.color = Gfx.withAlpha(preset.textColor, lineOutAlpha)
+            layout.draw(canvas)
+            canvas.restore()
+            return
+        }
+
+        wordPaint.set(layout.paint)
+        wordPaint.flags = sharpFlags
+
+        val revealLimitMs = (window.outStartMs - 50L).coerceAtLeast(window.inStartMs + 80L)
+        val rawSpanMs = (tokens.last().startMs - tokens.first().startMs).coerceAtLeast(1L)
+        val maxAllowedSpanMs = (revealLimitMs - window.inStartMs).coerceAtLeast(80L)
+        val timeScale = if (rawSpanMs > maxAllowedSpanMs) maxAllowedSpanMs.toFloat() / rawSpanMs.toFloat() else 1f
+
+        // Deterministic glossy diagonal specular sheen sweeping cleanly across the phrase
+        val phraseDur = (window.outEndMs - window.inStartMs).coerceAtLeast(250L).toFloat()
+        val phraseProgress = ((songPosMs - window.inStartMs).toFloat() / phraseDur).coerceIn(0f, 1f)
+        val sheenBandWidth = max(maxWidth * 0.24f, textSizePx * 2.8f)
+        val sheenCenterX = lerp(-sheenBandWidth, maxWidth + sheenBandWidth, phraseProgress)
+
+        val baseGlowR = max(textSizePx * 0.16f, shadowRadiusPx * preset.glowRadiusFactor).coerceAtMost(16f)
+
+        for (k in tokens.indices) {
+            val tok = tokens[k]
+            val tokStart = window.inStartMs + ((tok.startMs - tokens.first().startMs).coerceAtLeast(0L) * timeScale).toLong()
+            if (songPosMs < tokStart) continue // Strictly hidden before its timestamp
+
+            val elapsed = (songPosMs - tokStart).toFloat()
+            val enterT = (elapsed / preset.animInDurationMs.toFloat().coerceAtLeast(70f)).coerceIn(0f, 1f)
+            val enterEase = easeCubicOut(enterT)
+
+            val wordAlpha = (enterEase * lineOutAlpha).coerceIn(0f, 1f)
+            if (wordAlpha <= 0.005f) continue
+
+            val shiftX = (1f - enterEase) * textSizePx * preset.enterShiftXFactor
+            val scale = lerp(preset.enterScale, preset.activeScale, enterEase)
+
+            // Glossy diagonal specular highlight shader when shimmer is enabled
+            if (preset.shimmerEnabled && tok.width > 4f) {
+                val baseSilver = Gfx.withAlpha(0xFFE4E9F2.toInt(), wordAlpha)
+                val pureSpec = Gfx.withAlpha(Color.WHITE, wordAlpha)
+                val dx = sheenBandWidth * 0.55f
+                val diagSlope = textSizePx * 0.35f
+                wordPaint.shader = LinearGradient(
+                    sheenCenterX - dx,
+                    tok.baselineY - textSizePx - diagSlope,
+                    sheenCenterX + dx,
+                    tok.baselineY + diagSlope,
+                    intArrayOf(baseSilver, pureSpec, pureSpec, baseSilver),
+                    floatArrayOf(0f, 0.42f, 0.58f, 1f),
+                    Shader.TileMode.CLAMP,
+                )
+            } else {
+                wordPaint.shader = null
+                wordPaint.color = Gfx.withAlpha(preset.textColor, wordAlpha)
+            }
+
+            // Subtle specular bloom boost when the sheen band passes over this word
+            val wordMidX = tok.x + tok.width * 0.5f
+            val distToSheen = abs(wordMidX - sheenCenterX)
+            val sheenBoost = (1f - (distToSheen / sheenBandWidth).coerceIn(0f, 1f))
+
+            wordPaint.setShadowLayer(
+                baseGlowR * (0.65f + 0.55f * sheenBoost),
+                0f,
+                baseGlowR * 0.12f * (1f - sheenBoost),
+                Gfx.withAlpha(
+                    if (sheenBoost > 0.25f) preset.glowColor else Color.BLACK,
+                    (if (sheenBoost > 0.25f) preset.glowAlpha * sheenBoost else 0.45f) * wordAlpha,
+                ),
+            )
+
+            canvas.save()
+            if (abs(shiftX) > 0.05f) {
+                canvas.translate(shiftX, 0f)
+            }
+            if (abs(scale - 1f) > 0.0005f) {
+                canvas.scale(scale, scale, tok.x + tok.width * 0.5f, tok.centerY)
+            }
+            canvas.drawText(tok.text, tok.x, tok.baselineY, wordPaint)
+            canvas.restore()
+        }
+
+        wordPaint.shader = null
+        canvas.restore()
+    }
+
+    // =========================================================================
+    // PIPELINE 5 — REFERENSI 5 (1000920060.mp4: Tight Aperture Scroll + Luminous Bloom)
+    // =========================================================================
+    private fun drawRef5ApertureLuminousScroll(
         canvas: Canvas,
         lines: List<SyncedLyricLine>,
         measured: MeasuredCache,
@@ -494,7 +670,6 @@ internal class StudioLyricsEngine {
         if (curIdx < 0 || curIdx > lines.lastIndex) return
         val curLine = lines[curIdx]
 
-        // Hide completely before first lyric starts or well after last lyric ends
         val transMs = preset.transitionDurationMs.coerceAtLeast(120L)
         if (songPosMs < curLine.startMs - 40L) return
         val lastLineEnd = lines.last().endMs
@@ -513,7 +688,6 @@ internal class StudioLyricsEngine {
         val rawT = (sinceStartMs.toFloat() / transMs.toFloat()).coerceIn(0f, 1f)
         val scrollEase = easeQuinticOut(rawT)
 
-        // Slot geometry: tight vertical aperture window centered at positionAnchorFrac
         val slotCenterY = viewportH * preset.positionAnchorFrac
         val baseLineH = max(curLayout.height.toFloat(), textSizePx * 1.35f)
         val glideDist = max(baseLineH * preset.enterShiftYFactor, textSizePx * 1.65f)
@@ -538,7 +712,6 @@ internal class StudioLyricsEngine {
         // 1. Outgoing previous line gliding UP out through the top fade edge
         if (prevLayout != null && rawT < 0.999f) {
             val prevLine = lines[prevIdx]
-            // Only animate outgoing line if it wasn't separated by a long instrumental gap
             val gapMs = (curLine.startMs - prevLine.endMs).coerceAtLeast(0L)
             if (gapMs < 1800L) {
                 val outY = slotCenterY - prevLayout.height * 0.5f - scrollEase * glideDist
@@ -572,14 +745,10 @@ internal class StudioLyricsEngine {
             )
         }
 
-        // Apply tight vertical top/bottom aperture fade mask (matches Video Referensi 3 edge clipping)
         canvas.drawRect(-glowPad, apTop, maxWidth + glowPad, apBot, apertureMaskPaint)
         canvas.restoreToCount(layerSave)
     }
 
-    /**
-     * Double-pass soft luminous white halo bloom matching Video Referensi 3 (`1000920060.mp4`).
-     */
     private fun drawLuminousWhiteLayout(
         canvas: Canvas,
         layout: StaticLayout,
@@ -590,6 +759,7 @@ internal class StudioLyricsEngine {
         preset: LyricAnimationSpec,
     ) {
         val tp = layout.paint
+        tp.shader = null
         val outerRadius = max(textSizePx * 0.34f, shadowRadiusPx * preset.glowRadiusFactor).coerceAtMost(24f)
         val innerRadius = (outerRadius * 0.45f).coerceAtLeast(2.5f)
 
@@ -597,7 +767,6 @@ internal class StudioLyricsEngine {
         canvas.translate(0f, drawY)
 
         if (preset.doublePassBloom) {
-            // Pass 1: wide soft luminous white outer bloom
             tp.color = Gfx.withAlpha(preset.textColor, alpha * 0.42f)
             tp.setShadowLayer(
                 outerRadius,
@@ -608,7 +777,6 @@ internal class StudioLyricsEngine {
             layout.draw(canvas)
         }
 
-        // Pass 2: crisp pure white core with tight inner glow
         tp.color = Gfx.withAlpha(preset.textColor, alpha)
         tp.setShadowLayer(
             innerRadius,
@@ -621,7 +789,7 @@ internal class StudioLyricsEngine {
     }
 
     // =========================================================================
-    // TIMELINE & SYNC HELPERS (Single Source of Truth)
+    // TIMELINE, MEASUREMENT & SYNC HELPERS (Single Source of Truth)
     // =========================================================================
 
     private fun computeSingleSlotTimeline(
@@ -633,7 +801,6 @@ internal class StudioLyricsEngine {
         val start = line.startMs + preset.delayMs
         val rawEnd = line.endMs.coerceAtLeast(start + 240L)
         val nextStart = if (index < lines.lastIndex) lines[index + 1].startMs + preset.delayMs else Long.MAX_VALUE
-        // Anti-collision clamping: ensure outgoing fade finishes cleanly before next line starts
         val maxAllowedEnd = if (nextStart < Long.MAX_VALUE) {
             (nextStart - preset.minGapBeforeNextMs).coerceAtLeast(start + 160L)
         } else {
@@ -684,88 +851,6 @@ internal class StudioLyricsEngine {
         return if (best < 0) 0 else best
     }
 
-    private fun computeRef1ActiveWeight(
-        lines: List<SyncedLyricLine>,
-        index: Int,
-        anchorIdx: Int,
-        songPosMs: Long,
-        transMs: Float,
-    ): Float {
-        val line = lines[index]
-        val safeTrans = transMs.coerceAtLeast(80f)
-        if (index == anchorIdx) {
-            if (songPosMs < line.startMs) {
-                val pre = ((songPosMs - (line.startMs - safeTrans.toLong())).toFloat() / safeTrans).coerceIn(0f, 1f)
-                return smoothstep01(pre) * 0.35f
-            }
-            val sinceStart = (songPosMs - line.startMs).coerceAtLeast(0L).toFloat()
-            return smoothstep01((sinceStart / safeTrans).coerceIn(0f, 1f))
-        }
-        if (index == anchorIdx - 1) {
-            val nextStart = lines[anchorIdx].startMs
-            val sinceNext = (songPosMs - nextStart).coerceAtLeast(0L).toFloat()
-            return 1f - smoothstep01((sinceNext / safeTrans).coerceIn(0f, 1f))
-        }
-        return 0f
-    }
-
-    private fun buildGlideTrajectory(
-        lines: List<SyncedLyricLine>,
-        tops: FloatArray,
-        heights: FloatArray,
-        viewportH: Float,
-        anchorFrac: Float,
-        anchorIdx: Int,
-        leadMs: Long,
-        omega: Float,
-    ) {
-        val firstIdx = (anchorIdx - (MAX_SEGMENTS - 1)).coerceAtLeast(0)
-        segCount = 0
-
-        fun targetFor(idx: Int): Float = (tops[idx] + heights[idx] * 0.5f) - viewportH * anchorFrac
-
-        val initTarget = targetFor(firstIdx)
-        val initStart = (lines[firstIdx].startMs - leadMs).coerceAtLeast(0L)
-        segStartMs[0] = if (firstIdx == 0) 0L else initStart
-        segFrom[0] = initTarget
-        segVel[0] = 0f
-        segTo[0] = initTarget
-        segCount = 1
-
-        for (i in (firstIdx + 1)..anchorIdx) {
-            val tMs = (lines[i].startMs - leadMs).coerceAtLeast(segStartMs[segCount - 1])
-            val prevIdx = segCount - 1
-            val dt = ((tMs - segStartMs[prevIdx]).coerceAtLeast(0L)) / 1000f
-            val c1 = segFrom[prevIdx] - segTo[prevIdx]
-            val c2 = segVel[prevIdx] + omega * c1
-            val decay = exp(-omega * dt)
-            val curVal = segTo[prevIdx] + (c1 + c2 * dt) * decay
-            val curVel = (c2 - omega * (c1 + c2 * dt)) * decay
-            val nextTarget = targetFor(i)
-
-            if (segCount < MAX_SEGMENTS) {
-                segStartMs[segCount] = tMs
-                segFrom[segCount] = curVal
-                segVel[segCount] = curVel
-                segTo[segCount] = nextTarget
-                segCount++
-            }
-        }
-    }
-
-    private fun evaluateGlide(evalMs: Long, omega: Float): Float {
-        if (segCount <= 0) return 0f
-        var s = segCount - 1
-        while (s > 0 && segStartMs[s] > evalMs) {
-            s--
-        }
-        if (segStartMs[s] > evalMs) return segFrom[s]
-        val dt = ((evalMs - segStartMs[s]).coerceAtLeast(0L)) / 1000f
-        val c1 = segFrom[s] - segTo[s]
-        val c2 = segVel[s] + omega * c1
-        return segTo[s] + (c1 + c2 * dt) * exp(-omega * dt)
-    }
-
     private fun ensureMeasured(
         lines: List<SyncedLyricLine>,
         maxWidthPx: Int,
@@ -787,8 +872,6 @@ internal class StudioLyricsEngine {
         val key = CacheKey(lines.size, hash, maxWidthPx, textSizeBucket, typeface, alignment, lsBucket, lineMultBucket)
         cache?.let { if (it.key == key) return it }
 
-        val rowPadPx = (textSizePx * 0.36f).coerceAtLeast(6f)
-        val waveRefPx = (textSizePx * 2.7f).coerceAtLeast(36f)
         val layouts = Array(lines.size) { idx ->
             val tp = TextPaint(sharpFlags).apply {
                 color = Color.WHITE
@@ -808,17 +891,7 @@ internal class StudioLyricsEngine {
             buildWordTokens(lines[i], layouts[i], layouts[i].paint)
         }
 
-        val tops = FloatArray(lines.size)
-        val heights = FloatArray(lines.size)
-        var y = 0f
-        for (i in lines.indices) {
-            tops[i] = y
-            val h = layouts[i].height.toFloat() + rowPadPx * 2f
-            heights[i] = h
-            y += h
-        }
-
-        return MeasuredCache(key, layouts, tops, heights, wordTokens, rowPadPx, waveRefPx).also { cache = it }
+        return MeasuredCache(key, layouts, wordTokens).also { cache = it }
     }
 
     private fun buildWordTokens(
@@ -866,7 +939,7 @@ internal class StudioLyricsEngine {
                 appendToken(w.charStart, w.charEnd, w.startMs, w.endMs)
             }
         } else {
-            // Smart automatic word tokenization for standard LRC lines without word timestamps
+            // Smart automatic character-weighted word tokenization for standard LRC lines
             val ranges = ArrayList<IntRange>(12)
             var i = 0
             while (i < text.length) {
@@ -877,10 +950,10 @@ internal class StudioLyricsEngine {
             }
             if (ranges.isNotEmpty()) {
                 val lineDur = (line.endMs - line.startMs).coerceAtLeast(350L).toFloat()
-                val activeSpan = lineDur * 0.92f
+                val activeSpan = lineDur * 0.80f
                 val weights = FloatArray(ranges.size) { idx ->
                     val len = ranges[idx].last - ranges[idx].first + 1
-                    len.toFloat().coerceAtLeast(1f) + 0.75f
+                    len.toFloat().coerceAtLeast(1f) + 0.85f
                 }
                 var sumW = 0f
                 for (w in weights) sumW += w
@@ -898,27 +971,6 @@ internal class StudioLyricsEngine {
         return result.toTypedArray()
     }
 
-    private fun ensureViewportMask(viewportH: Float, topFadeFrac: Float, bottomFadeFrac: Float) {
-        if (abs(cachedMaskHeight - viewportH) < 0.5f &&
-            abs(cachedTopFadeFrac - topFadeFrac) < 0.005f &&
-            abs(cachedBotFadeFrac - bottomFadeFrac) < 0.005f
-        ) {
-            return
-        }
-        cachedMaskHeight = viewportH
-        cachedTopFadeFrac = topFadeFrac
-        cachedBotFadeFrac = bottomFadeFrac
-        viewportMaskPaint.shader = LinearGradient(
-            0f,
-            0f,
-            0f,
-            viewportH,
-            intArrayOf(Color.TRANSPARENT, Color.BLACK, Color.BLACK, Color.TRANSPARENT),
-            floatArrayOf(0f, topFadeFrac.coerceIn(0.02f, 0.30f), bottomFadeFrac.coerceIn(0.70f, 0.98f), 1f),
-            Shader.TileMode.CLAMP,
-        )
-    }
-
     private fun ensureApertureMask(apTop: Float, apBot: Float) {
         if (abs(cachedApertureTop - apTop) < 0.5f && abs(cachedApertureBottom - apBot) < 0.5f) return
         cachedApertureTop = apTop
@@ -934,9 +986,18 @@ internal class StudioLyricsEngine {
         )
     }
 
-    private fun smoothstep01(t: Float): Float {
+    private fun blendRgb(colorFrom: Int, colorTo: Int, t: Float): Int {
+        val f = t.coerceIn(0f, 1f)
+        val r = (Color.red(colorFrom) + (Color.red(colorTo) - Color.red(colorFrom)) * f).roundToInt().coerceIn(0, 255)
+        val g = (Color.green(colorFrom) + (Color.green(colorTo) - Color.green(colorFrom)) * f).roundToInt().coerceIn(0, 255)
+        val b = (Color.blue(colorFrom) + (Color.blue(colorTo) - Color.blue(colorFrom)) * f).roundToInt().coerceIn(0, 255)
+        return Color.rgb(r, g, b)
+    }
+
+    private fun easeQuadOut(t: Float): Float {
         val x = t.coerceIn(0f, 1f)
-        return x * x * (3f - 2f * x)
+        val inv = 1f - x
+        return 1f - inv * inv
     }
 
     private fun easeCubicOut(t: Float): Float {
@@ -957,8 +1018,4 @@ internal class StudioLyricsEngine {
     }
 
     private fun lerp(a: Float, b: Float, t: Float): Float = a + (b - a) * t
-
-    companion object {
-        private const val MAX_SEGMENTS = 8
-    }
 }

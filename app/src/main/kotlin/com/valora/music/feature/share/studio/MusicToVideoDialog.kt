@@ -2388,13 +2388,15 @@ private fun LyricAnimationPickerCard(
     onSelect: (String) -> Unit,
 ) {
     val selectedSpec = remember(selectedId) { LyricAnimations.byId(selectedId) }
+    val firstRow = remember { LyricAnimations.all.take(3) }
+    val secondRow = remember { LyricAnimations.all.drop(3) }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            LyricAnimations.all.forEach { spec ->
+            firstRow.forEach { spec ->
                 StudioPillButton(
                     text = spec.label,
                     selected = spec.id == selectedSpec.id,
@@ -2403,11 +2405,26 @@ private fun LyricAnimationPickerCard(
                 )
             }
         }
+        if (secondRow.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                secondRow.forEach { spec ->
+                    StudioPillButton(
+                        text = spec.label,
+                        selected = spec.id == selectedSpec.id,
+                        modifier = Modifier.weight(1f),
+                        onClick = { onSelect(spec.id) },
+                    )
+                }
+            }
+        }
         Text(
             text = selectedSpec.subtitle,
             color = Color(0x99FFFFFF),
             fontSize = 11.sp,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
     }
