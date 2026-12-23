@@ -220,7 +220,8 @@ internal class StudioLyricsEngine {
 
         val anchorIdx = findAnchorIndex(lines, songPosMs, scrollLeadMs).coerceIn(0, lines.lastIndex)
         val omega = preset.omega.coerceIn(5.0f, 18.0f)
-        buildGlideTrajectory(lines, tops, viewportH, anchorFrac, anchorIdx, scrollLeadMs, omega)
+        val effectiveAnchor = preset.positionAnchorFrac.coerceIn(0.15f, 0.85f)
+        buildGlideTrajectory(lines, tops, heights, viewportH, effectiveAnchor, anchorIdx, scrollLeadMs, omega)
 
         val edgePx = (textSizePx * preset.edgeWidthFactor).coerceIn(4f, 52f)
         val wordOffsetPx = edgePx * 0.50f
@@ -797,6 +798,7 @@ internal class StudioLyricsEngine {
     private fun buildGlideTrajectory(
         lines: List<SyncedLyricLine>,
         tops: FloatArray,
+        heights: FloatArray,
         viewportH: Float,
         anchorFrac: Float,
         anchorIdx: Int,
@@ -806,7 +808,7 @@ internal class StudioLyricsEngine {
         val firstIdx = (anchorIdx - (MAX_SEGMENTS - 1)).coerceAtLeast(0)
         segCount = 0
 
-        fun targetFor(idx: Int): Float = tops[idx] - viewportH * anchorFrac
+        fun targetFor(idx: Int): Float = (tops[idx] + heights[idx] * 0.5f) - viewportH * anchorFrac
 
         val initTarget = targetFor(firstIdx)
         val initStart = (lines[firstIdx].startMs - leadMs).coerceAtLeast(0L)

@@ -89,9 +89,9 @@ internal object VideoTemplateRenderer {
             textSizePx = hf * 0.054f,
             typeface = lyricFace,
             alignment = Layout.Alignment.ALIGN_NORMAL,
-            anchorFrac = 0.32f,
-            topFadeFrac = 0.13f,
-            bottomFadeFrac = 0.86f,
+            anchorFrac = 0.50f,
+            topFadeFrac = 0.16f,
+            bottomFadeFrac = 0.84f,
             shadowRadiusPx = hf * 0.012f,
             preset = LyricAnimations.byId(config.lyricAnimationId),
         )

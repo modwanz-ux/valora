@@ -95,7 +95,7 @@ object LyricAnimations {
         omega = 9.0f,
         waveDelayMs = 20f,
         edgeWidthFactor = 0.56f,
-        positionAnchorFrac = 0.30f,
+        positionAnchorFrac = 0.50f,
         apertureHeightFactor = 0f,
         enterShiftYFactor = 0f,
         activeOpacity = 1.0f,

@@ -670,7 +670,6 @@ object ShareRenderers {
         ) {
             val blockX = if (textRight) wf * 0.50f else wf * 0.07f
             val blockW = (wf * 0.43f).toInt().coerceAtLeast(120)
-            val waveY = waveOffsetY(tSec + 0.35f, hf * 0.014f)
 
             // Crisp high-contrast song title & artist (SUBPIXEL + LINEAR flags prevent any blur)
             val sharpFlags = Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG
@@ -686,7 +685,7 @@ object ShareRenderers {
                 textSize = hf * 0.032f
                 setShadowLayer(4f, 0f, 1.5f, 0x88000000.toInt())
             }
-            val baseTitleY = hf * 0.19f + waveY
+            val baseTitleY = hf * 0.19f
             val titleX = blockX + config.titleOffsetX * wf
             val titleY = baseTitleY + config.titleOffsetY * hf
             canvas.drawText(ellipsize(title.ifBlank { "VALORA" }, titlePaint, blockW.toFloat()), titleX, titleY, titlePaint)
@@ -736,9 +735,9 @@ object ShareRenderers {
                     textSizePx = hf * 0.052f,
                     typeface = lyricFace,
                     alignment = Layout.Alignment.ALIGN_NORMAL,
-                    anchorFrac = 0.28f,
-                    topFadeFrac = 0.13f,
-                    bottomFadeFrac = 0.86f,
+                    anchorFrac = 0.50f,
+                    topFadeFrac = 0.16f,
+                    bottomFadeFrac = 0.84f,
                     shadowRadiusPx = hf * 0.010f,
                     preset = LyricAnimations.byId(config.lyricAnimationId),
                 )
@@ -1107,9 +1106,9 @@ object ShareRenderers {
                 textSizePx = wf * 0.036f,
                 typeface = lyricFace,
                 alignment = Layout.Alignment.ALIGN_NORMAL,
-                anchorFrac = 0.26f,
-                topFadeFrac = 0.13f,
-                bottomFadeFrac = 0.86f,
+                anchorFrac = 0.50f,
+                topFadeFrac = 0.16f,
+                bottomFadeFrac = 0.84f,
                 shadowRadiusPx = wf * 0.006f,
                 preset = LyricAnimations.byId(config.lyricAnimationId),
             )
@@ -1308,11 +1307,8 @@ object ShareRenderers {
         }
 
         private fun waveOffsetY(tSec: Float, amp: Float): Float {
-            return if (config.editMotion == VideoEditMotion.WAVE) {
-                cos(tSec * 1.45f) * amp * config.effectIntensity
-            } else {
-                sin(tSec * 0.8f) * amp * 0.25f
-            }
+            if (config.editMotion != VideoEditMotion.WAVE) return 0f
+            return cos(tSec * 1.45f) * amp * config.effectIntensity
         }
 
         private fun findActiveLineIndex(posMs: Long): Int {
