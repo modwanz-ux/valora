@@ -4,34 +4,60 @@ import android.graphics.Color
 
 enum class LyricAnimCategory(val label: String) {
     IPHONE("Gaya iPhone"),
-    PREMIUM("Premium"),
+    REFERENSI("Referensi"),
 }
 
 enum class LyricMotionMode {
-    /** Exact VALORA Reference 1 / Apple Music critically-damped glide + 20 ms wave. */
-    APPLE_GLIDE,
-    /** Springy slight bounce settle on line arrival. */
-    ELASTIC_GLIDE,
-    /** Ultra-gentle floating glide with subtle vertical breath. */
-    SILK_FLOAT,
-    /** Crisp fast critically-damped glide (OMEGA = 13.5). */
-    SNAP_GLIDE,
-    /** Spotlight cinema crossfade with subtle upward lift. */
-    CINEMA_FADE,
-    /** Active line glides horizontally from right into position. */
-    SLIDE_LEFT,
-    /** Active line glides horizontally from left into position. */
-    SLIDE_RIGHT,
-    /** Smooth focal zoom-in on active line. */
-    ZOOM_FOCUS,
-    /** Rhythmic soft beat bounce during active line. */
-    BEAT_BOUNCE,
-    /** Crisp hard-edge progressive character sweep. */
-    TYPE_REVEAL,
-    /** Gentle liquid horizontal sway on active line. */
-    WAVE_SWING,
-    /** Clean vertical curtain reveal from bottom to top. */
-    CURTAIN_RISE,
+    /** #1 Gaya iPhone — Exact VALORA Reference 1 / Apple Music sweep + critically-damped glide. */
+    APPLE_IPHONE,
+    /** Multi-line staggered pop & rise (Beberapa Baris, Penyesuaian Baris, Naik Bertahap 2, Paduan Suara). */
+    MULTI_LINE_POP,
+    /** Snappy spring word-by-word / line pop (Kata Demi Kata, Pop Up, Teks Berganti, Satu Peralihan). */
+    WORD_POP,
+    /** Scattered / playful random word reveal (Acak, Garis Pusing, Emoji Masuk, Acak Emoji). */
+    RANDOM_SCATTER,
+    /** Progressive character-by-character typewriter (Mesin Ketik, Pengetik Bosan, Pengetikan Kilat). */
+    TYPEWRITER,
+    /** Typewriter with blinking solid block cursor (Sedang Mengetik, Mesin Ketik Baru, Mengetik Bantal). */
+    TYPEWRITER_CURSOR,
+    /** Horizontal upper/lower half split-slice reveal (Terbuka Terpotong, Potongan Baris). */
+    SPLIT_SLICE,
+    /** Active text with animated gold dust / 4-point star sparkles (Bintang Graffiti, Bubuk Emas Jatuh, Keajaiban Musik). */
+    SPARKLE_STARS,
+    /** Bright sweeping light beam / bloom highlight (Shine II, Sapu Bentuk, Noda Cahaya, Gerhana Sederhana, Urutan Sinar). */
+    SHINE_SWEEP,
+    /** Multi-trail horizontal/zoom motion blur slam (Mesin Motor, Hantaman Pusat, Lompatan Buram). */
+    MOTION_RUSH,
+    /** Vivid Cyan/Red RGB chromatic aberration offset & glitch (Glitch Shift, Getar Offset, Strobo Chroma). */
+    RGB_GLITCH,
+    /** Mirrored inverted water / rainbow reflection underneath active line (Di Atas Air, Bayangan Pelangi). */
+    WATER_REFLECT,
+    /** Translucent expanding ghost echo behind text (Grainy Echo, Pantulan Keluar, Cahaya Bayangan). */
+    ECHO_GHOST,
+    /** Gravity drop-in from above with bounce settle (Jatuh Cepat, Alihkan Tetesan, Hujan Lebat, Titik Turun, Lompatan Realistis). */
+    DROP_BOUNCE,
+    /** Smooth cycling neon rainbow color wave + glow (Warna Bergelombang). */
+    RAINBOW_WAVE,
+    /** Word-by-word vivid highlight color + scale pop (Karaoke 3, Perubahan Warna, Potongan Berwarna, Strob Rentang, Kode Merah). */
+    WORD_HIGHLIGHT,
+    /** Rounded colored pill shell jumping behind the spoken word (Cangkang Kuning). */
+    WORD_PILL_BOX,
+    /** Smooth zoom in, zoom out, or shrink-grow pulse (Memperbesar Perlahan, Menjauh, Perkecil dan Perbesar, Terbuka Cepat). */
+    ZOOM_IN_OUT,
+    /** Crisp directional / alternating horizontal slide (Geser Saling Silang, Gesek ke Kiri II, Geser Kata, Kurva Aliran). */
+    SLIDE_CROSS,
+    /** Gentle liquid floating / wave undulation (Pelarian Balon, Getaran Melayang, Melayang ke Atas, Makhluk Laut, Gelombang Atas). */
+    FLOAT_WAVE,
+    /** Rhythmic flash, neon strobe, or red laser scan (Kedipan Cemas, Bleep Fade, Strobo Neon, Pixel Flash, Pemindaian Merah, Garis Besar Warna). */
+    STROBE_FLASH,
+    /** Smooth rotation entrance or rhythmic seesaw rock (Berputar, Berputar dan Muncul, Jungkat-Jungkit, Rocker Bersinar). */
+    ROTATE_ROCK,
+    /** Energetic rhythmic jump / punchy micro-shake (Guncangan Lompat, Guncangan Dasar, Lompatan Listrik). */
+    SHAKE_JUMP,
+    /** Crisp animated glowing underline bar tracking the active word (Garis Bawah). */
+    UNDERLINE_WORD,
+    /** Clean fade in/out or crisp instant swap (Datang & Pergi, Tukar Sekejap). */
+    FADE_SWAP,
 }
 
 data class LyricAnimationSpec(
@@ -39,7 +65,7 @@ data class LyricAnimationSpec(
     val index: Int,
     val label: String,
     val category: LyricAnimCategory,
-    val motionMode: LyricMotionMode = LyricMotionMode.APPLE_GLIDE,
+    val motionMode: LyricMotionMode = LyricMotionMode.APPLE_IPHONE,
     val omega: Float = 9.0f,
     val waveDelayMs: Float = 20f,
     val edgeWidthFactor: Float = 0.56f,
@@ -51,147 +77,198 @@ data class LyricAnimationSpec(
     val activeScaleBoost: Float = 0.0f,
     val sungColor: Int = Color.WHITE,
     val unsungColor: Int = Color.WHITE,
+    val highlightColor: Int = 0xFFFACC15.toInt(),
     val glowColor: Int = Color.BLACK,
     val glowRadiusFactor: Float = 1.0f,
     val glowAlpha: Float = 0.68f,
-    val accentBar: Boolean = false,
-    val shimmer: Boolean = false,
     val letterSpacingExtra: Float = 0.006f,
     val lineSpacingMult: Float = 1.18f,
     val singleFocus: Boolean = false,
+    /** Variant parameter controlling speed, direction, or sub-style per preset. */
+    val variant: Int = 0,
 )
 
 /**
- * 100 curated lyric animation presets for Music to Video:
- * - 50 Gaya iPhone (IDs iphone_01..iphone_50): Apple Music / VALORA Reference 1 sweep & scroll family.
- * - 50 Premium (IDs premium_01..premium_50): Neon, Cinematic, Kinetic, Luxury & Stage styles.
+ * 97 curated lyric animations for Music to Video:
+ * - #1: Gaya iPhone (1 pilihan — exact Apple Music / VALORA Reference 1).
+ * - #2..#97: 96 animasi Keterangan dari video referensi (100% sesuai urutan & karakteristik visual).
  */
 object LyricAnimations {
 
     val all: List<LyricAnimationSpec> = listOf(
         // =========================================================================
-        // 50 GAYA IPHONE (1..50) — Apple Music / Reference 1 Sweep & Glide Family
+        // 1 GAYA IPHONE (Default — Reference 1 Apple Music Sweep & Glide)
         // =========================================================================
-        LyricAnimationSpec("iphone_01", 1, "Apple Music Klasik", LyricAnimCategory.IPHONE, LyricMotionMode.APPLE_GLIDE, omega = 9.0f, waveDelayMs = 20f, edgeWidthFactor = 0.56f),
-        LyricAnimationSpec("iphone_02", 2, "iOS 18 Liquid Sweep", LyricAnimCategory.IPHONE, LyricMotionMode.APPLE_GLIDE, omega = 8.2f, waveDelayMs = 24f, edgeWidthFactor = 0.84f, activeScaleBoost = 0.015f),
-        LyricAnimationSpec("iphone_03", 3, "iOS 17 Soft Feather", LyricAnimCategory.IPHONE, LyricMotionMode.APPLE_GLIDE, omega = 8.8f, waveDelayMs = 22f, edgeWidthFactor = 0.72f, unsungAlpha = 0.36f),
-        LyricAnimationSpec("iphone_04", 4, "iPhone ProMotion", LyricAnimCategory.IPHONE, LyricMotionMode.SNAP_GLIDE, omega = 13.0f, waveDelayMs = 14f, edgeWidthFactor = 0.48f),
-        LyricAnimationSpec("iphone_05", 5, "Apple Sing Karaoke", LyricAnimCategory.IPHONE, LyricMotionMode.APPLE_GLIDE, omega = 9.5f, waveDelayMs = 18f, edgeWidthFactor = 0.60f, activeScaleBoost = 0.03f, glowColor = 0xFFFFFFFF.toInt(), glowRadiusFactor = 1.35f, glowAlpha = 0.42f),
-        LyricAnimationSpec("iphone_06", 6, "Dynamic Spring", LyricAnimCategory.IPHONE, LyricMotionMode.ELASTIC_GLIDE, omega = 9.2f, waveDelayMs = 20f, edgeWidthFactor = 0.58f, activeScaleBoost = 0.02f),
-        LyricAnimationSpec("iphone_07", 7, "iOS Silk Float", LyricAnimCategory.IPHONE, LyricMotionMode.SILK_FLOAT, omega = 7.4f, waveDelayMs = 26f, edgeWidthFactor = 0.78f, unsungAlpha = 0.34f),
-        LyricAnimationSpec("iphone_08", 8, "Cupertino Focus", LyricAnimCategory.IPHONE, LyricMotionMode.APPLE_GLIDE, omega = 9.0f, waveDelayMs = 20f, inactiveBaseAlpha = 0.42f, inactiveMinAlpha = 0.12f, inactiveScale = 0.91f),
-        LyricAnimationSpec("iphone_09", 9, "Airy Minimal", LyricAnimCategory.IPHONE, LyricMotionMode.APPLE_GLIDE, omega = 8.5f, waveDelayMs = 24f, lineSpacingMult = 1.28f, letterSpacingExtra = 0.014f),
-        LyricAnimationSpec("iphone_10", 10, "Compact Studio", LyricAnimCategory.IPHONE, LyricMotionMode.APPLE_GLIDE, omega = 10.2f, waveDelayMs = 15f, lineSpacingMult = 1.12f, inactiveScale = 0.95f),
-        LyricAnimationSpec("iphone_11", 11, "iOS Deep Wave", LyricAnimCategory.IPHONE, LyricMotionMode.APPLE_GLIDE, omega = 7.8f, waveDelayMs = 34f, edgeWidthFactor = 0.64f),
-        LyricAnimationSpec("iphone_12", 12, "Crisp Retina", LyricAnimCategory.IPHONE, LyricMotionMode.APPLE_GLIDE, omega = 10.5f, waveDelayMs = 16f, edgeWidthFactor = 0.30f, unsungAlpha = 0.44f),
-        LyricAnimationSpec("iphone_13", 13, "iOS Soft Halo", LyricAnimCategory.IPHONE, LyricMotionMode.APPLE_GLIDE, omega = 8.6f, waveDelayMs = 22f, glowColor = 0xFFE2F1FF.toInt(), glowRadiusFactor = 1.45f, glowAlpha = 0.45f),
-        LyricAnimationSpec("iphone_14", 14, "Apple Warm Cream", LyricAnimCategory.IPHONE, LyricMotionMode.APPLE_GLIDE, omega = 8.8f, waveDelayMs = 20f, sungColor = 0xFFFFF5E4.toInt(), unsungColor = 0xFFFFE9C7.toInt()),
-        LyricAnimationSpec("iphone_15", 15, "Apple Ice Blue", LyricAnimCategory.IPHONE, LyricMotionMode.APPLE_GLIDE, omega = 9.2f, waveDelayMs = 20f, sungColor = 0xFFE6F4FF.toInt(), unsungColor = 0xFFB8DCFF.toInt(), glowColor = 0xFF60A5FA.toInt(), glowAlpha = 0.42f),
-        LyricAnimationSpec("iphone_16", 16, "iPhone Rose Mist", LyricAnimCategory.IPHONE, LyricMotionMode.APPLE_GLIDE, omega = 8.6f, waveDelayMs = 22f, sungColor = 0xFFFFEBF2.toInt(), unsungColor = 0xFFFFC2D9.toInt(), glowColor = 0xFFF472B6.toInt(), glowAlpha = 0.38f),
-        LyricAnimationSpec("iphone_17", 17, "iPhone Mint Dew", LyricAnimCategory.IPHONE, LyricMotionMode.APPLE_GLIDE, omega = 9.0f, waveDelayMs = 20f, sungColor = 0xFFE8FFF5.toInt(), unsungColor = 0xFFA7F3D0.toInt(), glowColor = 0xFF34D399.toInt(), glowAlpha = 0.36f),
-        LyricAnimationSpec("iphone_18", 18, "iPhone Lavender", LyricAnimCategory.IPHONE, LyricMotionMode.APPLE_GLIDE, omega = 8.6f, waveDelayMs = 22f, sungColor = 0xFFF3ECFF.toInt(), unsungColor = 0xFFD8B4FE.toInt(), glowColor = 0xFFA78BFA.toInt(), glowAlpha = 0.40f),
-        LyricAnimationSpec("iphone_19", 19, "iOS Pure Ghost", LyricAnimCategory.IPHONE, LyricMotionMode.APPLE_GLIDE, omega = 9.0f, waveDelayMs = 20f, unsungAlpha = 0.28f, inactiveBaseAlpha = 0.36f, inactiveMinAlpha = 0.10f),
-        LyricAnimationSpec("iphone_20", 20, "iOS Bold Presence", LyricAnimCategory.IPHONE, LyricMotionMode.APPLE_GLIDE, omega = 9.4f, waveDelayMs = 18f, activeScaleBoost = 0.045f, inactiveScale = 0.90f),
-        LyricAnimationSpec("iphone_21", 21, "Apple Elastic Pop", LyricAnimCategory.IPHONE, LyricMotionMode.ELASTIC_GLIDE, omega = 10.5f, waveDelayMs = 16f, activeScaleBoost = 0.035f, edgeWidthFactor = 0.50f),
-        LyricAnimationSpec("iphone_22", 22, "iOS Gentle Breath", LyricAnimCategory.IPHONE, LyricMotionMode.SILK_FLOAT, omega = 7.0f, waveDelayMs = 28f, edgeWidthFactor = 0.82f, activeScaleBoost = 0.015f),
-        LyricAnimationSpec("iphone_23", 23, "iPhone Night Shift", LyricAnimCategory.IPHONE, LyricMotionMode.APPLE_GLIDE, omega = 8.5f, waveDelayMs = 22f, sungColor = 0xFFFFE8C8.toInt(), unsungColor = 0xFFD6B98C.toInt(), unsungAlpha = 0.36f),
-        LyricAnimationSpec("iphone_24", 24, "iPhone Midnight", LyricAnimCategory.IPHONE, LyricMotionMode.APPLE_GLIDE, omega = 8.8f, waveDelayMs = 22f, sungColor = 0xFFDCEBFF.toInt(), unsungColor = 0xFF93C5FD.toInt(), inactiveBaseAlpha = 0.46f),
-        LyricAnimationSpec("iphone_25", 25, "Apple Zero Lag", LyricAnimCategory.IPHONE, LyricMotionMode.SNAP_GLIDE, omega = 15.0f, waveDelayMs = 8f, edgeWidthFactor = 0.42f),
-        LyricAnimationSpec("iphone_26", 26, "iOS Soft Cascade", LyricAnimCategory.IPHONE, LyricMotionMode.APPLE_GLIDE, omega = 7.5f, waveDelayMs = 38f, edgeWidthFactor = 0.68f, inactiveScale = 0.93f),
-        LyricAnimationSpec("iphone_27", 27, "Apple Glass Ink", LyricAnimCategory.IPHONE, LyricMotionMode.APPLE_GLIDE, omega = 9.0f, waveDelayMs = 20f, edgeWidthFactor = 0.88f, shimmer = true, unsungAlpha = 0.34f),
-        LyricAnimationSpec("iphone_28", 28, "iPhone Velvet Glide", LyricAnimCategory.IPHONE, LyricMotionMode.SILK_FLOAT, omega = 6.8f, waveDelayMs = 26f, edgeWidthFactor = 0.74f, inactiveBaseAlpha = 0.48f),
-        LyricAnimationSpec("iphone_29", 29, "iOS Beat Sync", LyricAnimCategory.IPHONE, LyricMotionMode.BEAT_BOUNCE, omega = 9.6f, waveDelayMs = 18f, edgeWidthFactor = 0.54f, activeScaleBoost = 0.025f),
-        LyricAnimationSpec("iphone_30", 30, "Apple Zoom Focus", LyricAnimCategory.IPHONE, LyricMotionMode.ZOOM_FOCUS, omega = 9.0f, waveDelayMs = 20f, edgeWidthFactor = 0.58f, inactiveScale = 0.90f),
-        LyricAnimationSpec("iphone_31", 31, "iOS Slide Whisper", LyricAnimCategory.IPHONE, LyricMotionMode.SLIDE_LEFT, omega = 9.2f, waveDelayMs = 20f, edgeWidthFactor = 0.60f),
-        LyricAnimationSpec("iphone_32", 32, "iOS Slide Drift", LyricAnimCategory.IPHONE, LyricMotionMode.SLIDE_RIGHT, omega = 9.2f, waveDelayMs = 20f, edgeWidthFactor = 0.60f),
-        LyricAnimationSpec("iphone_33", 33, "Apple Wave Sway", LyricAnimCategory.IPHONE, LyricMotionMode.WAVE_SWING, omega = 8.4f, waveDelayMs = 24f, edgeWidthFactor = 0.66f),
-        LyricAnimationSpec("iphone_34", 34, "iPhone Soft Curtain", LyricAnimCategory.IPHONE, LyricMotionMode.CURTAIN_RISE, omega = 9.0f, waveDelayMs = 20f, edgeWidthFactor = 0.56f),
-        LyricAnimationSpec("iphone_35", 35, "iOS Studio Mono", LyricAnimCategory.IPHONE, LyricMotionMode.APPLE_GLIDE, omega = 9.8f, waveDelayMs = 16f, unsungAlpha = 0.50f, inactiveBaseAlpha = 0.62f, inactiveMinAlpha = 0.24f),
-        LyricAnimationSpec("iphone_36", 36, "Apple Deep Focus", LyricAnimCategory.IPHONE, LyricMotionMode.APPLE_GLIDE, omega = 9.0f, waveDelayMs = 20f, singleFocus = true, activeScaleBoost = 0.03f),
-        LyricAnimationSpec("iphone_37", 37, "iPhone Cloud Nine", LyricAnimCategory.IPHONE, LyricMotionMode.SILK_FLOAT, omega = 7.2f, waveDelayMs = 30f, glowColor = 0xFFFFFFFF.toInt(), glowRadiusFactor = 1.6f, glowAlpha = 0.36f),
-        LyricAnimationSpec("iphone_38", 38, "iOS Silver Sheen", LyricAnimCategory.IPHONE, LyricMotionMode.APPLE_GLIDE, omega = 9.0f, waveDelayMs = 20f, sungColor = 0xFFF1F5F9.toInt(), shimmer = true),
-        LyricAnimationSpec("iphone_39", 39, "Apple Peach Glow", LyricAnimCategory.IPHONE, LyricMotionMode.APPLE_GLIDE, omega = 8.8f, waveDelayMs = 22f, sungColor = 0xFFFFEFE6.toInt(), unsungColor = 0xFFFED7AA.toInt(), glowColor = 0xFFFB923C.toInt(), glowAlpha = 0.36f),
-        LyricAnimationSpec("iphone_40", 40, "Apple Sky Breeze", LyricAnimCategory.IPHONE, LyricMotionMode.SILK_FLOAT, omega = 8.0f, waveDelayMs = 24f, sungColor = 0xFFE0F2FE.toInt(), unsungColor = 0xFF7DD3FC.toInt(), glowColor = 0xFF38BDF8.toInt(), glowAlpha = 0.38f),
-        LyricAnimationSpec("iphone_41", 41, "iOS Crisp Karaoke", LyricAnimCategory.IPHONE, LyricMotionMode.TYPE_REVEAL, omega = 10.0f, waveDelayMs = 16f, edgeWidthFactor = 0.14f, unsungAlpha = 0.38f),
-        LyricAnimationSpec("iphone_42", 42, "iPhone Soft Bounce", LyricAnimCategory.IPHONE, LyricMotionMode.ELASTIC_GLIDE, omega = 8.4f, waveDelayMs = 24f, edgeWidthFactor = 0.68f, activeScaleBoost = 0.025f),
-        LyricAnimationSpec("iphone_43", 43, "Apple Cinema Glide", LyricAnimCategory.IPHONE, LyricMotionMode.CINEMA_FADE, omega = 8.2f, waveDelayMs = 24f, edgeWidthFactor = 0.72f),
-        LyricAnimationSpec("iphone_44", 44, "iOS Wide Tracking", LyricAnimCategory.IPHONE, LyricMotionMode.APPLE_GLIDE, omega = 8.8f, waveDelayMs = 20f, letterSpacingExtra = 0.024f, edgeWidthFactor = 0.62f),
-        LyricAnimationSpec("iphone_45", 45, "iPhone Ultra Soft", LyricAnimCategory.IPHONE, LyricMotionMode.APPLE_GLIDE, omega = 7.6f, waveDelayMs = 26f, edgeWidthFactor = 0.96f, unsungAlpha = 0.32f),
-        LyricAnimationSpec("iphone_46", 46, "Apple Spotlight", LyricAnimCategory.IPHONE, LyricMotionMode.APPLE_GLIDE, omega = 9.0f, waveDelayMs = 20f, accentBar = true, glowColor = 0xFFFFFFFF.toInt(), glowRadiusFactor = 1.25f, glowAlpha = 0.35f),
-        LyricAnimationSpec("iphone_47", 47, "iOS Pulse Glow", LyricAnimCategory.IPHONE, LyricMotionMode.BEAT_BOUNCE, omega = 9.0f, waveDelayMs = 20f, glowColor = 0xFFE0E7FF.toInt(), glowRadiusFactor = 1.4f, glowAlpha = 0.44f),
-        LyricAnimationSpec("iphone_48", 48, "iPhone Gold Dust", LyricAnimCategory.IPHONE, LyricMotionMode.APPLE_GLIDE, omega = 8.6f, waveDelayMs = 22f, sungColor = 0xFFFFF8DC.toInt(), unsungColor = 0xFFFDE68A.toInt(), shimmer = true),
-        LyricAnimationSpec("iphone_49", 49, "Apple Fluid Wave", LyricAnimCategory.IPHONE, LyricMotionMode.WAVE_SWING, omega = 8.8f, waveDelayMs = 28f, edgeWidthFactor = 0.74f, activeScaleBoost = 0.02f),
-        LyricAnimationSpec("iphone_50", 50, "iOS Master Edition", LyricAnimCategory.IPHONE, LyricMotionMode.APPLE_GLIDE, omega = 8.8f, waveDelayMs = 22f, edgeWidthFactor = 0.66f, activeScaleBoost = 0.02f, shimmer = true, glowColor = 0xFFFFFFFF.toInt(), glowRadiusFactor = 1.3f, glowAlpha = 0.36f),
+        LyricAnimationSpec(
+            id = "iphone_01",
+            index = 1,
+            label = "Gaya iPhone",
+            category = LyricAnimCategory.IPHONE,
+            motionMode = LyricMotionMode.APPLE_IPHONE,
+            omega = 9.0f,
+            waveDelayMs = 20f,
+            edgeWidthFactor = 0.56f,
+        ),
 
         // =========================================================================
-        // 50 VERSI PREMIUM (51..100) — Neon, Cinematic, Kinetic, Luxury & Stage
+        // 96 ANIMASI VIDEO REFERENSI (Row 1..25 dari Keterangan Referensi)
         // =========================================================================
-        // Neon & Glow (51..60)
-        LyricAnimationSpec("premium_01", 51, "Neon Cyber Cyan", LyricAnimCategory.PREMIUM, LyricMotionMode.SNAP_GLIDE, omega = 12.0f, sungColor = 0xFF67E8F9.toInt(), unsungColor = 0xFF22D3EE.toInt(), glowColor = 0xFF06B6D4.toInt(), glowRadiusFactor = 1.85f, glowAlpha = 0.85f, accentBar = true),
-        LyricAnimationSpec("premium_02", 52, "Magenta Pulse", LyricAnimCategory.PREMIUM, LyricMotionMode.BEAT_BOUNCE, omega = 10.5f, sungColor = 0xFFF9A8D4.toInt(), unsungColor = 0xFFF472B6.toInt(), glowColor = 0xFFEC4899.toInt(), glowRadiusFactor = 1.85f, glowAlpha = 0.82f, activeScaleBoost = 0.03f),
-        LyricAnimationSpec("premium_03", 53, "Electric Violet", LyricAnimCategory.PREMIUM, LyricMotionMode.APPLE_GLIDE, omega = 9.5f, sungColor = 0xFFDDD6FE.toInt(), unsungColor = 0xFFA78BFA.toInt(), glowColor = 0xFF8B5CF6.toInt(), glowRadiusFactor = 1.90f, glowAlpha = 0.85f, shimmer = true),
-        LyricAnimationSpec("premium_04", 54, "Laser Scanline", LyricAnimCategory.PREMIUM, LyricMotionMode.TYPE_REVEAL, omega = 13.5f, edgeWidthFactor = 0.16f, sungColor = 0xFF38BDF8.toInt(), unsungColor = 0xFF94A3B8.toInt(), glowColor = 0xFF0EA5E9.toInt(), glowRadiusFactor = 1.75f, glowAlpha = 0.85f, accentBar = true),
-        LyricAnimationSpec("premium_05", 55, "Plasma Gold", LyricAnimCategory.PREMIUM, LyricMotionMode.APPLE_GLIDE, omega = 9.0f, sungColor = 0xFFFDE68A.toInt(), unsungColor = 0xFFF59E0B.toInt(), glowColor = 0xFFF59E0B.toInt(), glowRadiusFactor = 1.80f, glowAlpha = 0.78f, shimmer = true),
-        LyricAnimationSpec("premium_06", 56, "Emerald Matrix", LyricAnimCategory.PREMIUM, LyricMotionMode.TYPE_REVEAL, omega = 12.5f, edgeWidthFactor = 0.22f, sungColor = 0xFF6EE7B7.toInt(), unsungColor = 0xFF10B981.toInt(), glowColor = 0xFF10B981.toInt(), glowRadiusFactor = 1.75f, glowAlpha = 0.80f),
-        LyricAnimationSpec("premium_07", 57, "Solar Flare", LyricAnimCategory.PREMIUM, LyricMotionMode.ZOOM_FOCUS, omega = 9.2f, sungColor = 0xFFFED7AA.toInt(), unsungColor = 0xFFFB923C.toInt(), glowColor = 0xFFEA580C.toInt(), glowRadiusFactor = 1.95f, glowAlpha = 0.82f, activeScaleBoost = 0.04f),
-        LyricAnimationSpec("premium_08", 58, "Arctic Neon", LyricAnimCategory.PREMIUM, LyricMotionMode.SILK_FLOAT, omega = 8.0f, sungColor = 0xFFE0F2FE.toInt(), unsungColor = 0xFF38BDF8.toInt(), glowColor = 0xFF0284C7.toInt(), glowRadiusFactor = 1.85f, glowAlpha = 0.78f, shimmer = true),
-        LyricAnimationSpec("premium_09", 59, "Crimson Ember", LyricAnimCategory.PREMIUM, LyricMotionMode.BEAT_BOUNCE, omega = 9.8f, sungColor = 0xFFFECACA.toInt(), unsungColor = 0xFFF87171.toInt(), glowColor = 0xFFEF4444.toInt(), glowRadiusFactor = 1.85f, glowAlpha = 0.82f),
-        LyricAnimationSpec("premium_10", 60, "Moonlight Mist", LyricAnimCategory.PREMIUM, LyricMotionMode.SILK_FLOAT, omega = 7.2f, sungColor = 0xFFF8FAFC.toInt(), unsungColor = 0xFFCBD5E1.toInt(), glowColor = 0xFF93C5FD.toInt(), glowRadiusFactor = 2.0f, glowAlpha = 0.62f, edgeWidthFactor = 0.88f),
+        // Row 1
+        LyricAnimationSpec("ref_01", 2, "Beberapa Baris", LyricAnimCategory.REFERENSI, LyricMotionMode.MULTI_LINE_POP, omega = 10.5f, waveDelayMs = 36f, variant = 0),
+        LyricAnimationSpec("ref_02", 3, "Kata Demi Kata", LyricAnimCategory.REFERENSI, LyricMotionMode.WORD_POP, omega = 12.0f, singleFocus = true, activeScaleBoost = 0.05f, variant = 0),
+        LyricAnimationSpec("ref_03", 4, "Acak", LyricAnimCategory.REFERENSI, LyricMotionMode.RANDOM_SCATTER, omega = 10.0f, variant = 0),
 
-        // Cinematic & Editorial (61..70)
-        LyricAnimationSpec("premium_11", 61, "Cinematic Crossfade", LyricAnimCategory.PREMIUM, LyricMotionMode.CINEMA_FADE, omega = 7.6f, singleFocus = true, edgeWidthFactor = 0.76f, activeScaleBoost = 0.025f),
-        LyricAnimationSpec("premium_12", 62, "IMAX Rise", LyricAnimCategory.PREMIUM, LyricMotionMode.CURTAIN_RISE, omega = 7.8f, singleFocus = true, letterSpacingExtra = 0.022f, activeScaleBoost = 0.03f),
-        LyricAnimationSpec("premium_13", 63, "Film Credits", LyricAnimCategory.PREMIUM, LyricMotionMode.SILK_FLOAT, omega = 6.5f, waveDelayMs = 30f, letterSpacingExtra = 0.028f, unsungAlpha = 0.45f),
-        LyricAnimationSpec("premium_14", 64, "Director Cut", LyricAnimCategory.PREMIUM, LyricMotionMode.CINEMA_FADE, omega = 8.4f, singleFocus = true, accentBar = true, sungColor = 0xFFFFFBEB.toInt()),
-        LyricAnimationSpec("premium_15", 65, "Typewriter Pro", LyricAnimCategory.PREMIUM, LyricMotionMode.TYPE_REVEAL, omega = 11.0f, edgeWidthFactor = 0.08f, unsungAlpha = 0.22f, singleFocus = true),
-        LyricAnimationSpec("premium_16", 66, "Editorial Slide L", LyricAnimCategory.PREMIUM, LyricMotionMode.SLIDE_LEFT, omega = 9.5f, accentBar = true, inactiveBaseAlpha = 0.44f),
-        LyricAnimationSpec("premium_17", 67, "Editorial Slide R", LyricAnimCategory.PREMIUM, LyricMotionMode.SLIDE_RIGHT, omega = 9.5f, accentBar = true, inactiveBaseAlpha = 0.44f),
-        LyricAnimationSpec("premium_18", 68, "Cinema Zoom In", LyricAnimCategory.PREMIUM, LyricMotionMode.ZOOM_FOCUS, omega = 8.6f, singleFocus = true, activeScaleBoost = 0.055f),
-        LyricAnimationSpec("premium_19", 69, "Noir Contrast", LyricAnimCategory.PREMIUM, LyricMotionMode.SNAP_GLIDE, omega = 13.0f, singleFocus = true, unsungAlpha = 0.20f, edgeWidthFactor = 0.35f),
-        LyricAnimationSpec("premium_20", 70, "Curtain Drama", LyricAnimCategory.PREMIUM, LyricMotionMode.CURTAIN_RISE, omega = 8.4f, edgeWidthFactor = 0.64f, glowColor = 0xFFFFFFFF.toInt(), glowRadiusFactor = 1.4f, glowAlpha = 0.42f),
+        // Row 2
+        LyricAnimationSpec("ref_04", 5, "Jenis Jeda Baris", LyricAnimCategory.REFERENSI, LyricMotionMode.TYPEWRITER, omega = 11.0f, edgeWidthFactor = 0.16f, variant = 0),
+        LyricAnimationSpec("ref_05", 6, "Terbuka Terpotong", LyricAnimCategory.REFERENSI, LyricMotionMode.SPLIT_SLICE, omega = 12.5f, sungColor = 0xFFFF5722.toInt(), highlightColor = 0xFFFF3D00.toInt(), glowColor = 0xFFFF3D00.toInt(), glowAlpha = 0.55f, variant = 1),
+        LyricAnimationSpec("ref_06", 7, "Mesin Ketik", LyricAnimCategory.REFERENSI, LyricMotionMode.TYPEWRITER, omega = 11.5f, edgeWidthFactor = 0.12f, variant = 1),
+        LyricAnimationSpec("ref_07", 8, "Bintang Graffiti", LyricAnimCategory.REFERENSI, LyricMotionMode.SPARKLE_STARS, omega = 10.0f, highlightColor = 0xFFFDE047.toInt(), glowColor = 0xFFFACC15.toInt(), glowAlpha = 0.45f, variant = 0),
 
-        // Kinetic & Rhythm (71..80)
-        LyricAnimationSpec("premium_21", 71, "Kinetic Pop", LyricAnimCategory.PREMIUM, LyricMotionMode.ELASTIC_GLIDE, omega = 11.0f, activeScaleBoost = 0.05f, inactiveScale = 0.88f),
-        LyricAnimationSpec("premium_22", 72, "Bass Thump", LyricAnimCategory.PREMIUM, LyricMotionMode.BEAT_BOUNCE, omega = 12.0f, activeScaleBoost = 0.055f, edgeWidthFactor = 0.40f),
-        LyricAnimationSpec("premium_23", 73, "Elastic Spring Pro", LyricAnimCategory.PREMIUM, LyricMotionMode.ELASTIC_GLIDE, omega = 9.0f, waveDelayMs = 26f, activeScaleBoost = 0.04f, shimmer = true),
-        LyricAnimationSpec("premium_24", 74, "Ocean Wave", LyricAnimCategory.PREMIUM, LyricMotionMode.WAVE_SWING, omega = 7.4f, waveDelayMs = 34f, edgeWidthFactor = 0.78f, sungColor = 0xFFE0F2FE.toInt()),
-        LyricAnimationSpec("premium_25", 75, "Heartbeat Pulse", LyricAnimCategory.PREMIUM, LyricMotionMode.BEAT_BOUNCE, omega = 9.4f, sungColor = 0xFFFFE4E6.toInt(), glowColor = 0xFFFB7185.toInt(), glowRadiusFactor = 1.55f, glowAlpha = 0.58f),
-        LyricAnimationSpec("premium_26", 76, "Hyper Snap", LyricAnimCategory.PREMIUM, LyricMotionMode.SNAP_GLIDE, omega = 16.0f, waveDelayMs = 6f, edgeWidthFactor = 0.25f, activeScaleBoost = 0.03f),
-        LyricAnimationSpec("premium_27", 77, "Pendulum Sway", LyricAnimCategory.PREMIUM, LyricMotionMode.WAVE_SWING, omega = 8.0f, waveDelayMs = 28f, activeScaleBoost = 0.025f),
-        LyricAnimationSpec("premium_28", 78, "Kinetic Slide", LyricAnimCategory.PREMIUM, LyricMotionMode.SLIDE_LEFT, omega = 11.5f, activeScaleBoost = 0.035f, edgeWidthFactor = 0.42f),
-        LyricAnimationSpec("premium_29", 79, "Velocity Zoom", LyricAnimCategory.PREMIUM, LyricMotionMode.ZOOM_FOCUS, omega = 11.8f, activeScaleBoost = 0.06f, edgeWidthFactor = 0.36f),
-        LyricAnimationSpec("premium_30", 80, "Rhythm Cascade", LyricAnimCategory.PREMIUM, LyricMotionMode.BEAT_BOUNCE, omega = 8.8f, waveDelayMs = 36f, shimmer = true),
+        // Row 3
+        LyricAnimationSpec("ref_08", 9, "Shine II", LyricAnimCategory.REFERENSI, LyricMotionMode.SHINE_SWEEP, omega = 9.5f, glowColor = 0xFFFFFFFF.toInt(), glowRadiusFactor = 1.6f, glowAlpha = 0.55f, variant = 0),
+        LyricAnimationSpec("ref_09", 10, "Mesin Motor", LyricAnimCategory.REFERENSI, LyricMotionMode.MOTION_RUSH, omega = 13.5f, activeScaleBoost = 0.04f, variant = 0),
+        LyricAnimationSpec("ref_10", 11, "Glitch Shift", LyricAnimCategory.REFERENSI, LyricMotionMode.RGB_GLITCH, omega = 12.5f, highlightColor = 0xFF00F5FF.toInt(), glowColor = 0xFFFF2A6D.toInt(), glowAlpha = 0.48f, variant = 0),
+        LyricAnimationSpec("ref_11", 12, "Di Atas Air", LyricAnimCategory.REFERENSI, LyricMotionMode.WATER_REFLECT, omega = 8.5f, glowColor = 0xFF7DD3FC.toInt(), glowAlpha = 0.40f, variant = 0),
 
-        // Luxury & Aesthetic (81..90)
-        LyricAnimationSpec("premium_31", 81, "Champagne Shimmer", LyricAnimCategory.PREMIUM, LyricMotionMode.SILK_FLOAT, omega = 7.8f, sungColor = 0xFFFFF7E0.toInt(), unsungColor = 0xFFE6C88C.toInt(), glowColor = 0xFFD97706.toInt(), glowRadiusFactor = 1.5f, glowAlpha = 0.52f, shimmer = true),
-        LyricAnimationSpec("premium_32", 82, "Pearl Iridescent", LyricAnimCategory.PREMIUM, LyricMotionMode.APPLE_GLIDE, omega = 8.4f, sungColor = 0xFFFDF2F8.toInt(), unsungColor = 0xFFDDD6FE.toInt(), glowColor = 0xFFC084FC.toInt(), glowRadiusFactor = 1.55f, glowAlpha = 0.50f, shimmer = true),
-        LyricAnimationSpec("premium_33", 83, "Obsidian Gold", LyricAnimCategory.PREMIUM, LyricMotionMode.CINEMA_FADE, omega = 8.2f, sungColor = 0xFFFCD34D.toInt(), unsungColor = 0xFFB45309.toInt(), glowColor = 0xFFF59E0B.toInt(), glowRadiusFactor = 1.65f, glowAlpha = 0.65f, accentBar = true, shimmer = true),
-        LyricAnimationSpec("premium_34", 84, "Velvet Rose", LyricAnimCategory.PREMIUM, LyricMotionMode.SILK_FLOAT, omega = 7.5f, sungColor = 0xFFFCE7F3.toInt(), unsungColor = 0xFFF472B6.toInt(), glowColor = 0xFFDB2777.toInt(), glowRadiusFactor = 1.60f, glowAlpha = 0.58f),
-        LyricAnimationSpec("premium_35", 85, "Frosted Crystal", LyricAnimCategory.PREMIUM, LyricMotionMode.APPLE_GLIDE, omega = 8.6f, edgeWidthFactor = 0.90f, sungColor = 0xFFF0F9FF.toInt(), unsungColor = 0xFFBAE6FD.toInt(), glowColor = 0xFFFFFFFF.toInt(), glowRadiusFactor = 1.70f, glowAlpha = 0.50f, shimmer = true),
-        LyricAnimationSpec("premium_36", 86, "Chrome Metallic", LyricAnimCategory.PREMIUM, LyricMotionMode.SNAP_GLIDE, omega = 11.0f, sungColor = 0xFFF8FAFC.toInt(), unsungColor = 0xFF94A3B8.toInt(), shimmer = true, accentBar = true),
-        LyricAnimationSpec("premium_37", 87, "Sunset Amber", LyricAnimCategory.PREMIUM, LyricMotionMode.SILK_FLOAT, omega = 7.6f, sungColor = 0xFFFFEDD5.toInt(), unsungColor = 0xFFFB923C.toInt(), glowColor = 0xFFF97316.toInt(), glowRadiusFactor = 1.70f, glowAlpha = 0.62f),
-        LyricAnimationSpec("premium_38", 88, "Aurora Borealis", LyricAnimCategory.PREMIUM, LyricMotionMode.WAVE_SWING, omega = 7.8f, sungColor = 0xFFA7F3D0.toInt(), unsungColor = 0xFF38BDF8.toInt(), glowColor = 0xFF10B981.toInt(), glowRadiusFactor = 1.85f, glowAlpha = 0.68f, shimmer = true),
-        LyricAnimationSpec("premium_39", 89, "Sakura Drift", LyricAnimCategory.PREMIUM, LyricMotionMode.SILK_FLOAT, omega = 7.2f, sungColor = 0xFFFFF1F2.toInt(), unsungColor = 0xFFFDA4AF.toInt(), glowColor = 0xFFFB7185.toInt(), glowRadiusFactor = 1.55f, glowAlpha = 0.52f, edgeWidthFactor = 0.80f),
-        LyricAnimationSpec("premium_40", 90, "Midnight Rain", LyricAnimCategory.PREMIUM, LyricMotionMode.CURTAIN_RISE, omega = 7.8f, sungColor = 0xFFDBEAFE.toInt(), unsungColor = 0xFF60A5FA.toInt(), glowColor = 0xFF2563EB.toInt(), glowRadiusFactor = 1.75f, glowAlpha = 0.62f),
+        // Row 4
+        LyricAnimationSpec("ref_12", 13, "Satu Peralihan", LyricAnimCategory.REFERENSI, LyricMotionMode.WORD_POP, omega = 12.5f, singleFocus = true, activeScaleBoost = 0.04f, variant = 1),
+        LyricAnimationSpec("ref_13", 14, "Grainy Echo", LyricAnimCategory.REFERENSI, LyricMotionMode.ECHO_GHOST, omega = 9.2f, glowColor = 0xCCFFFFFF.toInt(), glowAlpha = 0.40f, variant = 0),
+        LyricAnimationSpec("ref_14", 15, "Cahaya Berdenyut", LyricAnimCategory.REFERENSI, LyricMotionMode.SHINE_SWEEP, omega = 9.5f, highlightColor = 0xFFFACC15.toInt(), sungColor = 0xFFFFF7D6.toInt(), glowColor = 0xFFF59E0B.toInt(), glowRadiusFactor = 1.7f, glowAlpha = 0.65f, variant = 1),
+        LyricAnimationSpec("ref_15", 16, "Alihkan Tetesan", LyricAnimCategory.REFERENSI, LyricMotionMode.DROP_BOUNCE, omega = 11.5f, singleFocus = true, variant = 0),
 
-        // Artistic & Stage (91..100)
-        LyricAnimationSpec("premium_41", 91, "Concert Spotlight", LyricAnimCategory.PREMIUM, LyricMotionMode.ZOOM_FOCUS, omega = 9.0f, singleFocus = true, glowColor = 0xFFFFFFFF.toInt(), glowRadiusFactor = 1.90f, glowAlpha = 0.60f, activeScaleBoost = 0.045f),
-        LyricAnimationSpec("premium_42", 92, "Karaoke Stage Pro", LyricAnimCategory.PREMIUM, LyricMotionMode.APPLE_GLIDE, omega = 10.0f, sungColor = 0xFFFEF08A.toInt(), unsungColor = 0xFFFFFFFF.toInt(), unsungAlpha = 0.52f, glowColor = 0xFFEAB308.toInt(), glowRadiusFactor = 1.50f, glowAlpha = 0.60f, accentBar = true),
-        LyricAnimationSpec("premium_43", 93, "Studio Monitor", LyricAnimCategory.PREMIUM, LyricMotionMode.TYPE_REVEAL, omega = 12.0f, edgeWidthFactor = 0.12f, accentBar = true, letterSpacingExtra = 0.016f),
-        LyricAnimationSpec("premium_44", 94, "Retro CRT Glow", LyricAnimCategory.PREMIUM, LyricMotionMode.TYPE_REVEAL, omega = 11.5f, sungColor = 0xFF86EFAC.toInt(), unsungColor = 0xFF22C55E.toInt(), glowColor = 0xFF16A34A.toInt(), glowRadiusFactor = 1.85f, glowAlpha = 0.76f, edgeWidthFactor = 0.20f),
-        LyricAnimationSpec("premium_45", 95, "Vinyl Groove", LyricAnimCategory.PREMIUM, LyricMotionMode.SILK_FLOAT, omega = 7.6f, sungColor = 0xFFFFF3E0.toInt(), unsungColor = 0xFFD7B899.toInt(), inactiveBaseAlpha = 0.48f, lineSpacingMult = 1.24f),
-        LyricAnimationSpec("premium_46", 96, "Strobe Accent", LyricAnimCategory.PREMIUM, LyricMotionMode.BEAT_BOUNCE, omega = 13.0f, accentBar = true, glowColor = 0xFF38BDF8.toInt(), glowRadiusFactor = 1.75f, glowAlpha = 0.72f, activeScaleBoost = 0.04f),
-        LyricAnimationSpec("premium_47", 97, "Prism Shift", LyricAnimCategory.PREMIUM, LyricMotionMode.WAVE_SWING, omega = 8.6f, sungColor = 0xFFE0E7FF.toInt(), unsungColor = 0xFFF472B6.toInt(), glowColor = 0xFF818CF8.toInt(), glowRadiusFactor = 1.80f, glowAlpha = 0.68f, shimmer = true),
-        LyricAnimationSpec("premium_48", 98, "Horizon Fade", LyricAnimCategory.PREMIUM, LyricMotionMode.CINEMA_FADE, omega = 7.0f, edgeWidthFactor = 0.94f, singleFocus = true, sungColor = 0xFFFFF7ED.toInt(), glowColor = 0xFFFB923C.toInt(), glowRadiusFactor = 1.55f, glowAlpha = 0.45f),
-        LyricAnimationSpec("premium_49", 99, "Starlight Spark", LyricAnimCategory.PREMIUM, LyricMotionMode.ELASTIC_GLIDE, omega = 8.8f, sungColor = 0xFFFFFFFF.toInt(), unsungColor = 0xFFBAE6FD.toInt(), glowColor = 0xFF7DD3FC.toInt(), glowRadiusFactor = 1.85f, glowAlpha = 0.66f, shimmer = true),
-        LyricAnimationSpec("premium_50", 100, "VALORA Signature", LyricAnimCategory.PREMIUM, LyricMotionMode.APPLE_GLIDE, omega = 8.8f, waveDelayMs = 22f, edgeWidthFactor = 0.68f, sungColor = 0xFFFFFFFF.toInt(), unsungColor = 0xFFCBD5E1.toInt(), glowColor = 0xFF60A5FA.toInt(), glowRadiusFactor = 1.65f, glowAlpha = 0.56f, accentBar = true, shimmer = true, activeScaleBoost = 0.025f),
+        // Row 5
+        LyricAnimationSpec("ref_16", 17, "Terbuka Cepat", LyricAnimCategory.REFERENSI, LyricMotionMode.ZOOM_IN_OUT, omega = 14.0f, activeScaleBoost = 0.03f, variant = 3),
+        LyricAnimationSpec("ref_17", 18, "Jatuh Cepat", LyricAnimCategory.REFERENSI, LyricMotionMode.DROP_BOUNCE, omega = 13.5f, variant = 1),
+        LyricAnimationSpec("ref_18", 19, "Pengetik Bosan", LyricAnimCategory.REFERENSI, LyricMotionMode.TYPEWRITER, omega = 9.5f, variant = 2),
+        LyricAnimationSpec("ref_19", 20, "Pengetikan Kilat", LyricAnimCategory.REFERENSI, LyricMotionMode.TYPEWRITER, omega = 14.5f, variant = 3),
+
+        // Row 6
+        LyricAnimationSpec("ref_20", 21, "Warna Bergelombang", LyricAnimCategory.REFERENSI, LyricMotionMode.RAINBOW_WAVE, omega = 10.0f, highlightColor = 0xFF4ADE80.toInt(), glowColor = 0xFF22C55E.toInt(), glowRadiusFactor = 1.7f, glowAlpha = 0.65f, variant = 0),
+        LyricAnimationSpec("ref_21", 22, "Hujan Lebat", LyricAnimCategory.REFERENSI, LyricMotionMode.DROP_BOUNCE, omega = 11.5f, highlightColor = 0xFFFACC15.toInt(), glowColor = 0xFFF59E0B.toInt(), glowAlpha = 0.45f, variant = 2),
+        LyricAnimationSpec("ref_22", 23, "Karaoke 3", LyricAnimCategory.REFERENSI, LyricMotionMode.WORD_HIGHLIGHT, omega = 11.0f, highlightColor = 0xFFFACC15.toInt(), glowColor = 0xFFFACC15.toInt(), glowRadiusFactor = 1.55f, glowAlpha = 0.62f, activeScaleBoost = 0.03f, variant = 0),
+        LyricAnimationSpec("ref_23", 24, "Memperbesar Perlahan", LyricAnimCategory.REFERENSI, LyricMotionMode.ZOOM_IN_OUT, omega = 8.2f, activeScaleBoost = 0.06f, variant = 0),
+
+        // Row 7
+        LyricAnimationSpec("ref_24", 25, "Penyesuaian Baris", LyricAnimCategory.REFERENSI, LyricMotionMode.MULTI_LINE_POP, omega = 11.5f, waveDelayMs = 16f, variant = 1),
+        LyricAnimationSpec("ref_25", 26, "Geser Saling Silang", LyricAnimCategory.REFERENSI, LyricMotionMode.SLIDE_CROSS, omega = 11.0f, highlightColor = 0xFFFACC15.toInt(), glowColor = 0xFFFACC15.toInt(), glowAlpha = 0.42f, variant = 0),
+        LyricAnimationSpec("ref_26", 27, "Bayangan Pelangi", LyricAnimCategory.REFERENSI, LyricMotionMode.WATER_REFLECT, omega = 9.5f, sungColor = 0xFFFDE047.toInt(), highlightColor = 0xFFE879F9.toInt(), glowColor = 0xFFE879F9.toInt(), glowAlpha = 0.50f, variant = 1),
+        LyricAnimationSpec("ref_27", 28, "Perusahaan Baru", LyricAnimCategory.REFERENSI, LyricMotionMode.WORD_POP, omega = 11.5f, highlightColor = 0xFFFACC15.toInt(), activeScaleBoost = 0.03f, variant = 2),
+
+        // Row 8
+        LyricAnimationSpec("ref_28", 29, "Datang & Pergi", LyricAnimCategory.REFERENSI, LyricMotionMode.FADE_SWAP, omega = 9.0f, variant = 0),
+        LyricAnimationSpec("ref_29", 30, "Pop Up", LyricAnimCategory.REFERENSI, LyricMotionMode.WORD_POP, omega = 12.5f, activeScaleBoost = 0.06f, variant = 3),
+        LyricAnimationSpec("ref_30", 31, "Perubahan Warna", LyricAnimCategory.REFERENSI, LyricMotionMode.WORD_HIGHLIGHT, omega = 10.5f, highlightColor = 0xFFFACC15.toInt(), glowColor = 0xFFF59E0B.toInt(), glowAlpha = 0.48f, variant = 1),
+        LyricAnimationSpec("ref_31", 32, "Lapisan Warna", LyricAnimCategory.REFERENSI, LyricMotionMode.WORD_HIGHLIGHT, omega = 10.0f, sungColor = 0xFFFDE047.toInt(), highlightColor = 0xFFFACC15.toInt(), glowColor = 0xFFFACC15.toInt(), glowAlpha = 0.52f, variant = 2),
+
+        // Row 9
+        LyricAnimationSpec("ref_32", 33, "Sapu Bentuk", LyricAnimCategory.REFERENSI, LyricMotionMode.SHINE_SWEEP, omega = 10.5f, glowColor = 0xFFFFFFFF.toInt(), glowRadiusFactor = 1.7f, glowAlpha = 0.60f, variant = 2),
+        LyricAnimationSpec("ref_33", 34, "Warna Verbatim", LyricAnimCategory.REFERENSI, LyricMotionMode.WORD_HIGHLIGHT, omega = 11.0f, highlightColor = 0xFFFDE047.toInt(), glowColor = 0xFFFACC15.toInt(), glowAlpha = 0.50f, activeScaleBoost = 0.025f, variant = 3),
+        LyricAnimationSpec("ref_34", 35, "Teks Berganti", LyricAnimCategory.REFERENSI, LyricMotionMode.WORD_POP, omega = 13.0f, singleFocus = true, sungColor = 0xFFFACC15.toInt(), highlightColor = 0xFFFDE047.toInt(), glowColor = 0xFFF59E0B.toInt(), glowAlpha = 0.45f, activeScaleBoost = 0.07f, variant = 4),
+        LyricAnimationSpec("ref_35", 36, "Pelarian Balon", LyricAnimCategory.REFERENSI, LyricMotionMode.FLOAT_WAVE, omega = 8.0f, variant = 0),
+
+        // Row 10
+        LyricAnimationSpec("ref_36", 37, "Getaran Melayang", LyricAnimCategory.REFERENSI, LyricMotionMode.FLOAT_WAVE, omega = 9.0f, variant = 1),
+        LyricAnimationSpec("ref_37", 38, "Potongan Berwarna", LyricAnimCategory.REFERENSI, LyricMotionMode.WORD_HIGHLIGHT, omega = 11.5f, sungColor = 0xFFEC4899.toInt(), highlightColor = 0xFFF43F5E.toInt(), glowColor = 0xFFEC4899.toInt(), glowRadiusFactor = 1.5f, glowAlpha = 0.60f, activeScaleBoost = 0.04f, variant = 4),
+        LyricAnimationSpec("ref_38", 39, "Tukar Sekejap", LyricAnimCategory.REFERENSI, LyricMotionMode.FADE_SWAP, omega = 15.0f, singleFocus = true, variant = 1),
+        LyricAnimationSpec("ref_39", 40, "Naik Bertahap 2", LyricAnimCategory.REFERENSI, LyricMotionMode.MULTI_LINE_POP, omega = 10.2f, waveDelayMs = 40f, variant = 2),
+
+        // Row 11
+        LyricAnimationSpec("ref_40", 41, "Kedipan Cemas", LyricAnimCategory.REFERENSI, LyricMotionMode.STROBE_FLASH, omega = 12.0f, variant = 0),
+        LyricAnimationSpec("ref_41", 42, "Berputar", LyricAnimCategory.REFERENSI, LyricMotionMode.ROTATE_ROCK, omega = 10.5f, variant = 0),
+        LyricAnimationSpec("ref_42", 43, "Gerhana Sederhana", LyricAnimCategory.REFERENSI, LyricMotionMode.SHINE_SWEEP, omega = 9.2f, glowColor = 0xFF94A3B8.toInt(), glowAlpha = 0.42f, variant = 3),
+        LyricAnimationSpec("ref_43", 44, "Titik Turun", LyricAnimCategory.REFERENSI, LyricMotionMode.DROP_BOUNCE, omega = 10.8f, variant = 3),
+
+        // Row 12
+        LyricAnimationSpec("ref_44", 45, "Pantulan Keluar", LyricAnimCategory.REFERENSI, LyricMotionMode.ECHO_GHOST, omega = 11.5f, activeScaleBoost = 0.04f, variant = 1),
+        LyricAnimationSpec("ref_45", 46, "Gesek ke Kiri II", LyricAnimCategory.REFERENSI, LyricMotionMode.SLIDE_CROSS, omega = 11.5f, variant = 1),
+        LyricAnimationSpec("ref_46", 47, "Gerakan Ringan", LyricAnimCategory.REFERENSI, LyricMotionMode.FLOAT_WAVE, omega = 9.2f, variant = 2),
+        LyricAnimationSpec("ref_47", 48, "Bleep Fade", LyricAnimCategory.REFERENSI, LyricMotionMode.STROBE_FLASH, omega = 11.0f, variant = 1),
+
+        // Row 13
+        LyricAnimationSpec("ref_48", 49, "Perkecil dan Perbesar", LyricAnimCategory.REFERENSI, LyricMotionMode.ZOOM_IN_OUT, omega = 11.5f, sungColor = 0xFFFDE047.toInt(), highlightColor = 0xFFFACC15.toInt(), glowColor = 0xFFFACC15.toInt(), glowAlpha = 0.50f, activeScaleBoost = 0.06f, variant = 2),
+        LyricAnimationSpec("ref_49", 50, "Sedang Mengetik", LyricAnimCategory.REFERENSI, LyricMotionMode.TYPEWRITER_CURSOR, omega = 11.5f, highlightColor = Color.WHITE, variant = 0),
+        LyricAnimationSpec("ref_50", 51, "Guncangan Lompat", LyricAnimCategory.REFERENSI, LyricMotionMode.SHAKE_JUMP, omega = 13.0f, activeScaleBoost = 0.04f, variant = 0),
+        LyricAnimationSpec("ref_51", 52, "Subjek Utama", LyricAnimCategory.REFERENSI, LyricMotionMode.WORD_HIGHLIGHT, omega = 10.8f, highlightColor = 0xFFFACC15.toInt(), glowColor = 0xFFF59E0B.toInt(), glowAlpha = 0.45f, activeScaleBoost = 0.05f, variant = 5),
+
+        // Row 14
+        LyricAnimationSpec("ref_52", 53, "Strob Rentang", LyricAnimCategory.REFERENSI, LyricMotionMode.WORD_HIGHLIGHT, omega = 12.5f, highlightColor = 0xFF4ADE80.toInt(), glowColor = 0xFF22C55E.toInt(), glowRadiusFactor = 1.6f, glowAlpha = 0.65f, variant = 6),
+        LyricAnimationSpec("ref_53", 54, "Potongan Baris", LyricAnimCategory.REFERENSI, LyricMotionMode.SPLIT_SLICE, omega = 12.0f, variant = 0),
+        LyricAnimationSpec("ref_54", 55, "Getar Offset", LyricAnimCategory.REFERENSI, LyricMotionMode.RGB_GLITCH, omega = 13.0f, highlightColor = 0xFF00F5FF.toInt(), glowColor = 0xFFFF2A6D.toInt(), glowRadiusFactor = 1.5f, glowAlpha = 0.62f, activeScaleBoost = 0.04f, variant = 1),
+        LyricAnimationSpec("ref_55", 56, "Lompatan Realistis", LyricAnimCategory.REFERENSI, LyricMotionMode.DROP_BOUNCE, omega = 12.5f, activeScaleBoost = 0.03f, variant = 4),
+
+        // Row 15
+        LyricAnimationSpec("ref_56", 57, "Paduan Suara", LyricAnimCategory.REFERENSI, LyricMotionMode.MULTI_LINE_POP, omega = 9.5f, waveDelayMs = 28f, variant = 3),
+        LyricAnimationSpec("ref_57", 58, "Garis Pusing", LyricAnimCategory.REFERENSI, LyricMotionMode.RANDOM_SCATTER, omega = 11.0f, variant = 1),
+        LyricAnimationSpec("ref_58", 59, "Geser Kata", LyricAnimCategory.REFERENSI, LyricMotionMode.SLIDE_CROSS, omega = 11.5f, variant = 2),
+        LyricAnimationSpec("ref_59", 60, "Kombo Acak", LyricAnimCategory.REFERENSI, LyricMotionMode.WORD_HIGHLIGHT, omega = 11.5f, highlightColor = 0xFFFACC15.toInt(), glowColor = 0xFFFACC15.toInt(), glowAlpha = 0.50f, activeScaleBoost = 0.04f, variant = 7),
+
+        // Row 16
+        LyricAnimationSpec("ref_60", 61, "Pixel Flash", LyricAnimCategory.REFERENSI, LyricMotionMode.STROBE_FLASH, omega = 13.5f, glowColor = 0xFFFFFFFF.toInt(), glowAlpha = 0.65f, variant = 2),
+        LyricAnimationSpec("ref_61", 62, "Ketik Terpotong", LyricAnimCategory.REFERENSI, LyricMotionMode.TYPEWRITER, omega = 12.0f, variant = 4),
+        LyricAnimationSpec("ref_62", 63, "Noda Cahaya", LyricAnimCategory.REFERENSI, LyricMotionMode.SHINE_SWEEP, omega = 9.0f, glowColor = 0xFFFFFFFF.toInt(), glowRadiusFactor = 2.0f, glowAlpha = 0.72f, variant = 4),
+        LyricAnimationSpec("ref_63", 64, "Perbesar dan Sorot", LyricAnimCategory.REFERENSI, LyricMotionMode.WORD_HIGHLIGHT, omega = 11.5f, highlightColor = 0xFF4ADE80.toInt(), glowColor = 0xFF22C55E.toInt(), glowRadiusFactor = 1.5f, glowAlpha = 0.58f, activeScaleBoost = 0.06f, variant = 8),
+
+        // Row 17
+        LyricAnimationSpec("ref_64", 65, "Perubahan & Sorot", LyricAnimCategory.REFERENSI, LyricMotionMode.WORD_HIGHLIGHT, omega = 11.0f, highlightColor = 0xFFFDE047.toInt(), glowColor = 0xFFFACC15.toInt(), glowAlpha = 0.52f, activeScaleBoost = 0.05f, variant = 9),
+        LyricAnimationSpec("ref_65", 66, "Lompatan Listrik", LyricAnimCategory.REFERENSI, LyricMotionMode.SHAKE_JUMP, omega = 14.0f, glowColor = 0xFF60A5FA.toInt(), glowAlpha = 0.55f, variant = 1),
+        LyricAnimationSpec("ref_66", 67, "Alur Santai", LyricAnimCategory.REFERENSI, LyricMotionMode.FLOAT_WAVE, omega = 7.8f, variant = 3),
+        LyricAnimationSpec("ref_67", 68, "Emoji Masuk", LyricAnimCategory.REFERENSI, LyricMotionMode.RANDOM_SCATTER, omega = 11.5f, highlightColor = 0xFFFACC15.toInt(), activeScaleBoost = 0.04f, variant = 2),
+
+        // Row 18
+        LyricAnimationSpec("ref_68", 69, "Sambaran Merata", LyricAnimCategory.REFERENSI, LyricMotionMode.STROBE_FLASH, omega = 13.0f, glowColor = 0xFFFFFFFF.toInt(), glowAlpha = 0.60f, variant = 3),
+        LyricAnimationSpec("ref_69", 70, "Garis Besar Warna", LyricAnimCategory.REFERENSI, LyricMotionMode.STROBE_FLASH, omega = 11.0f, highlightColor = 0xFF38BDF8.toInt(), glowColor = 0xFFEF4444.toInt(), glowRadiusFactor = 2.0f, glowAlpha = 0.85f, activeScaleBoost = 0.03f, variant = 4),
+        LyricAnimationSpec("ref_70", 71, "Hantaman Pusat", LyricAnimCategory.REFERENSI, LyricMotionMode.MOTION_RUSH, omega = 14.0f, activeScaleBoost = 0.07f, variant = 1),
+        LyricAnimationSpec("ref_71", 72, "Kurva Aliran", LyricAnimCategory.REFERENSI, LyricMotionMode.SLIDE_CROSS, omega = 9.8f, variant = 3),
+
+        // Row 19
+        LyricAnimationSpec("ref_72", 73, "Melayang ke Atas", LyricAnimCategory.REFERENSI, LyricMotionMode.FLOAT_WAVE, omega = 8.6f, variant = 4),
+        LyricAnimationSpec("ref_73", 74, "Urutan Sinar", LyricAnimCategory.REFERENSI, LyricMotionMode.SHINE_SWEEP, omega = 10.2f, glowColor = 0xFFE2F1FF.toInt(), glowRadiusFactor = 1.6f, glowAlpha = 0.58f, variant = 5),
+        LyricAnimationSpec("ref_74", 75, "Berputar dan Muncul", LyricAnimCategory.REFERENSI, LyricMotionMode.ROTATE_ROCK, omega = 11.0f, variant = 1),
+        LyricAnimationSpec("ref_75", 76, "Gelombang Atas", LyricAnimCategory.REFERENSI, LyricMotionMode.FLOAT_WAVE, omega = 9.5f, variant = 5),
+
+        // Row 20
+        LyricAnimationSpec("ref_76", 77, "Garis Bawah", LyricAnimCategory.REFERENSI, LyricMotionMode.UNDERLINE_WORD, omega = 10.5f, highlightColor = Color.WHITE, glowColor = 0xFFFFFFFF.toInt(), glowAlpha = 0.55f, variant = 0),
+        LyricAnimationSpec("ref_77", 78, "Lift Bergoyang", LyricAnimCategory.REFERENSI, LyricMotionMode.FLOAT_WAVE, omega = 9.6f, variant = 6),
+        LyricAnimationSpec("ref_78", 79, "Mesin Ketik Baru", LyricAnimCategory.REFERENSI, LyricMotionMode.TYPEWRITER_CURSOR, omega = 12.0f, highlightColor = Color.WHITE, variant = 1),
+        LyricAnimationSpec("ref_79", 80, "Lompatan Buram", LyricAnimCategory.REFERENSI, LyricMotionMode.MOTION_RUSH, omega = 12.5f, activeScaleBoost = 0.05f, variant = 2),
+
+        // Row 21
+        LyricAnimationSpec("ref_80", 81, "Mengetik Bantal", LyricAnimCategory.REFERENSI, LyricMotionMode.TYPEWRITER_CURSOR, omega = 11.5f, highlightColor = Color.WHITE, variant = 2),
+        LyricAnimationSpec("ref_81", 82, "Peringatan Kaca", LyricAnimCategory.REFERENSI, LyricMotionMode.STROBE_FLASH, omega = 12.5f, glowColor = 0xFF94A3B8.toInt(), glowAlpha = 0.55f, variant = 5),
+        LyricAnimationSpec("ref_82", 83, "Keajaiban Musik", LyricAnimCategory.REFERENSI, LyricMotionMode.SPARKLE_STARS, omega = 9.5f, highlightColor = 0xFF93C5FD.toInt(), glowColor = 0xFF60A5FA.toInt(), glowRadiusFactor = 1.6f, glowAlpha = 0.58f, variant = 1),
+        LyricAnimationSpec("ref_83", 84, "Presentasi Dasar", LyricAnimCategory.REFERENSI, LyricMotionMode.SLIDE_CROSS, omega = 10.5f, variant = 4),
+
+        // Row 22
+        LyricAnimationSpec("ref_84", 85, "Strobo Neon", LyricAnimCategory.REFERENSI, LyricMotionMode.STROBE_FLASH, omega = 13.0f, glowColor = 0xFF38BDF8.toInt(), glowRadiusFactor = 1.9f, glowAlpha = 0.78f, variant = 6),
+        LyricAnimationSpec("ref_85", 86, "Pemindaian Merah", LyricAnimCategory.REFERENSI, LyricMotionMode.STROBE_FLASH, omega = 11.5f, highlightColor = 0xFFFF2A2A.toInt(), glowColor = 0xFFFF1744.toInt(), glowRadiusFactor = 2.0f, glowAlpha = 0.85f, variant = 7),
+        LyricAnimationSpec("ref_86", 87, "Bubuk Emas Jatuh", LyricAnimCategory.REFERENSI, LyricMotionMode.SPARKLE_STARS, omega = 9.2f, sungColor = 0xFFFFF4CC.toInt(), highlightColor = 0xFFFFD54F.toInt(), glowColor = 0xFFF59E0B.toInt(), glowRadiusFactor = 1.75f, glowAlpha = 0.72f, variant = 2),
+        LyricAnimationSpec("ref_87", 88, "Menjauh", LyricAnimCategory.REFERENSI, LyricMotionMode.ZOOM_IN_OUT, omega = 9.0f, variant = 1),
+
+        // Row 23
+        LyricAnimationSpec("ref_88", 89, "Lompatan Mata", LyricAnimCategory.REFERENSI, LyricMotionMode.WORD_POP, omega = 13.0f, activeScaleBoost = 0.06f, variant = 5),
+        LyricAnimationSpec("ref_89", 90, "Makhluk Laut", LyricAnimCategory.REFERENSI, LyricMotionMode.FLOAT_WAVE, omega = 8.4f, glowColor = 0xFF22D3EE.toInt(), glowAlpha = 0.45f, variant = 7),
+        LyricAnimationSpec("ref_90", 91, "Cahaya Bayangan", LyricAnimCategory.REFERENSI, LyricMotionMode.ECHO_GHOST, omega = 9.5f, glowColor = 0xFFFFFFFF.toInt(), glowRadiusFactor = 1.6f, glowAlpha = 0.55f, variant = 2),
+        LyricAnimationSpec("ref_91", 92, "Acak Emoji", LyricAnimCategory.REFERENSI, LyricMotionMode.RANDOM_SCATTER, omega = 11.5f, highlightColor = 0xFFF472B6.toInt(), glowColor = 0xFFEC4899.toInt(), glowAlpha = 0.50f, variant = 3),
+
+        // Row 24
+        LyricAnimationSpec("ref_92", 93, "Jungkat-Jungkit", LyricAnimCategory.REFERENSI, LyricMotionMode.ROTATE_ROCK, omega = 10.5f, variant = 2),
+        LyricAnimationSpec("ref_93", 94, "Dorongan Bintang", LyricAnimCategory.REFERENSI, LyricMotionMode.SPARKLE_STARS, omega = 10.5f, highlightColor = 0xFFA3E635.toInt(), glowColor = 0xFF84CC16.toInt(), glowAlpha = 0.52f, variant = 3),
+        LyricAnimationSpec("ref_94", 95, "Kode Merah", LyricAnimCategory.REFERENSI, LyricMotionMode.WORD_HIGHLIGHT, omega = 11.8f, highlightColor = 0xFFFF3B30.toInt(), glowColor = 0xFFEF4444.toInt(), glowRadiusFactor = 1.6f, glowAlpha = 0.65f, activeScaleBoost = 0.035f, variant = 10),
+        LyricAnimationSpec("ref_95", 96, "Cangkang Kuning", LyricAnimCategory.REFERENSI, LyricMotionMode.WORD_PILL_BOX, omega = 11.5f, highlightColor = 0xFFFACC15.toInt(), glowColor = 0xFFF59E0B.toInt(), glowAlpha = 0.45f, variant = 0),
+
+        // Row 25
+        LyricAnimationSpec("ref_96", 97, "Karaoke Ceria", LyricAnimCategory.REFERENSI, LyricMotionMode.WORD_POP, omega = 11.5f, highlightColor = 0xFFFDE047.toInt(), glowColor = 0xFFFFFFFF.toInt(), glowAlpha = 0.48f, activeScaleBoost = 0.05f, variant = 6),
+        LyricAnimationSpec("ref_97", 98, "Strobo Chroma", LyricAnimCategory.REFERENSI, LyricMotionMode.RGB_GLITCH, omega = 13.0f, highlightColor = 0xFF38BDF8.toInt(), glowColor = 0xFFF97316.toInt(), glowRadiusFactor = 1.6f, glowAlpha = 0.65f, variant = 2),
+        LyricAnimationSpec("ref_98", 99, "Guncangan Dasar", LyricAnimCategory.REFERENSI, LyricMotionMode.SHAKE_JUMP, omega = 13.5f, activeScaleBoost = 0.03f, variant = 2),
+        LyricAnimationSpec("ref_99", 100, "Rocker Bersinar", LyricAnimCategory.REFERENSI, LyricMotionMode.ROTATE_ROCK, omega = 10.2f, glowColor = 0xFFFFFFFF.toInt(), glowRadiusFactor = 1.7f, glowAlpha = 0.65f, variant = 3),
     )
 
-    val iphonePresets: List<LyricAnimationSpec> = all.filter { it.category == LyricAnimCategory.IPHONE }
-    val premiumPresets: List<LyricAnimationSpec> = all.filter { it.category == LyricAnimCategory.PREMIUM }
     val default: LyricAnimationSpec = all.first()
+
+    val iphonePresets: List<LyricAnimationSpec> = all.filter { it.category == LyricAnimCategory.IPHONE }
+    val referencePresets: List<LyricAnimationSpec> = all.filter { it.category == LyricAnimCategory.REFERENSI }
 
     private val byIdMap: Map<String, LyricAnimationSpec> = all.associateBy { it.id }
 
-    fun byId(id: String): LyricAnimationSpec = byIdMap[id] ?: default
+    fun byId(id: String?): LyricAnimationSpec = byIdMap[id] ?: default
 }

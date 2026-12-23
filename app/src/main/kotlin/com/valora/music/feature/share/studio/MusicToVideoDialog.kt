@@ -2282,7 +2282,7 @@ private fun LyricAnimationPickerCard(
     selectedId: String,
     onSelect: (String) -> Unit,
 ) {
-    var filterTab by remember { mutableIntStateOf(0) } // 0 = Semua, 1 = iPhone, 2 = Premium
+    var filterTab by remember { mutableIntStateOf(0) } // 0 = Semua, 1 = Gaya iPhone (1), 2 = Referensi (99)
     var searchQuery by remember { mutableStateOf("") }
 
     val selectedSpec = remember(selectedId) { LyricAnimations.byId(selectedId) }
@@ -2290,7 +2290,7 @@ private fun LyricAnimationPickerCard(
     val filtered = remember(filterTab, searchQuery) {
         val base = when (filterTab) {
             1 -> LyricAnimations.iphonePresets
-            2 -> LyricAnimations.premiumPresets
+            2 -> LyricAnimations.referencePresets
             else -> LyricAnimations.all
         }
         val q = searchQuery.trim().lowercase()
@@ -2320,10 +2320,10 @@ private fun LyricAnimationPickerCard(
                 modifier = Modifier.weight(1f),
             ) {
                 val activeDotColor = remember(selectedSpec.id) {
-                    val raw = if (selectedSpec.glowColor != android.graphics.Color.BLACK) {
-                        selectedSpec.glowColor
-                    } else {
-                        selectedSpec.sungColor
+                    val raw = when {
+                        selectedSpec.glowColor != android.graphics.Color.BLACK -> selectedSpec.glowColor
+                        selectedSpec.sungColor != android.graphics.Color.WHITE -> selectedSpec.sungColor
+                        else -> selectedSpec.highlightColor
                     }
                     Color(raw)
                 }
@@ -2343,16 +2343,16 @@ private fun LyricAnimationPickerCard(
                 )
             }
             Spacer(Modifier.width(8.dp))
-            val isPremium = selectedSpec.category == LyricAnimCategory.PREMIUM
+            val isIphone = selectedSpec.category == LyricAnimCategory.IPHONE
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
-                    .background(if (isPremium) Color(0x33F59E0B) else Color(0x2660A5FA))
+                    .background(if (isIphone) Color(0x2660A5FA) else Color(0x33F59E0B))
                     .padding(horizontal = 8.dp, vertical = 3.dp),
             ) {
                 Text(
                     text = selectedSpec.category.label,
-                    color = if (isPremium) Color(0xFFFCD34D) else Color(0xFF93C5FD),
+                    color = if (isIphone) Color(0xFF93C5FD) else Color(0xFFFCD34D),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -2379,7 +2379,7 @@ private fun LyricAnimationPickerCard(
             Box(modifier = Modifier.weight(1f)) {
                 if (searchQuery.isEmpty()) {
                     Text(
-                        text = "Cari animasi (iPhone, Neon, Cinema...)",
+                        text = "Cari animasi (iPhone, Mesin Ketik, Karaoke...)",
                         color = Color(0x66FFFFFF),
                         fontSize = 12.sp,
                         maxLines = 1,
@@ -2411,25 +2411,25 @@ private fun LyricAnimationPickerCard(
             }
         }
 
-        // 3 Filter tabs: Semua (100), iPhone (50), Premium (50)
+        // 3 Filter tabs: Semua (100), iPhone (1), Referensi (99)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             StudioPillButton(
-                text = "Semua (100)",
+                text = "Semua (${LyricAnimations.all.size})",
                 selected = filterTab == 0,
                 modifier = Modifier.weight(1f),
                 onClick = { filterTab = 0 },
             )
             StudioPillButton(
-                text = "iPhone (50)",
+                text = "iPhone (${LyricAnimations.iphonePresets.size})",
                 selected = filterTab == 1,
                 modifier = Modifier.weight(1f),
                 onClick = { filterTab = 1 },
             )
             StudioPillButton(
-                text = "Premium (50)",
+                text = "Referensi (${LyricAnimations.referencePresets.size})",
                 selected = filterTab == 2,
                 modifier = Modifier.weight(1f),
                 onClick = { filterTab = 2 },
@@ -2463,12 +2463,12 @@ private fun LyricAnimationPickerCard(
             ) {
                 items(items = filtered, key = { it.id }) { spec ->
                     val isSelected = spec.id == selectedSpec.id
-                    val isPrem = spec.category == LyricAnimCategory.PREMIUM
+                    val isIphone = spec.category == LyricAnimCategory.IPHONE
                     val accentColor = remember(spec.id) {
-                        val raw = if (spec.glowColor != android.graphics.Color.BLACK) {
-                            spec.glowColor
-                        } else {
-                            spec.sungColor
+                        val raw = when {
+                            spec.glowColor != android.graphics.Color.BLACK -> spec.glowColor
+                            spec.sungColor != android.graphics.Color.WHITE -> spec.sungColor
+                            else -> spec.highlightColor
                         }
                         Color(raw)
                     }
@@ -2509,11 +2509,11 @@ private fun LyricAnimationPickerCard(
                                 )
                             }
                             Text(
-                                text = if (isPrem) "Premium" else "iPhone",
+                                text = if (isIphone) "iPhone" else "Referensi",
                                 color = when {
                                     isSelected -> Color(0xAA000000)
-                                    isPrem -> Color(0xFFFCD34D)
-                                    else -> Color(0xFF93C5FD)
+                                    isIphone -> Color(0xFF93C5FD)
+                                    else -> Color(0xFFFCD34D)
                                 },
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.SemiBold,
