@@ -947,10 +947,10 @@ fun MusicToVideoDialog(
                         }
                     }
 
-                    // PENGATURAN KHUSUS TYPOGRAPHY CODING (17 kontrol lengkap + Reset Default)
+                    // VALORA 50 PREMIUM LYRICS TYPOGRAPHY CODING STUDIO
                     if (config.visualStyle == VideoVisualStyle.TYPOGRAPHY_CODING) {
-                        StudioSectionCard("PENGATURAN TYPOGRAPHY CODING") {
-                            TypographyCodingSettingsCard(
+                        StudioSectionCard("TYPOGRAPHY CODING STUDIO") {
+                            TypographyCodingStudioPanel(
                                 coding = config.codingConfig,
                                 onChange = { updated ->
                                     config = config.copy(codingConfig = updated)
