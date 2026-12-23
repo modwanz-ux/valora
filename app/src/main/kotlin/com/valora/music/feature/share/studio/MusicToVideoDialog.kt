@@ -845,11 +845,11 @@ fun MusicToVideoDialog(
                         )
                     }
 
-                    // GAYA (2 pilihan utama: Bunga & Anime Cinematic)
+                    // GAYA (3 pilihan utama: Bunga, Anime Cinematic & Typography Coding)
                     StudioSectionCard("GAYA") {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             VideoTemplatePreset.entries.forEach { tpl ->
                                 val selected = config.videoTemplate == tpl
@@ -909,11 +909,12 @@ fun MusicToVideoDialog(
                                     Text(
                                         text = tpl.label,
                                         color = if (selected) Color.White else Color(0xCCFFFFFF),
-                                        fontSize = 12.sp,
+                                        fontSize = 11.sp,
+                                        lineHeight = 14.sp,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        maxLines = 1,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
                                     )
                                 }
                             }
@@ -927,6 +928,18 @@ fun MusicToVideoDialog(
                         )
                     }
 
+                    // PENGATURAN KHUSUS TYPOGRAPHY CODING (17 kontrol lengkap + Reset Default)
+                    if (config.visualStyle == VideoVisualStyle.TYPOGRAPHY_CODING) {
+                        StudioSectionCard("PENGATURAN TYPOGRAPHY CODING") {
+                            TypographyCodingSettingsCard(
+                                coding = config.codingConfig,
+                                onChange = { updated ->
+                                    config = config.copy(codingConfig = updated)
+                                },
+                            )
+                        }
+                    }
+
                     // USERNAME (OPSIONAL)
                     StudioSectionCard("USERNAME (OPSIONAL)") {
                         StudioUsernameInput(
@@ -936,7 +949,7 @@ fun MusicToVideoDialog(
                     }
 
                     // POSISI TEKS & ELEMEN (for 16:9 modes)
-                    if (config.visualStyle != VideoVisualStyle.APPLE_PLAYING) {
+                    if (config.visualStyle != VideoVisualStyle.APPLE_PLAYING && config.visualStyle != VideoVisualStyle.TYPOGRAPHY_CODING) {
                         StudioSectionCard("POSISI TEKS & ELEMEN") {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 VideoTextSide.entries.forEach { side ->
@@ -956,7 +969,7 @@ fun MusicToVideoDialog(
                         StudioFontGrid(selected = config.font) { config = config.copy(font = it) }
                     }
 
-                    // ANIMASI LIRIK (3 Pilihan Independen: Word, Fade, Luminous)
+                    // ANIMASI LIRIK (5 Pilihan Independen: Stationary, Word Reveal, Ghost Exit, Glossy, Luminous)
                     StudioSectionCard("ANIMASI LIRIK") {
                         LyricAnimationPickerCard(
                             selectedId = config.lyricAnimationId,
@@ -1071,15 +1084,18 @@ fun MusicToVideoDialog(
                                             selected = config.visualStyle == vs,
                                             modifier = Modifier.weight(1f),
                                             onClick = {
-                                                val mappedGaya = if (vs == VideoVisualStyle.ANIME) {
-                                                    VideoTemplatePreset.ANIME_CINEMATIC
-                                                } else {
-                                                    VideoTemplatePreset.BUNGA
+                                                config = when (vs) {
+                                                    VideoVisualStyle.ANIME -> config.copy(
+                                                        videoTemplate = VideoTemplatePreset.ANIME_CINEMATIC,
+                                                        visualStyle = vs,
+                                                    )
+                                                    VideoVisualStyle.TYPOGRAPHY_CODING ->
+                                                        config.withVideoTemplate(VideoTemplatePreset.TYPOGRAPHY_CODING)
+                                                    else -> config.copy(
+                                                        videoTemplate = VideoTemplatePreset.BUNGA,
+                                                        visualStyle = vs,
+                                                    )
                                                 }
-                                                config = config.copy(
-                                                    videoTemplate = mappedGaya,
-                                                    visualStyle = vs,
-                                                )
                                             },
                                         )
                                     }
@@ -2427,5 +2443,237 @@ private fun LyricAnimationPickerCard(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+
+@Composable
+private fun TypographyCodingSettingsCard(
+    coding: TypographyCodingConfig,
+    onChange: (TypographyCodingConfig) -> Unit,
+) {
+    val defaultCfg = remember { TypographyCodingConfig() }
+    val isModified = coding != defaultCfg
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Header row with Reset Default button
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Kustomisasi lengkap editor, warna & visualizer",
+                color = Color(0x99FFFFFF),
+                fontSize = 11.sp,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = "Reset Default",
+                color = if (isModified) Color.White else Color(0x55FFFFFF),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (isModified) Color(0x2BFFFFFF) else Color(0x10FFFFFF))
+                    .clickable(enabled = isModified) { onChange(TypographyCodingConfig()) }
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+            )
+        }
+
+        // 1. Tema Syntax Highlighting
+        Text("Tema Syntax Highlighting", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        val themeRows = CodingSyntaxTheme.entries.chunked(3)
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            themeRows.forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    row.forEach { t ->
+                        StudioPillButton(
+                            text = t.label,
+                            selected = coding.syntaxTheme == t,
+                            modifier = Modifier.weight(1f),
+                            onClick = { onChange(coding.copy(syntaxTheme = t)) },
+                        )
+                    }
+                }
+            }
+        }
+
+        // 2. Warna Kata Aktif
+        Text("Warna Kata Aktif", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        CodingColorSwatchRow(
+            selectedArgb = coding.activeWordColor,
+            onSelect = { onChange(coding.copy(activeWordColor = it)) },
+        )
+
+        // 3. Warna Teks Dasar
+        Text("Warna Teks", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        CodingColorSwatchRow(
+            selectedArgb = coding.textColor,
+            onSelect = { onChange(coding.copy(textColor = it)) },
+        )
+
+        // 4. Jenis Font Coding
+        Text("Jenis Font Coding", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        StudioFontGrid(selected = coding.font) { onChange(coding.copy(font = it)) }
+
+        // 5. Tipografi, Glow & Kecepatan Animasi / Typing
+        Text("Tipografi & Kecepatan", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        AnimeSliderRow(
+            label = "Ukuran Font",
+            valueText = "${(coding.fontSizeScale * 100).toInt()}%",
+            value = coding.fontSizeScale,
+            valueRange = 0.70f..1.45f,
+            onValueChange = { onChange(coding.copy(fontSizeScale = it)) },
+        )
+        AnimeSliderRow(
+            label = "Jarak Antarbaris",
+            valueText = String.format("%.2fx", coding.lineSpacing),
+            value = coding.lineSpacing,
+            valueRange = 1.05f..1.75f,
+            onValueChange = { onChange(coding.copy(lineSpacing = it)) },
+        )
+        AnimeSliderRow(
+            label = "Kecepatan Efek Typing",
+            valueText = String.format("%.1fx", coding.typingSpeed),
+            value = coding.typingSpeed,
+            valueRange = 0.50f..2.00f,
+            onValueChange = { onChange(coding.copy(typingSpeed = it)) },
+        )
+        AnimeSliderRow(
+            label = "Kecepatan Animasi",
+            valueText = String.format("%.1fx", coding.animSpeed),
+            value = coding.animSpeed,
+            valueRange = 0.50f..2.00f,
+            onValueChange = { onChange(coding.copy(animSpeed = it)) },
+        )
+        AnimeSliderRow(
+            label = "Intensitas Glow",
+            valueText = "${(coding.glowIntensity * 100).toInt()}%",
+            value = coding.glowIntensity,
+            valueRange = 0.0f..1.0f,
+            onValueChange = { onChange(coding.copy(glowIntensity = it)) },
+        )
+
+        // 6. Posisi Lirik & Panel Coding
+        Text("Posisi Lirik & Panel Coding", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        AnimeSliderRow(
+            label = "Posisi Lirik X (Kiri / Kanan)",
+            valueText = "${(coding.lyricsOffsetX * 100).toInt()}%",
+            value = coding.lyricsOffsetX,
+            valueRange = -0.35f..0.35f,
+            onValueChange = { onChange(coding.copy(lyricsOffsetX = it)) },
+        )
+        AnimeSliderRow(
+            label = "Posisi Lirik Y (Atas / Bawah)",
+            valueText = "${(coding.lyricsOffsetY * 100).toInt()}%",
+            value = coding.lyricsOffsetY,
+            valueRange = -0.35f..0.35f,
+            onValueChange = { onChange(coding.copy(lyricsOffsetY = it)) },
+        )
+        AnimeSliderRow(
+            label = "Ukuran Panel Coding",
+            valueText = "${(coding.panelScale * 100).toInt()}%",
+            value = coding.panelScale,
+            valueRange = 0.75f..1.20f,
+            onValueChange = { onChange(coding.copy(panelScale = it)) },
+        )
+        AnimeSliderRow(
+            label = "Posisi Panel X (Kiri / Kanan)",
+            valueText = "${(coding.panelOffsetX * 100).toInt()}%",
+            value = coding.panelOffsetX,
+            valueRange = -0.25f..0.25f,
+            onValueChange = { onChange(coding.copy(panelOffsetX = it)) },
+        )
+        AnimeSliderRow(
+            label = "Posisi Panel Y (Atas / Bawah)",
+            valueText = "${(coding.panelOffsetY * 100).toInt()}%",
+            value = coding.panelOffsetY,
+            valueRange = -0.25f..0.25f,
+            onValueChange = { onChange(coding.copy(panelOffsetY = it)) },
+        )
+        AnimeSliderRow(
+            label = "Transparansi Panel",
+            valueText = "${(coding.panelAlpha * 100).toInt()}%",
+            value = coding.panelAlpha,
+            valueRange = 0.35f..1.00f,
+            onValueChange = { onChange(coding.copy(panelAlpha = it)) },
+        )
+
+        // 7. Visualizer, Album Artwork & Pencahayaan
+        Text("Visualizer, Artwork & Pencahayaan", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        AnimeSliderRow(
+            label = "Intensitas Visualizer",
+            valueText = "${(coding.visualizerIntensity * 100).toInt()}%",
+            value = coding.visualizerIntensity,
+            valueRange = 0.0f..1.50f,
+            onValueChange = { onChange(coding.copy(visualizerIntensity = it)) },
+        )
+        AnimeSliderRow(
+            label = "Ukuran Album Artwork",
+            valueText = "${(coding.artworkScale * 100).toInt()}%",
+            value = coding.artworkScale,
+            valueRange = 0.65f..1.40f,
+            onValueChange = { onChange(coding.copy(artworkScale = it)) },
+        )
+        AnimeSliderRow(
+            label = "Posisi Artwork X (Kiri / Kanan)",
+            valueText = "${(coding.artworkOffsetX * 100).toInt()}%",
+            value = coding.artworkOffsetX,
+            valueRange = -0.30f..0.30f,
+            onValueChange = { onChange(coding.copy(artworkOffsetX = it)) },
+        )
+        AnimeSliderRow(
+            label = "Posisi Artwork Y (Atas / Bawah)",
+            valueText = "${(coding.artworkOffsetY * 100).toInt()}%",
+            value = coding.artworkOffsetY,
+            valueRange = -0.30f..0.30f,
+            onValueChange = { onChange(coding.copy(artworkOffsetY = it)) },
+        )
+        AnimeSliderRow(
+            label = "Intensitas Pencahayaan",
+            valueText = "${(coding.lightingIntensity * 100).toInt()}%",
+            value = coding.lightingIntensity,
+            valueRange = 0.0f..1.20f,
+            onValueChange = { onChange(coding.copy(lightingIntensity = it)) },
+        )
+    }
+}
+
+@Composable
+private fun CodingColorSwatchRow(
+    selectedArgb: Int,
+    onSelect: (Int) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        CodingColorOption.entries.forEach { opt ->
+            val selected = selectedArgb == opt.argb
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (selected) Color(0x28FFFFFF) else Color(0xFF14161D))
+                    .border(
+                        width = if (selected) 1.4.dp else 1.dp,
+                        color = if (selected) Color(opt.argb) else Color(0x1FFFFFFF),
+                        shape = RoundedCornerShape(10.dp),
+                    )
+                    .clickable { onSelect(opt.argb) }
+                    .padding(vertical = 7.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(12.dp)
+                        .clip(CircleShape)
+                        .background(Color(opt.argb)),
+                )
+            }
+        }
     }
 }

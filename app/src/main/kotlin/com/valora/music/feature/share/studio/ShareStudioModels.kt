@@ -115,6 +115,13 @@ enum class VideoVisualStyle(
         1080,
         "16:9",
     ),
+    TYPOGRAPHY_CODING(
+        "Typography Coding",
+        "Editor kode & terminal modern dengan syntax highlighting, efek typing sinkron vokal, panel artwork & audio visualizer.",
+        1920,
+        1080,
+        "16:9",
+    ),
 }
 
 enum class VideoTextSide(val label: String) {
@@ -324,6 +331,112 @@ enum class VinylStyle(
 }
 
 
+
+/** Syntax highlighting color themes for Typography Coding (default Tokyo Night matches reference video). */
+enum class CodingSyntaxTheme(
+    val label: String,
+    val keywordColor: Int,
+    val stringColor: Int,
+    val functionColor: Int,
+    val accentPinkColor: Int,
+    val greenColor: Int,
+    val purpleColor: Int,
+    val borderStartColor: Int,
+    val borderEndColor: Int,
+) {
+    TOKYO_NIGHT(
+        label = "Tokyo Night",
+        keywordColor = 0xFF38BDF8.toInt(),
+        stringColor = 0xFFFACC15.toInt(),
+        functionColor = 0xFF60A5FA.toInt(),
+        accentPinkColor = 0xFFF45D7B.toInt(),
+        greenColor = 0xFF4ADE80.toInt(),
+        purpleColor = 0xFFC084FC.toInt(),
+        borderStartColor = 0xFF38BDF8.toInt(),
+        borderEndColor = 0xFFA855F7.toInt(),
+    ),
+    CATPPUCCIN(
+        label = "Catppuccin",
+        keywordColor = 0xFF89B4FA.toInt(),
+        stringColor = 0xFFF9E2AF.toInt(),
+        functionColor = 0xFF74C7EC.toInt(),
+        accentPinkColor = 0xFFF38BA8.toInt(),
+        greenColor = 0xFFA6E3A1.toInt(),
+        purpleColor = 0xFFCBA6F7.toInt(),
+        borderStartColor = 0xFF89DCEB.toInt(),
+        borderEndColor = 0xFFF5C2E7.toInt(),
+    ),
+    CYBER_NEON(
+        label = "Cyber Cyan",
+        keywordColor = 0xFF22D3EE.toInt(),
+        stringColor = 0xFFFDE047.toInt(),
+        functionColor = 0xFF38BDF8.toInt(),
+        accentPinkColor = 0xFFFB7185.toInt(),
+        greenColor = 0xFF34D399.toInt(),
+        purpleColor = 0xFFE879F9.toInt(),
+        borderStartColor = 0xFF22D3EE.toInt(),
+        borderEndColor = 0xFFEC4899.toInt(),
+    ),
+    DRACULA(
+        label = "Dracula",
+        keywordColor = 0xFF8BE9FD.toInt(),
+        stringColor = 0xFFF1FA8C.toInt(),
+        functionColor = 0xFF50FA7B.toInt(),
+        accentPinkColor = 0xFFFF79C6.toInt(),
+        greenColor = 0xFF50FA7B.toInt(),
+        purpleColor = 0xFFBD93F9.toInt(),
+        borderStartColor = 0xFFBD93F9.toInt(),
+        borderEndColor = 0xFFFF79C6.toInt(),
+    ),
+    GRUVBOX(
+        label = "Gruvbox",
+        keywordColor = 0xFF83A598.toInt(),
+        stringColor = 0xFFFABD2F.toInt(),
+        functionColor = 0xFF8EC07C.toInt(),
+        accentPinkColor = 0xFFFB4934.toInt(),
+        greenColor = 0xFFB8BB26.toInt(),
+        purpleColor = 0xFFD3869B.toInt(),
+        borderStartColor = 0xFFFABD2F.toInt(),
+        borderEndColor = 0xFFFB4934.toInt(),
+    ),
+}
+
+enum class CodingColorOption(val label: String, val argb: Int) {
+    ICE_WHITE("Putih", 0xFFE8EEF8.toInt()),
+    CYAN("Cyan", 0xFF38BDF8.toInt()),
+    CORAL("Coral", 0xFFF45D7B.toInt()),
+    GOLD("Kuning", 0xFFFACC15.toInt()),
+    MINT("Hijau", 0xFF4ADE80.toInt()),
+    VIOLET("Ungu", 0xFFC084FC.toInt()),
+}
+
+/**
+ * Independent, self-contained configuration for the Typography Coding GAYA engine.
+ * Completely isolated from Bunga & Anime Cinematic settings.
+ */
+data class TypographyCodingConfig(
+    val fontSizeScale: Float = 1.0f,
+    val font: StudioFont = StudioFont.MONO,
+    val textColor: Int = CodingColorOption.ICE_WHITE.argb,
+    val syntaxTheme: CodingSyntaxTheme = CodingSyntaxTheme.TOKYO_NIGHT,
+    val activeWordColor: Int = CodingColorOption.CYAN.argb,
+    val glowIntensity: Float = 0.48f,
+    val animSpeed: Float = 1.0f,
+    val typingSpeed: Float = 1.0f,
+    val lineSpacing: Float = 1.32f,
+    val lyricsOffsetX: Float = 0.0f,
+    val lyricsOffsetY: Float = 0.0f,
+    val panelScale: Float = 1.0f,
+    val panelOffsetX: Float = 0.0f,
+    val panelOffsetY: Float = 0.0f,
+    val panelAlpha: Float = 0.88f,
+    val visualizerIntensity: Float = 1.0f,
+    val artworkOffsetX: Float = 0.0f,
+    val artworkOffsetY: Float = 0.0f,
+    val artworkScale: Float = 1.0f,
+    val lightingIntensity: Float = 0.65f,
+)
+
 data class SyncedLyricWord(
     val charStart: Int,
     val charEnd: Int,
@@ -353,6 +466,7 @@ data class MusicVideoConfig(
     val artistOffsetX: Float = 0.0f,
     val artistOffsetY: Float = 0.0f,
     val videoTemplate: VideoTemplatePreset = VideoTemplatePreset.BUNGA,
+    val codingConfig: TypographyCodingConfig = TypographyCodingConfig(),
     val visualStyle: VideoVisualStyle = VideoVisualStyle.FLOWER_PNG,
     val flower: FlowerStyle = FlowerStyle.AMBER_LILY,
     val vinylStyle: VinylStyle = VinylStyle.CLASSIC_BLACK,
@@ -406,6 +520,11 @@ data class MusicVideoConfig(
                 visualStyle = VideoVisualStyle.ANIME,
                 textSide = VideoTextSide.RIGHT,
                 font = VideoTemplatePreset.ANIME_CINEMATIC.recommendedFont,
+            )
+            VideoTemplatePreset.TYPOGRAPHY_CODING -> copy(
+                videoTemplate = VideoTemplatePreset.TYPOGRAPHY_CODING,
+                visualStyle = VideoVisualStyle.TYPOGRAPHY_CODING,
+                vfxLayers = emptyList(),
             )
         }
 

@@ -447,6 +447,7 @@ object ShareRenderers {
 
         // Lightweight bounded StaticLayout cache (eliminates per-frame text layout allocation jank)
         private val lyricsEngine = StudioLyricsEngine()
+        private val codingRenderer = TypographyCodingRenderer()
         private val lyricLayoutCache = object : LinkedHashMap<String, StaticLayout>(32, 0.75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, StaticLayout>?): Boolean = size > 24
         }
@@ -503,6 +504,21 @@ object ShareRenderers {
                         drawForegroundTypography(canvas, w, h, tMs)
                     }
                 }
+                VideoVisualStyle.TYPOGRAPHY_CODING -> {
+                    codingRenderer.drawFrame(
+                        context = context,
+                        canvas = canvas,
+                        w = w,
+                        h = h,
+                        tMs = tMs,
+                        config = config,
+                        title = title,
+                        artist = artist,
+                        songDurationMs = songDurationMs,
+                        syncedLines = syncedLines,
+                        coverBmp = coverBmp,
+                    )
+                }
             }
         }
 
@@ -535,6 +551,7 @@ object ShareRenderers {
                         drawVerifiedBadge = { c, bx, by, br -> drawVerifiedBadge(c, bx, by, br) },
                     )
                 }
+                VideoVisualStyle.TYPOGRAPHY_CODING -> Unit
             }
         }
 
@@ -544,6 +561,23 @@ object ShareRenderers {
                 val w = canvas.width
                 val h = canvas.height
                 if (w <= 0 || h <= 0) return
+
+                if (config.visualStyle == VideoVisualStyle.TYPOGRAPHY_CODING) {
+                    codingRenderer.drawFrame(
+                        context = context,
+                        canvas = canvas,
+                        w = w,
+                        h = h,
+                        tMs = tMs,
+                        config = config,
+                        title = title,
+                        artist = artist,
+                        songDurationMs = songDurationMs,
+                        syncedLines = syncedLines,
+                        coverBmp = coverBmp,
+                    )
+                    return
+                }
 
                 val tSec = tMs / 1000f
                 val hasActiveVfx = config.vfxLayers.any {

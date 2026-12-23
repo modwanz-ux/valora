@@ -1,8 +1,8 @@
 package com.valora.music.feature.share.studio
 
 /**
- * Simplified root-level GAYA modes for VALORA Music to Video.
- * Only TWO primary styles exist: Bunga and Anime Cinematic.
+ * Root-level GAYA modes for VALORA Music to Video:
+ * Bunga, Anime Cinematic, and Typography Coding.
  */
 enum class VideoTemplatePreset(
     val number: Int,
@@ -39,6 +39,18 @@ enum class VideoTemplatePreset(
         recommendedFlower = null,
         hasQuoteMark = true,
     ),
+    TYPOGRAPHY_CODING(
+        number = 3,
+        label = "Typography Coding",
+        shortDesc = "Editor kode & terminal modern dengan syntax highlighting, efek typing sinkron vokal, panel artwork & audio visualizer.",
+        thumbTop = 0xFF090C16.toInt(),
+        thumbMid = 0xFF15142B.toInt(),
+        thumbBot = 0xFF070A12.toInt(),
+        accentColor = 0xFF38BDF8.toInt(),
+        recommendedFont = StudioFont.MONO,
+        recommendedFlower = null,
+        hasQuoteMark = false,
+    ),
     ;
 
     fun defaultVfxLayers(): List<ActiveVfxLayer> = when (this) {
@@ -54,5 +66,6 @@ enum class VideoTemplatePreset(
                 .withParam(VfxParam.INTENSITY, 0.25f)
                 .withParam(VfxParam.OPACITY, 0.32f),
         )
+        TYPOGRAPHY_CODING -> emptyList()
     }
 }
