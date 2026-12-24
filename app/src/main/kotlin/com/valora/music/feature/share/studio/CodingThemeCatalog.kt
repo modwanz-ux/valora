@@ -3,7 +3,7 @@ package com.valora.music.feature.share.studio
 import android.graphics.Color
 
 /**
- * 7 built-in themes ported 1-to-1 from the `lyrics-to-code-music-video` engine (`themes/*.json`).
+ * 7 built-in themes ported 1-to-1 from the `lyrics-to-code-music-video` engine (theme JSON presets).
  */
 enum class CodingThemeId(
     val id: String,
