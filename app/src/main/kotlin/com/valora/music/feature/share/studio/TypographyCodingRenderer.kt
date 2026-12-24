@@ -95,26 +95,29 @@ internal class TypographyCodingRenderer {
             beatSyncStrength = coding.beatSyncStrength,
         )
 
-        // 3. Pitch-Black OLED Backdrop + Beat-Reactive Spec-Colored Spotlight
-        canvas.drawColor(0xFF010205.toInt())
+        // 3. Distinct OLED Atmosphere tailored to each effect's accent & secondary palette
+        val bgBase = blendRgb(0xFF020408.toInt(), spec.accentColor, when (spec.category) {
+            CodingAnimCategory.ULTRA_PREMIUM -> 0.11f
+            CodingAnimCategory.EXPERIMENTAL -> 0.09f
+            CodingAnimCategory.CINEMATIC -> 0.07f
+            else -> 0.05f
+        })
+        canvas.drawColor(bgBase)
         val lighting = coding.lightingIntensity.coerceIn(0f, 1.3f)
         if (lighting > 0.02f) {
-            val spotCore = if (spec.animId == CodingAnimId.VALORA_NEXUS || spec.supportsHolo) {
-                blendRgb(0xFF101728.toInt(), spec.accentColor, 0.22f)
-            } else {
-                0xFF101728.toInt()
-            }
-            val spotAlpha = ((0.46f + 0.14f * rhythm.beatPulse + 0.10f * rhythm.vocalIntensity) * lighting).coerceAtMost(0.84f)
+            val spotCore = blendRgb(0xFF0E1422.toInt(), spec.accentColor, 0.44f)
+            val secondaryCore = blendRgb(0xFF060912.toInt(), spec.secondaryColor, 0.24f)
+            val spotAlpha = ((0.50f + 0.16f * rhythm.beatPulse + 0.10f * rhythm.vocalIntensity) * lighting).coerceAtMost(0.90f)
             bgPaint.shader = RadialGradient(
-                wf * 0.50f,
-                hf * 0.50f,
-                max(wf, hf) * 0.62f,
+                wf * 0.46f,
+                hf * 0.48f,
+                max(wf, hf) * 0.66f,
                 intArrayOf(
                     Gfx.withAlpha(spotCore, spotAlpha),
-                    Gfx.withAlpha(0xFF05070D.toInt(), 0.42f * coding.backgroundDim.coerceIn(0.25f, 1.0f)),
-                    0xFF000000.toInt(),
+                    Gfx.withAlpha(secondaryCore, 0.48f * coding.backgroundDim.coerceIn(0.25f, 1.0f)),
+                    bgBase,
                 ),
-                floatArrayOf(0f, 0.54f, 1f),
+                floatArrayOf(0f, 0.52f, 1f),
                 Shader.TileMode.CLAMP,
             )
             canvas.drawRect(0f, 0f, wf, hf, bgPaint)
@@ -216,33 +219,49 @@ internal class TypographyCodingRenderer {
             val isFuture = row > activeIdx
             if (isFuture && songPosMs < cl.startMs) continue
 
-            // Dynamic Indentation mode shifts rows subtly by nesting level
-            val dynamicIndentShift = if (spec.lineMode == LineAnimMode.DYNAMIC_INDENT) {
-                (row % 3) * baseFontPx * 0.85f
-            } else {
-                0f
-            }
+            // Dynamic Indentation mode shifts rows in clear staircase nesting levels with guide lines
+            val indentDepth = if (spec.lineMode == LineAnimMode.DYNAMIC_INDENT) (row % 4) else 0
+            val dynamicIndentShift = indentDepth * baseFontPx * 1.45f
             val lineStartX = cl.indentSpaces * indentUnitPx + dynamicIndentShift
+            if (spec.lineMode == LineAnimMode.DYNAMIC_INDENT && indentDepth > 0) {
+                for (d in 0 until indentDepth) {
+                    val gx = cl.indentSpaces * indentUnitPx + d * baseFontPx * 1.45f + baseFontPx * 0.15f
+                    fillPaint.shader = null
+                    fillPaint.color = Gfx.withAlpha(
+                        if (d % 2 == 0) spec.accentColor else spec.secondaryColor,
+                        if (isCurrent) 0.55f else 0.22f,
+                    )
+                    canvas.drawRect(gx, rowY - baseFontPx * 0.92f, gx + 2.2f, rowY + baseFontPx * 0.30f, fillPaint)
+                }
+            }
 
             // Active line borderless atmospheric highlight strip
             if (isCurrent) {
                 val barTop = rowY - baseFontPx * 0.96f
                 val barBot = rowY + baseFontPx * 0.36f
                 val panelAlpha = coding.panelAlpha.coerceIn(0.30f, 1.0f)
+                val bandTint = when {
+                    spec.wordMode == WordAnimMode.EXECUTE_PULSE -> 0xFF0D2B1E.toInt()
+                    spec.lineMode == LineAnimMode.TERMINAL_OUT -> 0xFF082414.toInt()
+                    spec.supportsGlass -> blendRgb(0xFF16243B.toInt(), spec.accentColor, 0.32f)
+                    spec.supportsHolo -> blendRgb(0xFF1B1433.toInt(), spec.secondaryColor, 0.30f)
+                    else -> blendRgb(0xFF101829.toInt(), spec.accentColor, 0.24f)
+                }
                 fillPaint.shader = LinearGradient(
                     worldLeft, barTop, worldRight, barTop,
                     intArrayOf(
-                        Gfx.withAlpha(0xFF070A12.toInt(), panelAlpha * 0.68f),
-                        Gfx.withAlpha(blendRgb(0xFF121B2E.toInt(), spec.accentColor, 0.14f), panelAlpha * (0.80f + 0.06f * rhythm.beatPulse)),
-                        Gfx.withAlpha(0xFF060910.toInt(), panelAlpha * 0.55f),
+                        Gfx.withAlpha(0xFF060910.toInt(), panelAlpha * 0.65f),
+                        Gfx.withAlpha(bandTint, panelAlpha * (0.84f + 0.06f * rhythm.beatPulse)),
+                        Gfx.withAlpha(blendRgb(0xFF060910.toInt(), spec.secondaryColor, 0.14f), panelAlpha * 0.58f),
                     ),
                     floatArrayOf(0f, 0.45f, 1f),
                     Shader.TileMode.CLAMP,
                 )
                 canvas.drawRect(worldLeft, barTop, worldRight, barBot, fillPaint)
                 fillPaint.shader = null
-                fillPaint.color = 0x0AFFFFFF
-                canvas.drawRect(worldLeft, barTop, worldRight, barTop + 1f, fillPaint)
+                // Crisp colored top edge accent line so each effect style stands out immediately
+                fillPaint.color = Gfx.withAlpha(spec.accentColor, if (spec.supportsGlass || spec.wordMode == WordAnimMode.EXECUTE_PULSE) 0.58f else 0.24f)
+                canvas.drawRect(worldLeft, barTop, worldRight, barTop + (if (spec.supportsGlass) 2.2f else 1.2f), fillPaint)
             }
 
             // Left line numbers & git diff gutter bar
@@ -259,10 +278,12 @@ internal class TypographyCodingRenderer {
             uiPaint.textSize = baseFontPx * 0.46f
             uiPaint.color = if (isCurrent) 0x99CCD8F4.toInt() else 0x387A8BA8
             uiPaint.clearShadowLayer()
-            val gutterLabel = if (spec.lineMode == LineAnimMode.TERMINAL_OUT) {
-                ">"
-            } else {
-                String.format("%02d", (row + 2).coerceAtMost(99))
+            val gutterLabel = when {
+                spec.lineMode == LineAnimMode.TERMINAL_OUT -> ">_"
+                spec.wordMode == WordAnimMode.EXECUTE_PULSE && isCurrent -> "▶"
+                spec.wordMode == WordAnimMode.DEV_COMMENT -> "//"
+                spec.animId == CodingAnimId.VALORA_NEXUS && isCurrent -> "★"
+                else -> String.format("%02d", (row + 2).coerceAtMost(99))
             }
             canvas.drawText(gutterLabel, gutterX, rowY - baseFontPx * 0.12f, uiPaint)
 
@@ -334,6 +355,59 @@ internal class TypographyCodingRenderer {
         )
 
         canvas.restore() // end 3D perspective camera transform
+
+        // 9b. Viewport-locked signature HUD overlays so mode differences are unmistakably visible in frame
+        when {
+            spec.wordMode == WordAnimMode.EXECUTE_PULSE -> {
+                val activeLine = if (activeIdx in codeLines.indices) codeLines[activeIdx] else null
+                val prog = if (activeLine != null) {
+                    ((songPosMs - activeLine.startMs).toFloat() / (activeLine.endMs - activeLine.startMs).coerceAtLeast(300L)).coerceIn(0f, 1f)
+                } else 0f
+                val pillW = minDim * 0.34f
+                val pillH = minDim * 0.068f
+                val px = wf - pillW - minDim * 0.045f
+                val py = minDim * 0.045f
+                fillPaint.shader = null
+                fillPaint.color = 0xCC062216.toInt()
+                canvas.drawRoundRect(px, py, px + pillW, py + pillH, pillH * 0.5f, pillH * 0.5f, fillPaint)
+                fillPaint.color = 0xFF4ADE80.toInt()
+                canvas.drawRoundRect(px, py + pillH - 3f, px + pillW * prog, py + pillH, 2f, 2f, fillPaint)
+                uiPaint.typeface = monoBold
+                uiPaint.textSize = pillH * 0.44f
+                uiPaint.color = 0xFF4ADE80.toInt()
+                canvas.drawText(if (prog > 0.85f) "✓ EXECUTED OK" else "▶ EXEC ${(prog * 100).roundToInt()}%", px + pillH * 0.38f, py + pillH * 0.64f, uiPaint)
+            }
+            spec.lineMode == LineAnimMode.INFINITE_SCROLL -> {
+                // Smooth moving vertical scroll-track indicator on right edge
+                val trackX = wf - minDim * 0.032f
+                val trackTop = hf * 0.14f
+                val trackH = hf * 0.72f
+                fillPaint.shader = null
+                fillPaint.color = 0x26FFFFFF
+                canvas.drawRoundRect(trackX, trackTop, trackX + 4f, trackTop + trackH, 2f, 2f, fillPaint)
+                val scrollFrac = if (codeLines.isNotEmpty()) activeIdx.coerceAtLeast(0).toFloat() / codeLines.lastIndex.coerceAtLeast(1) else 0f
+                val thumbH = trackH * 0.22f
+                val thumbY = trackTop + (trackH - thumbH) * scrollFrac
+                fillPaint.color = spec.accentColor
+                canvas.drawRoundRect(trackX - 1f, thumbY, trackX + 5f, thumbY + thumbH, 3f, 3f, fillPaint)
+            }
+            spec.lineMode == LineAnimMode.DYNAMIC_INDENT -> {
+                val badgeX = minDim * 0.045f
+                val badgeY = minDim * 0.045f
+                uiPaint.typeface = monoBold
+                uiPaint.textSize = minDim * 0.030f
+                uiPaint.color = Gfx.withAlpha(spec.accentColor, 0.90f)
+                canvas.drawText("INDENT LVL ${(activeIdx.coerceAtLeast(0) % 4) + 1}", badgeX, badgeY + minDim * 0.028f, uiPaint)
+            }
+            spec.animId == CodingAnimId.VALORA_NEXUS -> {
+                val badgeX = minDim * 0.045f
+                val badgeY = minDim * 0.045f
+                uiPaint.typeface = monoBold
+                uiPaint.textSize = minDim * 0.028f
+                uiPaint.color = 0xFFFACC15.toInt()
+                canvas.drawText("★ VALORA NEXUS", badgeX, badgeY + minDim * 0.028f, uiPaint)
+            }
+        }
 
         // 10. Subtle Corner Metadata Overlay (respects manual Title/Artist X-Y offsets)
         if (abs(coding.titleOffsetX) > 0.005f || abs(coding.titleOffsetY) > 0.005f ||
@@ -735,10 +809,17 @@ internal class TypographyCodingRenderer {
             CodingKineticEngine.ROLE_RED -> 0xFFFF2E4C.toInt()
             else -> coding.textColor
         }
+        val spec = CodingAnimationCatalog.byId(coding.animationId)
+        val styled = when (spec.category) {
+            CodingAnimCategory.ULTRA_PREMIUM -> blendRgb(paletteColor, if (isCurrentSeg) spec.accentColor else spec.secondaryColor, 0.45f)
+            CodingAnimCategory.EXPERIMENTAL -> blendRgb(paletteColor, spec.accentColor, 0.35f)
+            CodingAnimCategory.CINEMATIC -> blendRgb(paletteColor, spec.accentColor, 0.25f)
+            else -> if (isCurrentSeg) blendRgb(paletteColor, spec.accentColor, 0.38f) else paletteColor
+        }
         return if (isCurrentSeg && coding.activeWordColor != CodingColorOption.CYAN.argb) {
             coding.activeWordColor
         } else {
-            paletteColor
+            styled
         }
     }
 

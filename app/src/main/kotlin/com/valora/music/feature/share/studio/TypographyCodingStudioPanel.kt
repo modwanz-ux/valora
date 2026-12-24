@@ -10,20 +10,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -56,19 +52,17 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
 /**
- * VALORA Premium 50-Effect Typography Coding Studio Panel.
- * Visually mirrors the VALORA VFX Studio dark rounded-card UI language.
+ * Compact 5-column square tile picker for Typography Coding (50), designed to match
+ * the exact layout of Bunga (10) and Kaset (25) inside the GAYA VISUAL card.
  */
 @Composable
-fun TypographyCodingStudioPanel(
+fun TypographyCodingPickerGrid(
     coding: TypographyCodingConfig,
     onChange: (TypographyCodingConfig) -> Unit,
 ) {
     val activeSpec = remember(coding.animationId) { CodingAnimationCatalog.byId(coding.animationId) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf("ALL") }
-    var showCustomize by remember { mutableStateOf(true) }
-    var customTab by remember { mutableIntStateOf(0) } // 0=Typography, 1=Position, 2=Animation, 3=Visual
 
     val filtered = remember(searchQuery, selectedFilter, coding.favoriteAnimIds) {
         val q = searchQuery.trim().lowercase()
@@ -90,158 +84,108 @@ fun TypographyCodingStudioPanel(
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // Header row matching VALORA VFX STUDIO
+        // Exact header style matching PILIH KASET (25)
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(
-                    imageVector = Icons.Rounded.AutoAwesome,
-                    contentDescription = null,
-                    tint = Color(activeSpec.accentColor),
-                    modifier = Modifier.size(18.dp),
-                )
-                Text(
-                    text = "TYPOGRAPHY CODING",
-                    color = Color.White,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.6.sp,
-                )
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF1D2230))
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                ) {
-                    Text(
-                        text = "${CodingAnimationCatalog.all.size} Efek",
-                        color = Color(0xFFB6C2D9),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
+            Text(
+                text = "PILIH TYPOGRAPHY CODING (50)",
+                color = Color(0xAAFFFFFF),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.8.sp,
+            )
+            Text(
+                text = "${activeSpec.number.toString().padStart(2, '0')}. ${activeSpec.title}",
+                color = Color(0xFF7CE8FF),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
 
+        // Compact search bar + favorite toggle for active effect
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Row(
                 modifier = Modifier
+                    .weight(1f)
+                    .height(34.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF1A1F2B))
-                    .border(1.dp, Color(0xFF2B3242), RoundedCornerShape(10.dp))
-                    .clickable {
-                        onChange(
-                            TypographyCodingConfig(
-                                animationId = coding.animationId,
-                                favoriteAnimIds = coding.favoriteAnimIds,
-                            ),
-                        )
-                    }
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                    .background(Color(0xFF0E1118))
+                    .border(1.dp, Color(0x26FFFFFF), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Icon(Icons.Rounded.RestartAlt, contentDescription = null, tint = Color(0xFFD0D7E5), modifier = Modifier.size(14.dp))
-                Text("Reset", color = Color(0xFFD0D7E5), fontSize = 11.sp, fontWeight = FontWeight.Medium)
-            }
-        }
-
-        // Active selection summary banner
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF111622))
-                .border(1.dp, Color(activeSpec.accentColor).copy(alpha = 0.45f), RoundedCornerShape(12.dp))
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "${activeSpec.number.toString().padStart(2, '0')}. ${activeSpec.title}",
-                        color = Color.White,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (activeSpec.isSignature) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Color(0xFF2D2512))
-                                .border(1.dp, Color(0xFFFACC15).copy(alpha = 0.65f), RoundedCornerShape(6.dp))
-                                .padding(horizontal = 5.dp, vertical = 1.dp),
-                        ) {
-                            Text("VALORA SIGNATURE", color = Color(0xFFFACC15), fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                        }
+                Icon(Icons.Rounded.Search, contentDescription = null, tint = Color(0xFF7A859C), modifier = Modifier.size(14.dp))
+                Box(modifier = Modifier.weight(1f)) {
+                    if (searchQuery.isEmpty()) {
+                        Text("Cari efek (01-50, glass, nexus...)", color = Color(0xFF667085), fontSize = 11.sp)
                     }
-                }
-                Text(
-                    text = activeSpec.description,
-                    color = Color(0xFF94A3B8),
-                    fontSize = 10.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-
-        // Search input
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(40.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF0E1118))
-                .border(1.dp, Color(0xFF262B38), RoundedCornerShape(12.dp))
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(Icons.Rounded.Search, contentDescription = null, tint = Color(0xFF7A859C), modifier = Modifier.size(16.dp))
-            Box(modifier = Modifier.weight(1f)) {
-                if (searchQuery.isEmpty()) {
-                    Text(
-                        text = "Cari efek (living, glass, nexus, terminal...)",
-                        color = Color(0xFF667085),
-                        fontSize = 12.sp,
+                    BasicTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        singleLine = true,
+                        textStyle = TextStyle(color = Color.White, fontSize = 11.sp),
+                        cursorBrush = SolidColor(Color(activeSpec.accentColor)),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                BasicTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    singleLine = true,
-                    textStyle = TextStyle(color = Color.White, fontSize = 12.sp),
-                    cursorBrush = SolidColor(Color(activeSpec.accentColor)),
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                if (searchQuery.isNotEmpty()) {
+                    Icon(
+                        Icons.Rounded.Close,
+                        contentDescription = "Hapus",
+                        tint = Color(0xFF94A3B8),
+                        modifier = Modifier.size(14.dp).clickable { searchQuery = "" },
+                    )
+                }
             }
-            if (searchQuery.isNotEmpty()) {
+
+            val isActiveFav = activeSpec.animId.id in coding.favoriteAnimIds
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (isActiveFav) Color(0xFF2D2512) else Color(0xFF151923))
+                    .border(1.dp, if (isActiveFav) Color(0xFFFACC15) else Color(0x26FFFFFF), RoundedCornerShape(10.dp))
+                    .clickable {
+                        val nextFav = if (isActiveFav) {
+                            coding.favoriteAnimIds - activeSpec.animId.id
+                        } else {
+                            coding.favoriteAnimIds + activeSpec.animId.id
+                        }
+                        onChange(coding.copy(favoriteAnimIds = nextFav))
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
                 Icon(
-                    Icons.Rounded.Close,
-                    contentDescription = "Hapus pencarian",
-                    tint = Color(0xFF94A3B8),
-                    modifier = Modifier.size(16.dp).clickable { searchQuery = "" },
+                    imageVector = if (isActiveFav) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                    contentDescription = "Favorit",
+                    tint = if (isActiveFav) Color(0xFFFACC15) else Color(0xFFD0D7E5),
+                    modifier = Modifier.size(16.dp),
                 )
             }
         }
 
-        // Category chips row
+        // Compact category chips
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             val chips = buildList {
-                add("ALL" to "Semua (50)")
-                add("SIGNATURE" to "★ Signature (10)")
+                add("ALL" to "Semua")
+                add("SIGNATURE" to "★ Signature")
                 add("FAV" to "Favorit (${coding.favoriteAnimIds.size})")
                 CodingAnimCategory.entries.forEach { add(it.id to it.label) }
             }
@@ -249,72 +193,138 @@ fun TypographyCodingStudioPanel(
                 val selected = selectedFilter == id
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(RoundedCornerShape(14.dp))
                         .background(if (selected) Color.White else Color(0xFF151923))
-                        .border(1.dp, if (selected) Color.White else Color(0xFF282E3D), RoundedCornerShape(18.dp))
+                        .border(1.dp, if (selected) Color.White else Color(0x22FFFFFF), RoundedCornerShape(14.dp))
                         .clickable { selectedFilter = id }
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
                 ) {
                     Text(
                         text = label,
                         color = if (selected) Color(0xFF0A0C12) else Color(0xFFD0D7E5),
-                        fontSize = 11.sp,
+                        fontSize = 10.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     )
                 }
             }
         }
 
-        // 2-Column Preview Card Grid (bounded height so parent dialog scrolls smoothly)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 310.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (filtered.isEmpty()) {
-                Box(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("Tidak ada efek yang cocok.", color = Color(0xFF7A859C), fontSize = 12.sp)
-                }
-            } else {
-                filtered.chunked(2).forEach { pair ->
+        // 5-COLUMN SQUARE TILE GRID (EXACT SAME STYLE AS BUNGA & KASET!)
+        if (filtered.isEmpty()) {
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("Tidak ada efek yang cocok.", color = Color(0xFF7A859C), fontSize = 11.sp)
+            }
+        } else {
+            val rows = filtered.chunked(5)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                rows.forEach { row ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        pair.forEach { spec ->
-                            val isSelected = spec.animId.id == coding.animationId
+                        row.forEach { spec ->
+                            val selected = spec.animId.id == coding.animationId
                             val isFav = spec.animId.id in coding.favoriteAnimIds
-                            CodingEffectCard(
-                                spec = spec,
-                                selected = isSelected,
-                                isFavorite = isFav,
-                                modifier = Modifier.weight(1f),
-                                onSelect = {
-                                    onChange(
-                                        coding.copy(
-                                            animationId = spec.animId.id,
-                                            entranceDurationMs = spec.defaultEntranceMs,
-                                            exitDurationMs = spec.defaultExitMs,
-                                            glowIntensity = spec.defaultGlow,
-                                            blurIntensity = if (spec.supportsBlur) spec.defaultBlur.coerceAtLeast(0.25f) else coding.blurIntensity,
-                                            particleIntensity = if (spec.supportsParticles) spec.defaultParticles.coerceAtLeast(0.35f) else coding.particleIntensity,
-                                            holographicIntensity = if (spec.supportsHolo) spec.defaultHolo.coerceAtLeast(0.45f) else coding.holographicIntensity,
-                                            glassTransparency = if (spec.supportsGlass) spec.defaultGlass.coerceAtLeast(0.45f) else coding.glassTransparency,
+                            val accent = Color(spec.accentColor)
+                            val secondary = Color(spec.secondaryColor)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .aspectRatio(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(
+                                        Brush.linearGradient(
+                                            listOf(
+                                                Color(0xFF090D16),
+                                                accent.copy(alpha = if (selected) 0.42f else 0.24f),
+                                                secondary.copy(alpha = if (selected) 0.30f else 0.14f),
+                                            ),
                                         ),
                                     )
-                                },
-                                onToggleFav = {
-                                    val nextFav = if (isFav) coding.favoriteAnimIds - spec.animId.id else coding.favoriteAnimIds + spec.animId.id
-                                    onChange(coding.copy(favoriteAnimIds = nextFav))
-                                },
-                            )
+                                    .border(
+                                        if (selected) 2.dp else 1.dp,
+                                        if (selected) Color.White else Color(0x22FFFFFF),
+                                        RoundedCornerShape(12.dp),
+                                    )
+                                    .clickable {
+                                        onChange(
+                                            coding.copy(
+                                                animationId = spec.animId.id,
+                                                entranceDurationMs = spec.defaultEntranceMs,
+                                                exitDurationMs = spec.defaultExitMs,
+                                                glowIntensity = spec.defaultGlow,
+                                                blurIntensity = if (spec.supportsBlur) spec.defaultBlur.coerceAtLeast(0.25f) else coding.blurIntensity,
+                                                particleIntensity = if (spec.supportsParticles) spec.defaultParticles.coerceAtLeast(0.35f) else coding.particleIntensity,
+                                                holographicIntensity = if (spec.supportsHolo) spec.defaultHolo.coerceAtLeast(0.45f) else coding.holographicIntensity,
+                                                glassTransparency = if (spec.supportsGlass) spec.defaultGlass.coerceAtLeast(0.45f) else coding.glassTransparency,
+                                            ),
+                                        )
+                                    },
+                            ) {
+                                // Iconic mini visual preview inside each square tile
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    val cx = size.width * 0.50f
+                                    val cy = size.height * 0.50f
+                                    drawCircle(
+                                        brush = Brush.radialGradient(
+                                            colors = listOf(accent.copy(alpha = 0.58f), Color.Transparent),
+                                            center = Offset(cx, cy),
+                                            radius = size.minDimension * 0.62f,
+                                        ),
+                                        radius = size.minDimension * 0.62f,
+                                        center = Offset(cx, cy),
+                                    )
+                                    val pad = size.width * 0.20f
+                                    when (spec.lineMode) {
+                                        LineAnimMode.DYNAMIC_INDENT -> {
+                                            drawLine(accent, Offset(pad, cy - 10f), Offset(size.width - pad * 1.3f, cy - 10f), 3f)
+                                            drawLine(secondary, Offset(pad + 10f, cy), Offset(size.width - pad, cy), 3f)
+                                            drawLine(Color.White, Offset(pad + 20f, cy + 10f), Offset(size.width - pad * 0.8f, cy + 10f), 3f)
+                                        }
+                                        LineAnimMode.TERMINAL_OUT -> {
+                                            drawLine(Color(0xFF4ADE80), Offset(pad, cy - 5f), Offset(pad + 10f, cy + 1f), 2.5f)
+                                            drawLine(Color(0xFF4ADE80), Offset(pad + 10f, cy + 1f), Offset(pad, cy + 7f), 2.5f)
+                                            drawLine(accent, Offset(pad + 16f, cy + 5f), Offset(size.width - pad, cy + 5f), 2.5f)
+                                        }
+                                        LineAnimMode.SPLIT_EDITOR -> {
+                                            drawLine(accent, Offset(cx, pad), Offset(cx, size.height - pad), 2f)
+                                            drawLine(accent, Offset(pad, cy - 4f), Offset(cx - 5f, cy - 4f), 2.5f)
+                                            drawLine(secondary, Offset(cx + 5f, cy + 4f), Offset(size.width - pad, cy + 4f), 2.5f)
+                                        }
+                                        else -> {
+                                            drawLine(accent, Offset(pad, cy - 5f), Offset(size.width * 0.68f, cy - 5f), 3f)
+                                            drawLine(secondary, Offset(pad, cy + 6f), Offset(size.width * 0.78f, cy + 6f), 2.5f)
+                                            if (spec.supportsCursor) {
+                                                drawLine(Color.White, Offset(size.width * 0.82f, cy - 2f), Offset(size.width * 0.82f, cy + 12f), 2.5f)
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Tiny number badge (01..50)
+                                Text(
+                                    text = spec.number.toString().padStart(2, '0'),
+                                    color = if (selected) Color.White else Color(0xCCFFFFFF),
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.align(Alignment.BottomStart).padding(5.dp),
+                                )
+
+                                // Tiny gold star for VALORA SIGNATURE or user favorite
+                                if (spec.isSignature || isFav) {
+                                    Text(
+                                        text = "★",
+                                        color = if (isFav) Color(0xFFFACC15) else Color(0xFFEAB308),
+                                        fontSize = 9.sp,
+                                        modifier = Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 5.dp),
+                                    )
+                                }
+                            }
                         }
-                        if (pair.size == 1) {
+                        repeat(5 - row.size) {
                             Spacer(modifier = Modifier.weight(1f))
                         }
                     }
@@ -322,7 +332,33 @@ fun TypographyCodingStudioPanel(
             }
         }
 
-        // Collapsible Context-Sensitive Manual Customization
+        // Compact active effect description right under grid
+        Text(
+            text = (if (activeSpec.isSignature) "★ VALORA SIGNATURE — " else "") + activeSpec.description,
+            color = if (activeSpec.isSignature) Color(0xFFFDE68A) else Color(0xFF94A3B8),
+            fontSize = 10.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/**
+ * Clean 4-tab manual customization card for Typography Coding placed below RASIO ASPEK.
+ */
+@Composable
+fun TypographyCodingCustomizeCard(
+    coding: TypographyCodingConfig,
+    onChange: (TypographyCodingConfig) -> Unit,
+) {
+    val activeSpec = remember(coding.animationId) { CodingAnimationCatalog.byId(coding.animationId) }
+    var showCustomize by remember { mutableStateOf(false) }
+    var customTab by remember { mutableIntStateOf(0) }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -334,21 +370,41 @@ fun TypographyCodingStudioPanel(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = "KUSTOMISASI MANUAL (${activeSpec.title})",
+                text = "Kustomisasi ${activeSpec.title}",
                 color = Color(0xFFDCE4F5),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
             )
-            Icon(
-                if (showCustomize) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                contentDescription = null,
-                tint = Color(0xFF94A3B8),
-                modifier = Modifier.size(18.dp),
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xFF1D2332))
+                        .clickable {
+                            onChange(
+                                TypographyCodingConfig(
+                                    animationId = coding.animationId,
+                                    favoriteAnimIds = coding.favoriteAnimIds,
+                                ),
+                            )
+                        }
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Icon(Icons.Rounded.RestartAlt, contentDescription = null, tint = Color(0xFFD0D7E5), modifier = Modifier.size(13.dp))
+                    Text("Reset", color = Color(0xFFD0D7E5), fontSize = 10.sp)
+                }
+                Icon(
+                    if (showCustomize) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = null,
+                    tint = Color(0xFF94A3B8),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
 
         if (showCustomize) {
-            // 4 customization tabs
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -383,7 +439,7 @@ fun TypographyCodingStudioPanel(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 when (customTab) {
-                    0 -> { // Typography
+                    0 -> {
                         Text("Font Family", color = Color(0xFF94A3B8), fontSize = 10.sp)
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             StudioFont.entries.forEach { f ->
@@ -413,7 +469,7 @@ fun TypographyCodingStudioPanel(
                         }
                     }
 
-                    1 -> { // Position
+                    1 -> {
                         CodingSlider("Posisi Lirik X", coding.lyricsOffsetX, -0.40f..0.40f, "${(coding.lyricsOffsetX * 100).roundToInt()}%") {
                             onChange(coding.copy(lyricsOffsetX = it))
                         }
@@ -440,7 +496,7 @@ fun TypographyCodingStudioPanel(
                         }
                     }
 
-                    2 -> { // Animation
+                    2 -> {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Beat Sync", color = Color(0xFFD0D7E5), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                             MiniChip(if (coding.beatSyncEnabled) "Aktif" else "Mati", coding.beatSyncEnabled) {
@@ -475,7 +531,7 @@ fun TypographyCodingStudioPanel(
                         }
                     }
 
-                    else -> { // Visual (Context-sensitive!)
+                    else -> {
                         CodingSlider("Glow Intensity", coding.glowIntensity, 0f..1.2f, "${(coding.glowIntensity * 100).roundToInt()}%") {
                             onChange(coding.copy(glowIntensity = it))
                         }
@@ -516,130 +572,6 @@ fun TypographyCodingStudioPanel(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun CodingEffectCard(
-    spec: CodingAnimSpec,
-    selected: Boolean,
-    isFavorite: Boolean,
-    modifier: Modifier = Modifier,
-    onSelect: () -> Unit,
-    onToggleFav: () -> Unit,
-) {
-    val accent = Color(spec.accentColor)
-    val secondary = Color(spec.secondaryColor)
-    val borderColor = if (selected) Color.White else Color(0xFF262C3B)
-
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color(0xFF121620))
-            .border(if (selected) 1.6.dp else 1.dp, borderColor, RoundedCornerShape(14.dp))
-            .clickable { onSelect() },
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(66.dp)
-                .background(
-                    Brush.linearGradient(
-                        listOf(
-                            Color(0xFF0A0F1A),
-                            accent.copy(alpha = 0.22f),
-                            secondary.copy(alpha = 0.14f),
-                        ),
-                    ),
-                ),
-        ) {
-            // Subtle stylized visual preview matching the effect's palette & motion motif
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val cx = size.width * 0.50f
-                val cy = size.height * 0.50f
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(accent.copy(alpha = 0.55f), Color.Transparent),
-                        center = Offset(cx, cy),
-                        radius = size.minDimension * 0.72f,
-                    ),
-                    radius = size.minDimension * 0.72f,
-                    center = Offset(cx, cy),
-                )
-                // Mini code-bar motif representing active line
-                drawLine(
-                    color = accent.copy(alpha = 0.85f),
-                    start = Offset(size.width * 0.16f, cy - 5f),
-                    end = Offset(size.width * 0.62f, cy - 5f),
-                    strokeWidth = 3f,
-                )
-                drawLine(
-                    color = secondary.copy(alpha = 0.70f),
-                    start = Offset(size.width * 0.16f, cy + 7f),
-                    end = Offset(size.width * 0.78f, cy + 7f),
-                    strokeWidth = 2.5f,
-                )
-                if (spec.supportsCursor) {
-                    drawLine(
-                        color = Color.White,
-                        start = Offset(size.width * 0.82f, cy - 1f),
-                        end = Offset(size.width * 0.82f, cy + 14f),
-                        strokeWidth = 2.5f,
-                    )
-                }
-            }
-
-            // Signature pill
-            if (spec.isSignature) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(6.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0xCC1E1A0B))
-                        .border(0.8.dp, Color(0xFFFACC15).copy(alpha = 0.75f), RoundedCornerShape(6.dp))
-                        .padding(horizontal = 5.dp, vertical = 2.dp),
-                ) {
-                    Text("SIGNATURE", color = Color(0xFFFACC15), fontSize = 7.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-
-            // Favorite star toggle
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(6.dp)
-                    .size(24.dp)
-                    .clip(CircleShape)
-                    .background(Color(0x990B0E14))
-                    .clickable { onToggleFav() },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                    contentDescription = "Favorit",
-                    tint = if (isFavorite) Color(0xFFFACC15) else Color(0xFFD0D7E5),
-                    modifier = Modifier.size(14.dp),
-                )
-            }
-        }
-
-        Column(modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp)) {
-            Text(
-                text = "${spec.number.toString().padStart(2, '0')}. ${spec.title}",
-                color = Color.White,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = spec.category.label,
-                color = Color(0xFF7A859C),
-                fontSize = 9.sp,
-                maxLines = 1,
-            )
         }
     }
 }

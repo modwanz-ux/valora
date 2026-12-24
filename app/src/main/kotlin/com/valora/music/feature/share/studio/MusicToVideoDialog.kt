@@ -926,6 +926,16 @@ fun MusicToVideoDialog(
                             fontSize = 11.sp,
                             lineHeight = 15.sp,
                         )
+                        // 5-column Typography Coding picker (50 styles — exact same layout as Bunga & Kaset)
+                        if (config.visualStyle == VideoVisualStyle.TYPOGRAPHY_CODING) {
+                            Spacer(Modifier.height(12.dp))
+                            TypographyCodingPickerGrid(
+                                coding = config.codingConfig,
+                                onChange = { updated ->
+                                    config = config.copy(codingConfig = updated)
+                                },
+                            )
+                        }
                     }
 
                     // RASIO ASPEK (16:9, 9:16, 1:1)
@@ -947,10 +957,10 @@ fun MusicToVideoDialog(
                         }
                     }
 
-                    // VALORA 50 PREMIUM LYRICS TYPOGRAPHY CODING STUDIO
+                    // Kustomisasi manual ringkas untuk Typography Coding (pilihan 50 efek ada di dalam kartu GAYA)
                     if (config.visualStyle == VideoVisualStyle.TYPOGRAPHY_CODING) {
-                        StudioSectionCard("TYPOGRAPHY CODING STUDIO") {
-                            TypographyCodingStudioPanel(
+                        StudioSectionCard("KUSTOMISASI TYPOGRAPHY CODING") {
+                            TypographyCodingCustomizeCard(
                                 coding = config.codingConfig,
                                 onChange = { updated ->
                                     config = config.copy(codingConfig = updated)
