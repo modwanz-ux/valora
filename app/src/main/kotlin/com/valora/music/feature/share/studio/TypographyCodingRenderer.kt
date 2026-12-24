@@ -178,20 +178,20 @@ internal class TypographyCodingRenderer {
         val ideW = max(wf * 1.48f, baseFontPx * 36f)
         val ideRight = ideLeft + ideW
 
-        // Scroll code content cleanly inside IDE if many lines exist so IDE window stays proportioned
-        val maxRowsVisible = 13
-        val scrollRowOffset = (activeIdx - (maxRowsVisible - 3)).coerceAtLeast(0)
-        val scrollPx = scrollRowOffset * lineStepY
-
+        // Rock-solid fixed IDE window in desktop space; code scrolls smoothly inside via continuous codeScrollY!
         val titleBarH = baseFontPx * 1.45f
         val tabBarH = baseFontPx * 1.25f
         val crumbBarH = baseFontPx * 0.95f
         val statusBarH = baseFontPx * 1.05f
         val codeTopPadding = baseFontPx * 1.15f
-        val ideCodeTopY = -codeTopPadding + scrollPx
+        val ideCodeTopY = -codeTopPadding
         val ideTop = ideCodeTopY - crumbBarH - tabBarH - titleBarH
-        val ideBodyH = max(hf * 0.70f, lineStepY * 11.8f)
+        val isPortrait = hf > wf * 1.1f
+        val ideBodyH = if (isPortrait) max(hf * 0.62f, lineStepY * 10.5f) else max(hf * 0.68f, lineStepY * 7.2f)
         val ideBottom = ideCodeTopY + ideBodyH + statusBarH
+
+        val anchorInWindowY = lineStepY * (if (isPortrait) 4.8f else 3.2f)
+        val codeScrollY = (cam.smoothCodeY - anchorInWindowY).coerceAtLeast(0f)
 
         // 6. Floating macOS Menu Bar at top of desktop world
         val widgetGap = baseFontPx * 0.95f
@@ -274,14 +274,14 @@ internal class TypographyCodingRenderer {
         canvas.save()
         canvas.clipRect(codeClipLeft, codeClipTop, codeClipRight, codeClipBottom)
 
-        val minRow = (scrollRowOffset - 1).coerceAtLeast(0)
+        val firstVisibleRow = ((codeScrollY / lineStepY).toInt() - 2).coerceAtLeast(0)
         val maxRow = min(codeLines.lastIndex, activeIdx)
         var deferredPopupLine: CodingKineticEngine.CodeLine? = null
         var deferredPopupRowY = 0f
 
-        for (row in minRow..maxRow) {
+        for (row in firstVisibleRow..maxRow) {
             val cl = codeLines[row]
-            val rowY = row * lineStepY
+            val rowY = row * lineStepY - codeScrollY
             val isCurrent = row == activeIdx
             val lineStartX = codeOriginX + cl.indentSpaces * indentUnitPx
 
@@ -291,6 +291,7 @@ internal class TypographyCodingRenderer {
                 val stripBot = rowY + baseFontPx * 0.42f
                 val stripLeft = ideLeft + sidebarW + baseFontPx * 0.35f
                 fillPaint.shader = null
+        fillPaint.alpha = 255
                 fillPaint.color = 0xFFEEF2FF.toInt()
                 canvas.drawRoundRect(stripLeft, stripTop, codeClipRight - baseFontPx * 0.4f, stripBot, baseFontPx * 0.18f, baseFontPx * 0.18f, fillPaint)
                 fillPaint.color = 0xFF3B5BDB.toInt()
@@ -406,6 +407,10 @@ internal class TypographyCodingRenderer {
         tSec: Float,
         lighting: Float,
     ) {
+        // Hard opaque frame clear + alpha=255 reset so previous frame NEVER ghosts or smears!
+        canvas.drawColor(0xFFC5D5FB.toInt())
+        bgPaint.color = Color.WHITE
+        bgPaint.alpha = 255
         bgPaint.shader = LinearGradient(
             0f, 0f, wf * 0.25f, hf,
             intArrayOf(0xFFC5D5FB.toInt(), 0xFFD5D4FA.toInt(), 0xFFE2CFF1.toInt()),
@@ -450,6 +455,7 @@ internal class TypographyCodingRenderer {
     ) {
         val r = height * 0.42f
         fillPaint.shader = null
+        fillPaint.alpha = 255
         fillPaint.setShadowLayer(baseFontPx * 0.45f, 0f, baseFontPx * 0.14f, 0x223B4B78)
         fillPaint.color = 0xEEFFFFFF.toInt()
         canvas.drawRoundRect(left, top, left + width, top + height, r, r, fillPaint)
@@ -505,6 +511,7 @@ internal class TypographyCodingRenderer {
     ) {
         val r = baseFontPx * 0.65f
         fillPaint.shader = null
+        fillPaint.alpha = 255
         fillPaint.setShadowLayer(baseFontPx * 0.70f, 0f, baseFontPx * 0.25f, 0x2B3B4B78)
         fillPaint.color = 0xF7FFFFFF.toInt()
         canvas.drawRoundRect(left, top, left + width, top + height, r, r, fillPaint)
@@ -563,6 +570,7 @@ internal class TypographyCodingRenderer {
             )
             canvas.drawRoundRect(dstRectF, artR, artR, fillPaint)
             fillPaint.shader = null
+        fillPaint.alpha = 255
             uiPaint.typeface = sansBold
             uiPaint.textSize = artSz * 0.52f
             uiPaint.color = Color.WHITE
@@ -634,6 +642,7 @@ internal class TypographyCodingRenderer {
     ) {
         val r = baseFontPx * 0.65f
         fillPaint.shader = null
+        fillPaint.alpha = 255
         fillPaint.setShadowLayer(baseFontPx * 0.65f, 0f, baseFontPx * 0.22f, 0x263B4B78)
         fillPaint.color = 0xF2F7F9FF.toInt()
         canvas.drawRoundRect(left, top, left + width, top + height, r, r, fillPaint)
@@ -709,6 +718,7 @@ internal class TypographyCodingRenderer {
         val r = baseFontPx * 0.72f
         // Outer white IDE card with soft elevation shadow
         fillPaint.shader = null
+        fillPaint.alpha = 255
         fillPaint.setShadowLayer(baseFontPx * 1.15f, 0f, baseFontPx * 0.45f, 0x333B4B78)
         fillPaint.color = 0xFFFDFDFD.toInt()
         canvas.drawRoundRect(left, top, right, bottom, r, r, fillPaint)
@@ -755,6 +765,7 @@ internal class TypographyCodingRenderer {
         )
         canvas.drawRoundRect(titleStartX, pillT, titleStartX + pillW, pillT + pillH, pillH * 0.42f, pillH * 0.42f, fillPaint)
         fillPaint.shader = null
+        fillPaint.alpha = 255
 
         uiPaint.typeface = sansBold
         uiPaint.color = Color.WHITE
@@ -856,6 +867,7 @@ internal class TypographyCodingRenderer {
         )
         canvas.drawRect(left, sbY, right, bottom, fillPaint)
         fillPaint.shader = null
+        fillPaint.alpha = 255
 
         uiPaint.typeface = monoReg
         uiPaint.textSize = baseFontPx * 0.34f
@@ -892,11 +904,13 @@ internal class TypographyCodingRenderer {
         when (line.gutterMarker) {
             CodingKineticEngine.GutterMarker.BREAKPOINT_RED -> {
                 fillPaint.shader = null
+        fillPaint.alpha = 255
                 fillPaint.color = 0xFFEF4444.toInt()
                 canvas.drawCircle(markerX, markerY, baseFontPx * 0.17f, fillPaint)
             }
             CodingKineticEngine.GutterMarker.LIGHTBULB -> {
                 fillPaint.shader = null
+        fillPaint.alpha = 255
                 fillPaint.color = 0xFFF59E0B.toInt()
                 canvas.drawCircle(markerX, markerY - baseFontPx * 0.04f, baseFontPx * 0.16f, fillPaint)
                 fillPaint.color = 0xFF94A3B8.toInt()
@@ -906,6 +920,7 @@ internal class TypographyCodingRenderer {
                 val sw = baseFontPx * 0.42f
                 val swX = gutterLeft + baseFontPx * 2.45f
                 fillPaint.shader = null
+        fillPaint.alpha = 255
                 fillPaint.color = line.swatchColor
                 canvas.drawRoundRect(swX, rowY - baseFontPx * 0.56f, swX + sw, rowY - baseFontPx * 0.56f + sw, baseFontPx * 0.10f, baseFontPx * 0.10f, fillPaint)
             }
@@ -1011,6 +1026,7 @@ internal class TypographyCodingRenderer {
         )
         canvas.drawCircle(cursorX + caretW * 0.5f, (topY + botY) * 0.5f, haloR, fillPaint)
         fillPaint.shader = null
+        fillPaint.alpha = 255
 
         fillPaint.color = Gfx.withAlpha(0xFF3B5BDB.toInt(), pulse)
         canvas.drawRoundRect(cursorX + 1.5f, topY, cursorX + 1.5f + caretW, botY, caretW * 0.45f, caretW * 0.45f, fillPaint)
@@ -1052,6 +1068,7 @@ internal class TypographyCodingRenderer {
         val pillT = baselineY - baseFontPx * 0.68f
 
         fillPaint.shader = null
+        fillPaint.alpha = 255
         fillPaint.color = Gfx.withAlpha(bgCol, alpha)
         canvas.drawRoundRect(x, pillT, x + tw + padX * 2f, pillT + pillH, pillH * 0.45f, pillH * 0.45f, fillPaint)
 
@@ -1087,6 +1104,7 @@ internal class TypographyCodingRenderer {
             val cardT = baselineY - baseFontPx * 3.15f
 
             fillPaint.shader = null
+        fillPaint.alpha = 255
             fillPaint.setShadowLayer(baseFontPx * 0.55f, 0f, baseFontPx * 0.20f, Gfx.withAlpha(0xFF3B4B78.toInt(), 0.22f * alpha))
             fillPaint.color = Gfx.withAlpha(0xFAFFFFFF.toInt(), alpha)
             canvas.drawRoundRect(cardL, cardT, cardL + cardW, cardT + cardH, r, r, fillPaint)
@@ -1115,6 +1133,7 @@ internal class TypographyCodingRenderer {
             val cardT = baselineY + baseFontPx * 0.45f
 
             fillPaint.shader = null
+        fillPaint.alpha = 255
             fillPaint.setShadowLayer(baseFontPx * 0.60f, 0f, baseFontPx * 0.24f, Gfx.withAlpha(0xFF3B4B78.toInt(), 0.24f * alpha))
             fillPaint.color = Gfx.withAlpha(0xFAFFFFFF.toInt(), alpha)
             canvas.drawRoundRect(cardL, cardT, cardL + cardW, cardT + cardH, r, r, fillPaint)
@@ -1173,6 +1192,7 @@ internal class TypographyCodingRenderer {
         canvas.save()
         canvas.clipRect(left, top, right, bottom)
         fillPaint.shader = null
+        fillPaint.alpha = 255
         fillPaint.color = 0xFFF8FAFC.toInt()
         canvas.drawRect(left, top, right, bottom, fillPaint)
         fillPaint.color = 0xFFE2E8F0.toInt()
@@ -1220,6 +1240,7 @@ internal class TypographyCodingRenderer {
     ) {
         val r = height * 0.36f
         fillPaint.shader = null
+        fillPaint.alpha = 255
         fillPaint.setShadowLayer(baseFontPx * 0.75f, 0f, baseFontPx * 0.28f, 0x2B3B4B78)
         fillPaint.color = 0xEBFFFFFF.toInt()
         canvas.drawRoundRect(left, top, left + width, top + height, r, r, fillPaint)
