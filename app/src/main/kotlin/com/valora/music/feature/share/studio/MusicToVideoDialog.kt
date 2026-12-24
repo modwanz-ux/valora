@@ -950,7 +950,7 @@ fun MusicToVideoDialog(
 
                     // Pengaturan opsional Typography Coding Generatif (tanpa daftar preset)
                     if (config.visualStyle == VideoVisualStyle.TYPOGRAPHY_CODING) {
-                        StudioSectionCard("TYPOGRAPHY CODING GENERATIF") {
+                        StudioSectionCard("PENGATURAN TYPOGRAPHY CODING") {
                             TypographyCodingGenerativeSettingsCard(
                                 coding = config.codingConfig,
                                 onChange = { updated ->
@@ -2483,7 +2483,7 @@ private fun TypographyCodingGenerativeSettingsCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "Background, bahasa kode, layout editor & warna dibuat otomatis unik untuk setiap lagu.",
+                text = "Desktop Light IDE 3D dengan widget musik, syntax highlighting & kursor typing sinkron vokal.",
                 color = Color(0x99FFFFFF),
                 fontSize = 11.sp,
                 lineHeight = 15.sp,
