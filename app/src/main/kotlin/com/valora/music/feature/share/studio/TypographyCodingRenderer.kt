@@ -15,25 +15,28 @@ import android.graphics.Typeface
 import android.text.TextPaint
 import com.valora.music.feature.share.Gfx
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
- * Full-Rebuild 50-Animation Typography Coding 3D Rendering Pipeline (`v44`).
+ * VALORA Creative Generative Typography Coding Renderer (`v46`).
  *
- * Modular architecture:
- * - [CodingAnimationCatalog]: 50 distinct animation specs (10 VALORA SIGNATURE)
- * - [CodingRhythmAnalyzer]: smooth, yo-yo-free musical rhythm & pause analysis
- * - [CodingKineticEngine]: Rust AST formatting, exact vocal sync, & critically-damped spring camera
- * - [CodingEffectsEngine]: per-character, per-word, particle, holographic, glass, chromatic & NEXUS FX
- * - [TypographyCodingRenderer]: unified Android Canvas 3D renderer for Live Preview & MP4 Export
+ * Replaces all static preset catalogs with a unified procedural engine:
+ * - [CodingGenerativeEngine]: synthesizes a unique visual world per song (procedural backdrop,
+ *   programming language, editor chrome, gutter, cursor, OLED syntax palette, and kinetic DNA)
+ *   from song identity, tempo/mood analysis, Indonesian & English lyrics, and album cover color.
+ * - [CodingRhythmAnalyzer]: smooth, yo-yo-free musical rhythm & pause analysis.
+ * - [CodingKineticEngine]: multi-language AST formatting, exact vocal sync, & spring 3D camera.
+ * - [TypographyCodingRenderer]: unified Android Canvas 3D renderer for Live Preview & MP4 Export.
  */
 internal class TypographyCodingRenderer {
 
+    private val generativeEngine = CodingGenerativeEngine()
     private val rhythmAnalyzer = CodingRhythmAnalyzer()
     private val kineticEngine = CodingKineticEngine()
-    private val effectsEngine = CodingEffectsEngine()
 
     private val sharpFlags = Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -70,9 +73,8 @@ internal class TypographyCodingRenderer {
         val hf = h.toFloat()
         val minDim = min(wf, hf)
         val coding = config.codingConfig
-        val spec = CodingAnimationCatalog.byId(coding.animationId)
-        val theme = coding.syntaxTheme
         val songPosMs = ((if (config.fullSong) 0L else config.startMs) + tMs.toLong()).coerceAtLeast(0L)
+        val tSec = (songPosMs / 1000f) * coding.animSpeed.coerceIn(0.45f, 2.0f)
 
         ensureTypefaces(context, coding.font, coding.fontWeight)
         val codeFace = cachedCodeFace ?: Typeface.MONOSPACE
@@ -82,47 +84,35 @@ internal class TypographyCodingRenderer {
         val slug = buildSlug(title)
         val typeName = buildPascalType(artist.ifBlank { title })
 
-        // 1. Format synced lyrics into Rust AST code lines
-        val codeLines = kineticEngine.ensureCodeLines(syncedLines, slug)
-        val activeIdx = kineticEngine.findActiveLineIndex(codeLines, songPosMs)
-
-        // 2. Analyze musical beat, tempo, vocal energy, climax & genuine pauses
+        // 1. Analyze rhythm & tempo first so the generative world adapts to the song's true BPM
+        val quickActiveIdx = findRawActiveLineIndex(syncedLines, songPosMs)
         val rhythm = rhythmAnalyzer.analyze(
             lines = syncedLines,
-            activeIdx = activeIdx,
+            activeIdx = quickActiveIdx,
             songPosMs = songPosMs,
             beatSyncEnabled = coding.beatSyncEnabled,
             beatSyncStrength = coding.beatSyncStrength,
         )
 
-        // 3. Distinct OLED Atmosphere tailored to each effect's accent & secondary palette
-        val bgBase = blendRgb(0xFF020408.toInt(), spec.accentColor, when (spec.category) {
-            CodingAnimCategory.ULTRA_PREMIUM -> 0.11f
-            CodingAnimCategory.EXPERIMENTAL -> 0.09f
-            CodingAnimCategory.CINEMATIC -> 0.07f
-            else -> 0.05f
-        })
-        canvas.drawColor(bgBase)
-        val lighting = coding.lightingIntensity.coerceIn(0f, 1.3f)
-        if (lighting > 0.02f) {
-            val spotCore = blendRgb(0xFF0E1422.toInt(), spec.accentColor, 0.44f)
-            val secondaryCore = blendRgb(0xFF060912.toInt(), spec.secondaryColor, 0.24f)
-            val spotAlpha = ((0.50f + 0.16f * rhythm.beatPulse + 0.10f * rhythm.vocalIntensity) * lighting).coerceAtMost(0.90f)
-            bgPaint.shader = RadialGradient(
-                wf * 0.46f,
-                hf * 0.48f,
-                max(wf, hf) * 0.66f,
-                intArrayOf(
-                    Gfx.withAlpha(spotCore, spotAlpha),
-                    Gfx.withAlpha(secondaryCore, 0.48f * coding.backgroundDim.coerceIn(0.25f, 1.0f)),
-                    bgBase,
-                ),
-                floatArrayOf(0f, 0.52f, 1f),
-                Shader.TileMode.CLAMP,
-            )
-            canvas.drawRect(0f, 0f, wf, hf, bgPaint)
-            bgPaint.shader = null
-        }
+        // 2. Synthesize this song's unique Creative Generative World (cached per song)
+        val world = generativeEngine.resolveWorld(
+            title = title,
+            artist = artist,
+            songDurationMs = songDurationMs,
+            syncedLines = syncedLines,
+            coverBmp = coverBmp,
+            estimatedBpm = rhythm.estimatedBpm,
+        )
+        val pal = world.palette
+        val dna = world.dna
+
+        // 3. Format synced lyrics into this song's procedurally chosen programming language
+        val codeLines = kineticEngine.ensureCodeLines(syncedLines, slug, world.language, world.seed)
+        val activeIdx = kineticEngine.findActiveLineIndex(codeLines, songPosMs)
+
+        // 4. Render this song's unique animated procedural backdrop
+        val lighting = coding.lightingIntensity.coerceIn(0f, 1.35f)
+        generativeEngine.drawProceduralBackdrop(canvas, wf, hf, world, rhythm, tSec, lighting)
 
         // World typography metrics (adaptive for 9:16, 1:1, and 16:9)
         val baseFontPx = (minDim * 0.064f * coding.fontSizeScale.coerceIn(0.70f, 1.45f)).coerceIn(16f, 88f)
@@ -131,9 +121,9 @@ internal class TypographyCodingRenderer {
 
         textPaint.typeface = codeFace
         textPaint.textSize = baseFontPx
-        textPaint.letterSpacing = coding.letterSpacing.coerceIn(-0.04f, 0.18f)
+        textPaint.letterSpacing = 0.01f
 
-        // 4. Compute continuous sub-pixel cursor position & spring-damped 3D camera state
+        // 5. Continuous sub-pixel cursor & spring-damped 3D camera modulated by song DNA
         val typingBoost = coding.typingSpeed.coerceIn(0.5f, 2.0f)
         val cursor = if (activeIdx in codeLines.indices) {
             kineticEngine.computeContinuousCursor(codeLines[activeIdx], songPosMs, indentUnitPx, typingBoost, textPaint)
@@ -154,19 +144,19 @@ internal class TypographyCodingRenderer {
             coding = coding,
             rhythm = rhythm,
             textPaint = textPaint,
+            dna = dna,
         )
 
         val focusScreenX = wf * (0.48f + coding.lyricsOffsetX * 0.72f + coding.panelOffsetX * 0.50f)
         val focusScreenY = hf * (0.52f + coding.lyricsOffsetY * 0.72f + coding.panelOffsetY * 0.50f)
 
-        // 5. Real 3D Perspective Camera Projection modulated by effect's tilt profile
-        val tiltMul = spec.defaultCameraTilt.coerceIn(0.0f, 1.4f)
+        // 6. Real 3D Perspective Camera Projection
         canvas.save()
         camera3D.save()
         camera3D.setLocation(0f, 0f, -18f)
-        camera3D.rotateX(cam.pitch3D * tiltMul)
-        camera3D.rotateY(cam.yaw3D * tiltMul)
-        camera3D.rotateZ(-(cam.roll3D * tiltMul + coding.cameraRotationDeg * (1f - tiltMul)))
+        camera3D.rotateX(cam.pitch3D)
+        camera3D.rotateY(cam.yaw3D)
+        camera3D.rotateZ(-cam.roll3D)
         matrix3D.reset()
         camera3D.getMatrix(matrix3D)
         camera3D.restore()
@@ -180,23 +170,22 @@ internal class TypographyCodingRenderer {
         val worldRight = wf * 2.8f
         val headerRowY = -lineStepY * 1.15f
 
-        // 6. Editor Top Chrome (Tab `<slug>.rs ●` + Breadcrumb)
-        drawEditorTopChrome(
+        // 7. Editor Top Chrome tailored to this song's EditorChromeStyle
+        drawGenerativeTopChrome(
             canvas = canvas,
             left = -baseFontPx * 1.85f,
             topY = headerRowY - lineStepY * 2.35f,
-            width = wf * 1.7f,
+            width = wf * 1.75f,
             baseFontPx = baseFontPx,
             slug = slug,
-            specTitle = spec.title,
+            world = world,
+            bpm = rhythm.estimatedBpm.roundToInt(),
             monoBold = monoBold,
             monoReg = monoReg,
-            theme = theme,
-            accent = spec.accentColor,
         )
 
-        // 7. Rust Function Header (`fn <slug>() -> <Type> {`)
-        drawFunctionHeaderLine(
+        // 8. Language-authentic Function Header
+        drawLanguageHeaderLine(
             canvas = canvas,
             x = 0f,
             baselineY = headerRowY,
@@ -204,10 +193,11 @@ internal class TypographyCodingRenderer {
             typeName = typeName,
             baseFontPx = baseFontPx,
             codeFace = codeFace,
-            alpha = if (activeIdx <= 2) 0.86f else 0.34f,
+            world = world,
+            alpha = if (activeIdx <= 2) 0.88f else 0.34f,
         )
 
-        // 8. Visible Code Lines with 50-Effect Dispatch
+        // 9. Visible Code Lines with Per-Song Generative Syntax, Gutter, FX & Cursor
         val minVisibleRow = (activeIdx - 6).coerceAtLeast(0)
         val maxVisibleRow = (activeIdx + 1).coerceAtMost(codeLines.lastIndex)
         val activeLineStartMs = if (activeIdx in codeLines.indices) codeLines[activeIdx].startMs else 0L
@@ -219,73 +209,31 @@ internal class TypographyCodingRenderer {
             val isFuture = row > activeIdx
             if (isFuture && songPosMs < cl.startMs) continue
 
-            // Dynamic Indentation mode shifts rows in clear staircase nesting levels with guide lines
-            val indentDepth = if (spec.lineMode == LineAnimMode.DYNAMIC_INDENT) (row % 4) else 0
-            val dynamicIndentShift = indentDepth * baseFontPx * 1.45f
-            val lineStartX = cl.indentSpaces * indentUnitPx + dynamicIndentShift
-            if (spec.lineMode == LineAnimMode.DYNAMIC_INDENT && indentDepth > 0) {
-                for (d in 0 until indentDepth) {
-                    val gx = cl.indentSpaces * indentUnitPx + d * baseFontPx * 1.45f + baseFontPx * 0.15f
-                    fillPaint.shader = null
-                    fillPaint.color = Gfx.withAlpha(
-                        if (d % 2 == 0) spec.accentColor else spec.secondaryColor,
-                        if (isCurrent) 0.55f else 0.22f,
-                    )
-                    canvas.drawRect(gx, rowY - baseFontPx * 0.92f, gx + 2.2f, rowY + baseFontPx * 0.30f, fillPaint)
-                }
-            }
+            val lineStartX = cl.indentSpaces * indentUnitPx
 
-            // Active line borderless atmospheric highlight strip
+            // Active line atmospheric highlight strip tinted by song palette
             if (isCurrent) {
                 val barTop = rowY - baseFontPx * 0.96f
                 val barBot = rowY + baseFontPx * 0.36f
                 val panelAlpha = coding.panelAlpha.coerceIn(0.30f, 1.0f)
-                val bandTint = when {
-                    spec.wordMode == WordAnimMode.EXECUTE_PULSE -> 0xFF0D2B1E.toInt()
-                    spec.lineMode == LineAnimMode.TERMINAL_OUT -> 0xFF082414.toInt()
-                    spec.supportsGlass -> blendRgb(0xFF16243B.toInt(), spec.accentColor, 0.32f)
-                    spec.supportsHolo -> blendRgb(0xFF1B1433.toInt(), spec.secondaryColor, 0.30f)
-                    else -> blendRgb(0xFF101829.toInt(), spec.accentColor, 0.24f)
-                }
                 fillPaint.shader = LinearGradient(
                     worldLeft, barTop, worldRight, barTop,
                     intArrayOf(
-                        Gfx.withAlpha(0xFF060910.toInt(), panelAlpha * 0.65f),
-                        Gfx.withAlpha(bandTint, panelAlpha * (0.84f + 0.06f * rhythm.beatPulse)),
-                        Gfx.withAlpha(blendRgb(0xFF060910.toInt(), spec.secondaryColor, 0.14f), panelAlpha * 0.58f),
+                        Gfx.withAlpha(pal.bgDeep, panelAlpha * 0.55f),
+                        Gfx.withAlpha(pal.highlightBand, panelAlpha * (0.86f + 0.08f * rhythm.beatPulse)),
+                        Gfx.withAlpha(blendRgb(pal.bgDeep, pal.accentSecondary, 0.14f), panelAlpha * 0.50f),
                     ),
                     floatArrayOf(0f, 0.45f, 1f),
                     Shader.TileMode.CLAMP,
                 )
                 canvas.drawRect(worldLeft, barTop, worldRight, barBot, fillPaint)
                 fillPaint.shader = null
-                // Crisp colored top edge accent line so each effect style stands out immediately
-                fillPaint.color = Gfx.withAlpha(spec.accentColor, if (spec.supportsGlass || spec.wordMode == WordAnimMode.EXECUTE_PULSE) 0.58f else 0.24f)
-                canvas.drawRect(worldLeft, barTop, worldRight, barTop + (if (spec.supportsGlass) 2.2f else 1.2f), fillPaint)
+                fillPaint.color = Gfx.withAlpha(pal.accentPrimary, 0.34f + 0.20f * rhythm.beatPulse)
+                canvas.drawRect(worldLeft, barTop, worldRight, barTop + 1.5f, fillPaint)
             }
 
-            // Left line numbers & git diff gutter bar
-            val gutterX = -baseFontPx * 1.48f
-            fillPaint.color = Gfx.withAlpha(if (spec.isSignature) spec.accentColor else theme.greenColor, if (isCurrent) 0.78f else 0.24f)
-            canvas.drawRect(
-                gutterX + baseFontPx * 0.86f,
-                rowY - baseFontPx * 0.86f,
-                gutterX + baseFontPx * 0.97f,
-                rowY + baseFontPx * 0.26f,
-                fillPaint,
-            )
-            uiPaint.typeface = monoReg
-            uiPaint.textSize = baseFontPx * 0.46f
-            uiPaint.color = if (isCurrent) 0x99CCD8F4.toInt() else 0x387A8BA8
-            uiPaint.clearShadowLayer()
-            val gutterLabel = when {
-                spec.lineMode == LineAnimMode.TERMINAL_OUT -> ">_"
-                spec.wordMode == WordAnimMode.EXECUTE_PULSE && isCurrent -> "▶"
-                spec.wordMode == WordAnimMode.DEV_COMMENT -> "//"
-                spec.animId == CodingAnimId.VALORA_NEXUS && isCurrent -> "★"
-                else -> String.format("%02d", (row + 2).coerceAtMost(99))
-            }
-            canvas.drawText(gutterLabel, gutterX, rowY - baseFontPx * 0.12f, uiPaint)
+            // Generative Gutter (Decimal 01 / Hex 0x / Tilde Vim / Pipe Bar)
+            drawGenerativeGutter(canvas, row, rowY, isCurrent, baseFontPx, world, monoReg)
 
             val rowAlpha = if (isCurrent) {
                 1.0f
@@ -295,134 +243,78 @@ internal class TypographyCodingRenderer {
                     activeIdx = activeIdx,
                     activeLineStartMs = activeLineStartMs,
                     songPosMs = songPosMs,
-                    exitDurationMs = coding.exitDurationMs,
+                    exitDurationMs = dna.exitMs,
                 )
             }
             if (rowAlpha <= 0.02f) continue
 
             if (isCurrent) {
-                // Glossy vertical mirror reflection under active line
-                drawActiveLineMirrorReflection(
-                    canvas, spec, cl, songPosMs, lineStartX, rowY, baseFontPx, codeFace, coding, theme, rhythm, cursor,
-                )
-
-                // Word/Line companion overlays (Autocomplete, Selection Flow, Execution OK, Dev Diary, Split Editor, NEXUS beam)
-                effectsEngine.drawLineModeCompanion(
-                    canvas = canvas,
-                    spec = spec,
-                    line = cl,
-                    cursorX = cursor.worldX + dynamicIndentShift,
-                    lineStartX = lineStartX,
-                    baselineY = rowY,
-                    baseFontPx = baseFontPx,
-                    monoReg = monoReg,
-                    monoBold = monoBold,
-                    coding = coding,
-                    rhythm = rhythm,
-                    songPosMs = songPosMs,
-                    theme = theme,
-                )
-
-                // Per-character kinetic active line with full 50-effect FX
-                drawEffectCodeLine(
-                    canvas, spec, cl, songPosMs, lineStartX, rowY, baseFontPx, codeFace, rowAlpha, true, coding, theme, rhythm,
-                )
-
-                // Glowing continuous typing cursor (when supported by the active animation)
-                if (spec.supportsCursor) {
-                    drawGlowingTypingCursor(
-                        canvas,
-                        cursor.copy(worldX = cursor.worldX + dynamicIndentShift),
-                        rowY,
-                        baseFontPx,
-                        coding,
-                        rhythm,
-                        spec,
+                // Optional Glossy OLED Mirror Reflection from song DNA
+                if (dna.mirrorReflectionAlpha > 0.02f) {
+                    drawActiveLineMirrorReflection(
+                        canvas, cl, songPosMs, lineStartX, rowY, baseFontPx, codeFace, coding, world, rhythm,
                     )
                 }
+
+                // Active code line with per-character generative silk kinetics & optical FX
+                drawGenerativeCodeLine(
+                    canvas, cl, songPosMs, lineStartX, rowY, baseFontPx, codeFace, rowAlpha, true, coding, world, rhythm,
+                )
+
+                // Optional inline developer mood/bpm comment on right side of line
+                if (world.showInlineComments && cl.segments.isNotEmpty()) {
+                    val lastSegEnd = cl.segments.last().endMs
+                    if (songPosMs >= lastSegEnd - 120L) {
+                        val cAlpha = ((songPosMs - (lastSegEnd - 120L)) / 240f).coerceIn(0f, 0.58f)
+                        uiPaint.typeface = monoReg
+                        uiPaint.textSize = baseFontPx * 0.52f
+                        uiPaint.color = Gfx.withAlpha(pal.operatorColor, cAlpha)
+                        uiPaint.clearShadowLayer()
+                        val commentTxt = "  ${world.language.commentPrefix} ${world.mood.moodLabel.lowercase()} · ${rhythm.estimatedBpm.roundToInt()}bpm"
+                        canvas.drawText(commentTxt, cursor.worldX + baseFontPx * 0.55f, rowY - baseFontPx * 0.08f, uiPaint)
+                    }
+                }
+
+                // Generative Typing Cursor (4 distinct styles)
+                drawGenerativeCursor(canvas, cursor, rowY, baseFontPx, coding, world, rhythm, tSec)
             } else {
-                drawEffectCodeLine(
-                    canvas, spec, cl, songPosMs, lineStartX, rowY, baseFontPx, codeFace, rowAlpha, false, coding, theme, rhythm,
+                drawGenerativeCodeLine(
+                    canvas, cl, songPosMs, lineStartX, rowY, baseFontPx, codeFace, rowAlpha, false, coding, world, rhythm,
                 )
             }
         }
 
-        // 9. Bottom Cargo Terminal Strip
-        val terminalTopY = (max(activeIdx, 0) + 3.10f) * lineStepY
-        drawBottomCargoTerminal(
-            canvas, -baseFontPx * 1.85f, terminalTopY, wf * 1.75f, baseFontPx,
-            slug, (activeIdx + 2).coerceAtLeast(1), rhythm.estimatedBpm.roundToInt(), spec.title, monoBold, monoReg, theme,
-        )
-
-        canvas.restore() // end 3D perspective camera transform
-
-        // 9b. Viewport-locked signature HUD overlays so mode differences are unmistakably visible in frame
-        when {
-            spec.wordMode == WordAnimMode.EXECUTE_PULSE -> {
-                val activeLine = if (activeIdx in codeLines.indices) codeLines[activeIdx] else null
-                val prog = if (activeLine != null) {
-                    ((songPosMs - activeLine.startMs).toFloat() / (activeLine.endMs - activeLine.startMs).coerceAtLeast(300L)).coerceIn(0f, 1f)
-                } else 0f
-                val pillW = minDim * 0.34f
-                val pillH = minDim * 0.068f
-                val px = wf - pillW - minDim * 0.045f
-                val py = minDim * 0.045f
-                fillPaint.shader = null
-                fillPaint.color = 0xCC062216.toInt()
-                canvas.drawRoundRect(px, py, px + pillW, py + pillH, pillH * 0.5f, pillH * 0.5f, fillPaint)
-                fillPaint.color = 0xFF4ADE80.toInt()
-                canvas.drawRoundRect(px, py + pillH - 3f, px + pillW * prog, py + pillH, 2f, 2f, fillPaint)
-                uiPaint.typeface = monoBold
-                uiPaint.textSize = pillH * 0.44f
-                uiPaint.color = 0xFF4ADE80.toInt()
-                canvas.drawText(if (prog > 0.85f) "✓ EXECUTED OK" else "▶ EXEC ${(prog * 100).roundToInt()}%", px + pillH * 0.38f, py + pillH * 0.64f, uiPaint)
-            }
-            spec.lineMode == LineAnimMode.INFINITE_SCROLL -> {
-                // Smooth moving vertical scroll-track indicator on right edge
-                val trackX = wf - minDim * 0.032f
-                val trackTop = hf * 0.14f
-                val trackH = hf * 0.72f
-                fillPaint.shader = null
-                fillPaint.color = 0x26FFFFFF
-                canvas.drawRoundRect(trackX, trackTop, trackX + 4f, trackTop + trackH, 2f, 2f, fillPaint)
-                val scrollFrac = if (codeLines.isNotEmpty()) activeIdx.coerceAtLeast(0).toFloat() / codeLines.lastIndex.coerceAtLeast(1) else 0f
-                val thumbH = trackH * 0.22f
-                val thumbY = trackTop + (trackH - thumbH) * scrollFrac
-                fillPaint.color = spec.accentColor
-                canvas.drawRoundRect(trackX - 1f, thumbY, trackX + 5f, thumbY + thumbH, 3f, 3f, fillPaint)
-            }
-            spec.lineMode == LineAnimMode.DYNAMIC_INDENT -> {
-                val badgeX = minDim * 0.045f
-                val badgeY = minDim * 0.045f
-                uiPaint.typeface = monoBold
-                uiPaint.textSize = minDim * 0.030f
-                uiPaint.color = Gfx.withAlpha(spec.accentColor, 0.90f)
-                canvas.drawText("INDENT LVL ${(activeIdx.coerceAtLeast(0) % 4) + 1}", badgeX, badgeY + minDim * 0.028f, uiPaint)
-            }
-            spec.animId == CodingAnimId.VALORA_NEXUS -> {
-                val badgeX = minDim * 0.045f
-                val badgeY = minDim * 0.045f
-                uiPaint.typeface = monoBold
-                uiPaint.textSize = minDim * 0.028f
-                uiPaint.color = 0xFFFACC15.toInt()
-                canvas.drawText("★ VALORA NEXUS", badgeX, badgeY + minDim * 0.028f, uiPaint)
-            }
+        // 10. Optional Bottom Terminal / Status Strip tailored to this song's language & chrome
+        if (world.showBottomTerminal) {
+            val terminalTopY = (max(activeIdx, 0) + 3.05f) * lineStepY
+            drawGenerativeBottomTerminal(
+                canvas = canvas,
+                left = -baseFontPx * 1.85f,
+                topY = terminalTopY,
+                width = wf * 1.75f,
+                baseFontPx = baseFontPx,
+                slug = slug,
+                activeRowNum = (activeIdx + 2).coerceAtLeast(1),
+                bpm = rhythm.estimatedBpm.roundToInt(),
+                world = world,
+                monoBold = monoBold,
+                monoReg = monoReg,
+            )
         }
 
-        // 10. Subtle Corner Metadata Overlay (respects manual Title/Artist X-Y offsets)
-        if (abs(coding.titleOffsetX) > 0.005f || abs(coding.titleOffsetY) > 0.005f ||
-            abs(coding.artistOffsetX) > 0.005f || abs(coding.artistOffsetY) > 0.005f
-        ) {
-            drawFloatingTrackMeta(canvas, wf, hf, minDim, title, artist, coding, monoBold, monoReg)
+        canvas.restore() // End 3D perspective camera transform
+
+        // 11. Subtle Viewport-Locked Ambient Dust / Floating Hint (varies per song)
+        if (dna.stardustStrength > 0.05f && lighting > 0.05f) {
+            drawAmbientStardust(canvas, wf, hf, minDim, world, rhythm, tSec, lighting)
         }
 
-        // 11. Cinematic Studio Edge Vignette
-        drawStudioVignette(canvas, wf, hf, lighting)
+        // 12. Cinematic Studio Edge Vignette
+        drawStudioVignette(canvas, wf, hf, lighting, pal.bgDeep)
     }
 
-    private fun drawEffectCodeLine(
+    private fun drawGenerativeCodeLine(
         canvas: Canvas,
-        spec: CodingAnimSpec,
         line: CodingKineticEngine.CodeLine,
         songPosMs: Long,
         startX: Float,
@@ -432,96 +324,106 @@ internal class TypographyCodingRenderer {
         rowAlpha: Float,
         liveTyping: Boolean,
         coding: TypographyCodingConfig,
-        theme: CodingSyntaxTheme,
+        world: CodingGenerativeEngine.GenerativeCodingWorld,
         rhythm: CodingRhythmAnalyzer.RhythmFrame,
     ) {
         textPaint.typeface = codeFace
         textPaint.textSize = baseFontPx
-        textPaint.letterSpacing = coding.letterSpacing.coerceIn(-0.04f, 0.18f)
+        textPaint.letterSpacing = 0.01f
+        val pal = world.palette
+        val dna = world.dna
         val glowStrength = coding.glowIntensity.coerceIn(0f, 1.2f)
         val baseGlowR = (baseFontPx * 0.30f * glowStrength).coerceAtMost(24f)
 
         var x = startX
-        var globalIdx = line.lineIndex * 40
         for (i in line.segments.indices) {
             val seg = line.segments[i]
             if (liveTyping && songPosMs < seg.startMs) break
 
             val isCurrentSeg = liveTyping && (i == line.segments.lastIndex || songPosMs < line.segments[i + 1].startMs)
-            val segBaseColor = resolveSegmentColor(seg, isCurrentSeg, coding, theme)
+            val segBaseColor = resolveGenerativeSegmentColor(seg, pal)
             val segStartX = x
             val len = seg.text.length
             var visibleWidth = 0f
 
+            // Optional frosted glass pill behind the active singing word
+            if (isCurrentSeg && dna.glassPillStrength > 0.05f && seg.text.length >= 2) {
+                val segW = textPaint.measureText(seg.text)
+                val padX = baseFontPx * 0.16f
+                fillPaint.shader = null
+                fillPaint.color = Gfx.withAlpha(pal.accentPrimary, dna.glassPillStrength * 0.22f * rowAlpha)
+                canvas.drawRoundRect(
+                    segStartX - padX,
+                    baselineY - baseFontPx * 0.88f,
+                    segStartX + segW + padX,
+                    baselineY + baseFontPx * 0.22f,
+                    baseFontPx * 0.18f,
+                    baseFontPx * 0.18f,
+                    fillPaint,
+                )
+            }
+
             for (c in 0 until len) {
-                val g = effectsEngine.evaluateSpecialGlyph(
-                    spec = spec,
+                val g = kineticEngine.evaluateGlyphMotion(
                     seg = seg,
-                    charIdx = c,
+                    charIndex = c,
                     totalChars = len,
-                    globalCharIdx = globalIdx++,
                     isCurrentSeg = isCurrentSeg,
                     songPosMs = songPosMs,
                     baseFontPx = baseFontPx,
                     coding = coding,
                     rhythm = rhythm,
                     liveTyping = liveTyping,
-                    lineEndMs = line.endMs,
+                    dna = dna,
                 )
                 val chW = textPaint.measureText(seg.text, c, c + 1)
                 if (g.alpha <= 0.01f) break
 
                 val glyphAlpha = (g.alpha * rowAlpha).coerceIn(0f, 1f)
-                val tinted = g.tintColor?.let { blendRgb(segBaseColor, it, 0.62f) } ?: segBaseColor
-                val glyphColor = blendRgb(tinted, Color.WHITE, g.flareMix)
-
+                val glyphColor = blendRgb(segBaseColor, Color.WHITE, g.flareMix)
                 val cx = x + g.offsetX
                 val cy = baselineY + g.offsetY
 
-                // Draw optical extras (ghosts, chromatic RGB split, neon trace, glass pill, particles)
-                effectsEngine.drawGlyphOpticalExtras(
-                    canvas, spec, seg.text, c, globalIdx, cx, cy, chW, baseFontPx,
-                    glyphColor, g, textPaint, coding, rhythm, songPosMs, liveTyping,
-                )
+                // Optional Ghost Echo trail on active line
+                if (isCurrentSeg && dna.ghostEchoStrength > 0.04f && g.flareMix > 0.05f) {
+                    textPaint.clearShadowLayer()
+                    textPaint.color = Gfx.withAlpha(pal.accentSecondary, glyphAlpha * dna.ghostEchoStrength * g.flareMix)
+                    canvas.drawText(seg.text, c, c + 1, cx - baseFontPx * 0.06f, cy - baseFontPx * 0.05f, textPaint)
+                }
 
-                if (g.outlineOnlyMix < 0.92f) {
-                    val fillAlpha = (glyphAlpha * (1f - g.outlineOnlyMix * 0.85f)).coerceIn(0f, 1f)
-                    textPaint.style = Paint.Style.FILL
-                    textPaint.color = Gfx.withAlpha(glyphColor, fillAlpha)
-                    if (baseGlowR > 0.7f && fillAlpha > 0.12f) {
-                        val gRad = baseGlowR * (if (isCurrentSeg) 1.0f + 0.35f * g.flareMix else 0.65f)
-                        val gAlpha = ((if (isCurrentSeg) 0.76f else 0.36f) + 0.22f * g.flareMix) * glowStrength * fillAlpha
-                        textPaint.setShadowLayer(
-                            (gRad + g.blurPx * 0.6f).coerceAtMost(26f),
-                            0f,
-                            baseFontPx * 0.04f * coding.shadowIntensity,
-                            Gfx.withAlpha(glyphColor, gAlpha.coerceIn(0f, 0.92f)),
-                        )
-                    } else {
-                        textPaint.clearShadowLayer()
-                    }
+                // Optional subtle Chromatic Beat Split on strong beat pulses
+                if (isCurrentSeg && dna.chromaticBeatStrength > 0.08f && rhythm.beatPulse > 0.35f) {
+                    val splitDx = baseFontPx * 0.032f * rhythm.beatPulse * dna.chromaticBeatStrength
+                    textPaint.clearShadowLayer()
+                    textPaint.color = Gfx.withAlpha(pal.accentPrimary, glyphAlpha * 0.36f)
+                    canvas.drawText(seg.text, c, c + 1, cx - splitDx, cy, textPaint)
+                    textPaint.color = Gfx.withAlpha(pal.accentSecondary, glyphAlpha * 0.36f)
+                    canvas.drawText(seg.text, c, c + 1, cx + splitDx, cy, textPaint)
+                }
 
-                    val needsTransform = abs(g.scaleX - 1f) > 0.005f || abs(g.scaleY - 1f) > 0.005f ||
-                        abs(g.rotationDeg) > 0.2f || g.clipFrac < 0.99f
-                    if (needsTransform) {
-                        canvas.save()
-                        if (g.clipFrac < 0.99f) {
-                            val top = cy - baseFontPx * 0.95f
-                            val bot = cy + baseFontPx * 0.25f
-                            val hClip = (bot - top) * g.clipFrac
-                            canvas.clipRect(cx - 4f, bot - hClip, cx + chW + 4f, bot + 4f)
-                        }
-                        if (abs(g.rotationDeg) > 0.2f) {
-                            canvas.rotate(g.rotationDeg, cx + chW * 0.5f, cy - baseFontPx * 0.34f)
-                        }
-                        if (abs(g.scaleX - 1f) > 0.005f || abs(g.scaleY - 1f) > 0.005f) {
-                            canvas.scale(g.scaleX, g.scaleY, cx + chW * 0.5f, cy - baseFontPx * 0.34f)
-                        }
-                        canvas.drawText(seg.text, c, c + 1, cx, cy, textPaint)
-                        canvas.restore()
-                    } else {
-                        canvas.drawText(seg.text, c, c + 1, cx, cy, textPaint)
-                    }
+                // Main crisp OLED glyph
+                textPaint.style = Paint.Style.FILL
+                textPaint.color = Gfx.withAlpha(glyphColor, glyphAlpha)
+                if (baseGlowR > 0.7f && glyphAlpha > 0.12f) {
+                    val gRad = baseGlowR * (if (isCurrentSeg) 1.0f + 0.35f * g.flareMix else 0.62f)
+                    val gAlpha = ((if (isCurrentSeg) 0.74f else 0.34f) + 0.22f * g.flareMix) * glowStrength * glyphAlpha
+                    textPaint.setShadowLayer(
+                        gRad.coerceAtMost(24f),
+                        0f,
+                        baseFontPx * 0.03f,
+                        Gfx.withAlpha(glyphColor, gAlpha.coerceIn(0f, 0.90f)),
+                    )
+                } else {
+                    textPaint.clearShadowLayer()
+                }
+
+                if (abs(g.scale - 1f) > 0.004f) {
+                    canvas.save()
+                    canvas.scale(g.scale, g.scale, cx + chW * 0.5f, cy - baseFontPx * 0.34f)
+                    canvas.drawText(seg.text, c, c + 1, cx, cy, textPaint)
+                    canvas.restore()
+                } else {
+                    canvas.drawText(seg.text, c, c + 1, cx, cy, textPaint)
                 }
 
                 x += chW
@@ -531,7 +433,7 @@ internal class TypographyCodingRenderer {
             if (seg.isError && visibleWidth > 6f) {
                 drawWavyErrorSquiggle(
                     canvas, segStartX, baselineY + baseFontPx * 0.14f, visibleWidth,
-                    Gfx.withAlpha(0xFFFF2E4C.toInt(), rowAlpha * 0.92f), baseFontPx,
+                    Gfx.withAlpha(pal.errorColor, rowAlpha * 0.92f), baseFontPx,
                 )
             }
         }
@@ -540,7 +442,6 @@ internal class TypographyCodingRenderer {
 
     private fun drawActiveLineMirrorReflection(
         canvas: Canvas,
-        spec: CodingAnimSpec,
         line: CodingKineticEngine.CodeLine,
         songPosMs: Long,
         startX: Float,
@@ -548,25 +449,26 @@ internal class TypographyCodingRenderer {
         baseFontPx: Float,
         codeFace: Typeface,
         coding: TypographyCodingConfig,
-        theme: CodingSyntaxTheme,
+        world: CodingGenerativeEngine.GenerativeCodingWorld,
         rhythm: CodingRhythmAnalyzer.RhythmFrame,
-        cursor: CodingKineticEngine.CursorSnapshot,
     ) {
-        val reflectAlpha = (0.18f + 0.11f * coding.glowIntensity.coerceIn(0f, 1f)).coerceIn(0.10f, 0.30f)
+        val reflectAlpha = (world.dna.mirrorReflectionAlpha * (0.75f + 0.35f * coding.glowIntensity.coerceIn(0f, 1f)))
+            .coerceIn(0.08f, 0.28f)
         val mirrorAxisY = baselineY + baseFontPx * 0.28f
 
         canvas.save()
         canvas.translate(0f, mirrorAxisY)
         canvas.scale(1f, -0.78f)
         canvas.translate(0f, -baselineY)
-        drawEffectCodeLine(
-            canvas, spec, line, songPosMs, startX, baselineY, baseFontPx, codeFace, reflectAlpha, true, coding, theme, rhythm,
+        drawGenerativeCodeLine(
+            canvas, line, songPosMs, startX, baselineY, baseFontPx, codeFace, reflectAlpha, true, coding, world, rhythm,
         )
         canvas.restore()
 
+        val fadeCol = world.palette.bgDeep
         fillPaint.shader = LinearGradient(
             0f, mirrorAxisY, 0f, mirrorAxisY + baseFontPx * 0.96f,
-            intArrayOf(0x26010205, 0xCC010205.toInt(), 0xFF010205.toInt()),
+            intArrayOf(Gfx.withAlpha(fadeCol, 0.15f), Gfx.withAlpha(fadeCol, 0.80f), fadeCol),
             floatArrayOf(0f, 0.56f, 1f),
             Shader.TileMode.CLAMP,
         )
@@ -574,47 +476,343 @@ internal class TypographyCodingRenderer {
         fillPaint.shader = null
     }
 
-    private fun drawGlowingTypingCursor(
+    private fun drawGenerativeGutter(
+        canvas: Canvas,
+        row: Int,
+        rowY: Float,
+        isCurrent: Boolean,
+        baseFontPx: Float,
+        world: CodingGenerativeEngine.GenerativeCodingWorld,
+        monoReg: Typeface,
+    ) {
+        val pal = world.palette
+        val gutterX = -baseFontPx * 1.48f
+
+        // Accent gutter bar
+        fillPaint.shader = null
+        fillPaint.color = Gfx.withAlpha(
+            if (isCurrent) pal.accentPrimary else pal.accentSecondary,
+            if (isCurrent) 0.84f else 0.22f,
+        )
+        val barW = if (world.gutter == CodingGenerativeEngine.GutterStyle.PIPE_BAR) baseFontPx * 0.14f else baseFontPx * 0.09f
+        canvas.drawRect(
+            gutterX + baseFontPx * 0.86f,
+            rowY - baseFontPx * 0.86f,
+            gutterX + baseFontPx * 0.86f + barW,
+            rowY + baseFontPx * 0.26f,
+            fillPaint,
+        )
+
+        uiPaint.typeface = monoReg
+        uiPaint.textSize = baseFontPx * 0.44f
+        uiPaint.color = if (isCurrent) Gfx.withAlpha(pal.cursorColor, 0.78f) else 0x387A8BA8
+        uiPaint.clearShadowLayer()
+        val label = when (world.gutter) {
+            CodingGenerativeEngine.GutterStyle.DECIMAL_01 -> String.format("%02d", (row + 2).coerceAtMost(99))
+            CodingGenerativeEngine.GutterStyle.HEX_0X -> String.format("0x%02X", (row + 2).coerceAtMost(255))
+            CodingGenerativeEngine.GutterStyle.TILDE_VIM -> if (isCurrent) "▶" else "~"
+            CodingGenerativeEngine.GutterStyle.PIPE_BAR -> if (isCurrent) "│${row + 1}" else "│"
+        }
+        canvas.drawText(label, gutterX, rowY - baseFontPx * 0.12f, uiPaint)
+    }
+
+    private fun drawGenerativeCursor(
         canvas: Canvas,
         cursor: CodingKineticEngine.CursorSnapshot,
         baselineY: Float,
         baseFontPx: Float,
         coding: TypographyCodingConfig,
+        world: CodingGenerativeEngine.GenerativeCodingWorld,
         rhythm: CodingRhythmAnalyzer.RhythmFrame,
-        spec: CodingAnimSpec,
+        tSec: Float,
     ) {
-        val cursorColor = when {
-            cursor.isError -> 0xFFFF3855.toInt()
-            spec.animId == CodingAnimId.VALORA_NEXUS -> blendRgb(Color.WHITE, spec.accentColor, 0.35f)
-            else -> Color.WHITE
-        }
-        val pipeW = max(3f, baseFontPx * 0.092f)
+        val pal = world.palette
+        val cursorColor = if (cursor.isError) pal.errorColor else pal.cursorColor
         val topY = baselineY - baseFontPx * 0.88f
         val botY = baselineY + baseFontPx * 0.18f
-
-        if (cursor.jumpTrailDx > 2f) {
-            fillPaint.shader = null
-            for (g in 1..4) {
-                val gx = cursor.worldX - cursor.jumpTrailDx * (g * 0.25f)
-                val ga = (0.34f - g * 0.075f).coerceAtLeast(0.04f)
-                fillPaint.color = Gfx.withAlpha(cursorColor, ga)
-                canvas.drawRoundRect(gx, topY, gx + pipeW, botY, pipeW * 0.4f, pipeW * 0.4f, fillPaint)
-            }
-        }
-
         val glowStrength = (0.48f + 0.52f * coding.glowIntensity.coerceIn(0f, 1f)) * (1f + 0.20f * rhythm.beatPulse)
-        val haloR = baseFontPx * (0.80f + 0.14f * rhythm.beatPulse)
+
+        // Halo glow behind cursor
+        val haloR = baseFontPx * (0.78f + 0.14f * rhythm.beatPulse)
         fillPaint.shader = RadialGradient(
-            cursor.worldX + pipeW * 0.5f, (topY + botY) * 0.5f, haloR,
-            intArrayOf(Gfx.withAlpha(cursorColor, (0.56f * glowStrength).coerceAtMost(0.86f)), Color.TRANSPARENT),
+            cursor.worldX + baseFontPx * 0.10f, (topY + botY) * 0.5f, haloR,
+            intArrayOf(Gfx.withAlpha(cursorColor, (0.52f * glowStrength).coerceAtMost(0.84f)), Color.TRANSPARENT),
             floatArrayOf(0f, 1f),
             Shader.TileMode.CLAMP,
         )
-        canvas.drawCircle(cursor.worldX + pipeW * 0.5f, (topY + botY) * 0.5f, haloR, fillPaint)
+        canvas.drawCircle(cursor.worldX + baseFontPx * 0.10f, (topY + botY) * 0.5f, haloR, fillPaint)
         fillPaint.shader = null
 
-        fillPaint.color = cursorColor
-        canvas.drawRoundRect(cursor.worldX + 2f, topY, cursor.worldX + 2f + pipeW, botY, pipeW * 0.45f, pipeW * 0.45f, fillPaint)
+        val pulseAlpha = 0.78f + 0.22f * (sin(tSec * 6.5f) * 0.5f + 0.5f)
+
+        when (world.dna.cursorStyle) {
+            CodingGenerativeEngine.CursorStyle.GLOW_BAR -> {
+                val pipeW = max(3f, baseFontPx * 0.092f)
+                if (cursor.jumpTrailDx > 2f) {
+                    for (g in 1..4) {
+                        val gx = cursor.worldX - cursor.jumpTrailDx * (g * 0.25f)
+                        fillPaint.color = Gfx.withAlpha(cursorColor, (0.32f - g * 0.07f).coerceAtLeast(0.04f))
+                        canvas.drawRoundRect(gx, topY, gx + pipeW, botY, pipeW * 0.4f, pipeW * 0.4f, fillPaint)
+                    }
+                }
+                fillPaint.color = Gfx.withAlpha(cursorColor, pulseAlpha)
+                canvas.drawRoundRect(cursor.worldX + 2f, topY, cursor.worldX + 2f + pipeW, botY, pipeW * 0.45f, pipeW * 0.45f, fillPaint)
+            }
+
+            CodingGenerativeEngine.CursorStyle.SOFT_BLOCK -> {
+                val blockW = baseFontPx * 0.48f
+                fillPaint.color = Gfx.withAlpha(pal.accentPrimary, 0.34f * pulseAlpha)
+                canvas.drawRoundRect(cursor.worldX + 2f, topY, cursor.worldX + 2f + blockW, botY, baseFontPx * 0.10f, baseFontPx * 0.10f, fillPaint)
+                strokePaint.color = Gfx.withAlpha(cursorColor, 0.88f * pulseAlpha)
+                strokePaint.strokeWidth = max(1.6f, baseFontPx * 0.04f)
+                canvas.drawRoundRect(cursor.worldX + 2f, topY, cursor.worldX + 2f + blockW, botY, baseFontPx * 0.10f, baseFontPx * 0.10f, strokePaint)
+            }
+
+            CodingGenerativeEngine.CursorStyle.NEON_UNDERLINE -> {
+                val uW = baseFontPx * 0.54f
+                val uH = max(3f, baseFontPx * 0.095f)
+                fillPaint.color = Gfx.withAlpha(cursorColor, pulseAlpha)
+                canvas.drawRoundRect(cursor.worldX + 2f, botY - uH, cursor.worldX + 2f + uW, botY + 1f, uH * 0.5f, uH * 0.5f, fillPaint)
+            }
+
+            CodingGenerativeEngine.CursorStyle.LASER_BEAM -> {
+                val pipeW = max(2.6f, baseFontPx * 0.075f)
+                // Vertical subtle laser accent extending slightly above & below line
+                fillPaint.shader = LinearGradient(
+                    cursor.worldX, topY - baseFontPx * 0.45f, cursor.worldX, botY + baseFontPx * 0.45f,
+                    intArrayOf(Color.TRANSPARENT, Gfx.withAlpha(pal.accentPrimary, 0.90f), Color.TRANSPARENT),
+                    floatArrayOf(0f, 0.5f, 1f),
+                    Shader.TileMode.CLAMP,
+                )
+                canvas.drawRect(cursor.worldX + 2f, topY - baseFontPx * 0.45f, cursor.worldX + 2f + pipeW, botY + baseFontPx * 0.45f, fillPaint)
+                fillPaint.shader = null
+                fillPaint.color = Color.WHITE
+                canvas.drawRoundRect(cursor.worldX + 2f, topY, cursor.worldX + 2f + pipeW, botY, pipeW * 0.4f, pipeW * 0.4f, fillPaint)
+            }
+        }
+    }
+
+    private fun drawGenerativeTopChrome(
+        canvas: Canvas,
+        left: Float,
+        topY: Float,
+        width: Float,
+        baseFontPx: Float,
+        slug: String,
+        world: CodingGenerativeEngine.GenerativeCodingWorld,
+        bpm: Int,
+        monoBold: Typeface,
+        monoReg: Typeface,
+    ) {
+        val pal = world.palette
+        val lang = world.language
+        val tabH = baseFontPx * 0.96f
+        val font = baseFontPx * 0.38f
+        uiPaint.clearShadowLayer()
+        uiPaint.textSize = font
+
+        when (world.chrome) {
+            CodingGenerativeEngine.EditorChromeStyle.MAC_GLASS_WINDOW -> {
+                fillPaint.shader = null
+                fillPaint.color = Gfx.withAlpha(pal.bgMid, 0.84f)
+                canvas.drawRoundRect(left, topY, left + width, topY + tabH, font * 0.7f, font * 0.7f, fillPaint)
+                // macOS traffic-light dots
+                val dotY = topY + tabH * 0.50f
+                val dotR = font * 0.32f
+                val dotStart = left + font * 1.4f
+                fillPaint.color = 0xFFFF5F56.toInt()
+                canvas.drawCircle(dotStart, dotY, dotR, fillPaint)
+                fillPaint.color = 0xFFFFBD2E.toInt()
+                canvas.drawCircle(dotStart + dotR * 3.1f, dotY, dotR, fillPaint)
+                fillPaint.color = 0xFF27C93F.toInt()
+                canvas.drawCircle(dotStart + dotR * 6.2f, dotY, dotR, fillPaint)
+
+                uiPaint.typeface = monoBold
+                uiPaint.color = 0xDDFFFFFF.toInt()
+                canvas.drawText("$slug.${lang.ext}", dotStart + dotR * 10.5f, topY + tabH * 0.65f, uiPaint)
+            }
+
+            CodingGenerativeEngine.EditorChromeStyle.VSCODE_TABS -> {
+                fillPaint.shader = null
+                fillPaint.color = Gfx.withAlpha(pal.bgDeep, 0.88f)
+                canvas.drawRect(left, topY, left + width, topY + tabH, fillPaint)
+                val activeTabW = font * (slug.length + lang.ext.length + 5.2f)
+                fillPaint.color = Gfx.withAlpha(pal.highlightBand, 0.92f)
+                canvas.drawRect(left, topY, left + activeTabW, topY + tabH, fillPaint)
+                fillPaint.color = pal.accentPrimary
+                canvas.drawRect(left, topY, left + activeTabW, topY + 2.4f, fillPaint)
+
+                uiPaint.typeface = monoBold
+                uiPaint.color = 0xEEFFFFFF.toInt()
+                canvas.drawText("$slug.${lang.ext}", left + font * 1.3f, topY + tabH * 0.65f, uiPaint)
+
+                uiPaint.typeface = monoReg
+                uiPaint.color = 0x66B0C4DE
+                canvas.drawText("audio.${lang.ext}    lyrics.lrc", left + activeTabW + font * 1.4f, topY + tabH * 0.65f, uiPaint)
+            }
+
+            CodingGenerativeEngine.EditorChromeStyle.NEOVIM_STATUSLINE -> {
+                fillPaint.shader = null
+                fillPaint.color = Gfx.withAlpha(pal.bgMid, 0.85f)
+                canvas.drawRect(left, topY, left + width, topY + tabH * 0.88f, fillPaint)
+                val badgeW = font * 5.6f
+                fillPaint.color = pal.accentPrimary
+                canvas.drawRect(left, topY, left + badgeW, topY + tabH * 0.88f, fillPaint)
+                uiPaint.typeface = monoBold
+                uiPaint.color = pal.bgDeep
+                canvas.drawText("INSERT", left + font * 0.85f, topY + tabH * 0.58f, uiPaint)
+
+                uiPaint.color = 0xDDFFFFFF.toInt()
+                canvas.drawText("  $slug.${lang.ext}  [utf-8 · ${lang.displayName} · ${bpm}bpm]", left + badgeW + font * 0.6f, topY + tabH * 0.58f, uiPaint)
+            }
+
+            CodingGenerativeEngine.EditorChromeStyle.TERMINAL_MINIMAL -> {
+                uiPaint.typeface = monoBold
+                uiPaint.color = Gfx.withAlpha(pal.accentPrimary, 0.86f)
+                canvas.drawText("❯ valora@${slug}", left + font * 1.2f, topY + tabH * 0.64f, uiPaint)
+                val pw = uiPaint.measureText("❯ valora@${slug}")
+                uiPaint.typeface = monoReg
+                uiPaint.color = 0xAAFFFFFF.toInt()
+                canvas.drawText("  ${lang.runCmd}", left + font * 1.2f + pw, topY + tabH * 0.64f, uiPaint)
+            }
+
+            CodingGenerativeEngine.EditorChromeStyle.BORDERLESS_MACRO_OLED -> {
+                uiPaint.typeface = monoReg
+                uiPaint.color = Gfx.withAlpha(pal.accentPrimary, 0.65f)
+                canvas.drawText("src / $slug.${lang.ext}  ·  ${world.summaryBadge}", left + font * 1.2f, topY + tabH * 0.68f, uiPaint)
+            }
+        }
+    }
+
+    private fun drawLanguageHeaderLine(
+        canvas: Canvas,
+        x: Float,
+        baselineY: Float,
+        slug: String,
+        typeName: String,
+        baseFontPx: Float,
+        codeFace: Typeface,
+        world: CodingGenerativeEngine.GenerativeCodingWorld,
+        alpha: Float,
+    ) {
+        val pal = world.palette
+        val lang = world.language
+        textPaint.typeface = codeFace
+        textPaint.textSize = baseFontPx * 0.94f
+        textPaint.clearShadowLayer()
+
+        val parts: List<Pair<String, Int>> = when (lang) {
+            CodingGenerativeEngine.CodeLanguage.PYTHON -> listOf(
+                "${lang.fnKeyword} " to pal.keywordColor,
+                slug to pal.functionColor,
+                "() -> " to pal.operatorColor,
+                typeName to pal.typeColor,
+                ":" to pal.operatorColor,
+            )
+            CodingGenerativeEngine.CodeLanguage.ELIXIR -> listOf(
+                "${lang.fnKeyword} " to pal.keywordColor,
+                slug to pal.functionColor,
+                "() " to pal.operatorColor,
+                "do" to pal.keywordColor,
+            )
+            CodingGenerativeEngine.CodeLanguage.GO -> listOf(
+                "${lang.fnKeyword} " to pal.keywordColor,
+                slug to pal.functionColor,
+                "() " to pal.operatorColor,
+                typeName to pal.typeColor,
+                " {" to pal.operatorColor,
+            )
+            CodingGenerativeEngine.CodeLanguage.GLSL -> listOf(
+                "${lang.fnKeyword} " to pal.typeColor,
+                slug to pal.functionColor,
+                "(float t) {" to pal.operatorColor,
+            )
+            else -> listOf(
+                "${lang.fnKeyword} " to pal.keywordColor,
+                slug to pal.functionColor,
+                "() -> " to pal.operatorColor,
+                typeName to pal.typeColor,
+                " {" to pal.operatorColor,
+            )
+        }
+
+        var cx = x
+        for ((str, col) in parts) {
+            textPaint.color = Gfx.withAlpha(col, alpha)
+            canvas.drawText(str, cx, baselineY, textPaint)
+            cx += textPaint.measureText(str)
+        }
+    }
+
+    private fun drawGenerativeBottomTerminal(
+        canvas: Canvas,
+        left: Float,
+        topY: Float,
+        width: Float,
+        baseFontPx: Float,
+        slug: String,
+        activeRowNum: Int,
+        bpm: Int,
+        world: CodingGenerativeEngine.GenerativeCodingWorld,
+        monoBold: Typeface,
+        monoReg: Typeface,
+    ) {
+        val pal = world.palette
+        val lang = world.language
+        val font = baseFontPx * 0.35f
+        fillPaint.shader = null
+        fillPaint.color = Gfx.withAlpha(pal.bgDeep, 0.82f)
+        canvas.drawRect(left, topY, left + width, topY + baseFontPx * 3.4f, fillPaint)
+        fillPaint.color = Gfx.withAlpha(pal.accentPrimary, 0.24f)
+        canvas.drawRect(left, topY, left + width, topY + 1.4f, fillPaint)
+
+        uiPaint.clearShadowLayer()
+        uiPaint.textSize = font
+        uiPaint.typeface = monoBold
+        uiPaint.color = 0xCCFFFFFF.toInt()
+        canvas.drawText("TERMINAL", left + font * 1.4f, topY + font * 1.5f, uiPaint)
+        uiPaint.typeface = monoReg
+        uiPaint.color = Gfx.withAlpha(pal.accentPrimary, 0.72f)
+        canvas.drawText("   ${world.summaryBadge}   ·   ${bpm} BPM", left + font * 7.8f, topY + font * 1.5f, uiPaint)
+
+        val cmdY = topY + font * 3.2f
+        uiPaint.color = Gfx.withAlpha(pal.typeColor, 0.80f)
+        val prompt = "valora/$slug $ "
+        canvas.drawText(prompt, left + font * 1.4f, cmdY, uiPaint)
+        val promptW = uiPaint.measureText(prompt)
+        uiPaint.color = 0xB8FFFFFF.toInt()
+        canvas.drawText(lang.runCmd, left + font * 1.4f + promptW, cmdY, uiPaint)
+
+        uiPaint.color = 0x8094A8C8.toInt()
+        canvas.drawText("   Streaming src/$slug.${lang.ext}:$activeRowNum — generative sync active", left + font * 1.4f, cmdY + font * 1.5f, uiPaint)
+    }
+
+    private fun drawAmbientStardust(
+        canvas: Canvas,
+        wf: Float,
+        hf: Float,
+        minDim: Float,
+        world: CodingGenerativeEngine.GenerativeCodingWorld,
+        rhythm: CodingRhythmAnalyzer.RhythmFrame,
+        tSec: Float,
+        lighting: Float,
+    ) {
+        val count = 14
+        val strength = world.dna.stardustStrength * lighting
+        for (i in 0 until count) {
+            val h1 = fract(sin((i + 1) * 12.9898f + (world.seed and 0xFF).toFloat()) * 43758.545f)
+            val h2 = fract(sin((i + 1) * 78.233f + ((world.seed ushr 8) and 0xFF).toFloat()) * 24634.634f)
+            val px = wf * h1 + sin(tSec * (0.45f + h2 * 0.6f) + i) * minDim * 0.04f
+            val py = (hf * h2 - tSec * (14f + h1 * 22f) + hf * 12f) % hf
+            val r = max(1.2f, minDim * (0.0024f + h2 * 0.0028f) * (1f + rhythm.beatPulse * 0.25f))
+            val alpha = (0.20f + 0.35f * (sin(tSec * 2.0f + i) * 0.5f + 0.5f)) * strength
+            fillPaint.shader = null
+            fillPaint.color = Gfx.withAlpha(
+                if (i % 2 == 0) world.palette.accentPrimary else world.palette.accentSecondary,
+                alpha.coerceIn(0f, 0.65f),
+            )
+            canvas.drawCircle(px, py, r, fillPaint)
+        }
     }
 
     private fun drawWavyErrorSquiggle(
@@ -643,184 +841,85 @@ internal class TypographyCodingRenderer {
         canvas.drawPath(wavyPath, strokePaint)
     }
 
-    private fun drawEditorTopChrome(
-        canvas: Canvas,
-        left: Float,
-        topY: Float,
-        width: Float,
-        baseFontPx: Float,
-        slug: String,
-        specTitle: String,
-        monoBold: Typeface,
-        monoReg: Typeface,
-        theme: CodingSyntaxTheme,
-        accent: Int,
-    ) {
-        val tabH = baseFontPx * 0.92f
-        val font = baseFontPx * 0.40f
-        uiPaint.clearShadowLayer()
-        uiPaint.textSize = font
-
-        fillPaint.shader = null
-        fillPaint.color = 0xAA090C14.toInt()
-        canvas.drawRect(left, topY, left + width, topY + tabH, fillPaint)
-
-        uiPaint.typeface = monoBold
-        uiPaint.color = 0xCCFFFFFF.toInt()
-        val tabLabel = "$slug.rs"
-        canvas.drawText(tabLabel, left + font * 1.4f, topY + tabH * 0.65f, uiPaint)
-        val tabW = uiPaint.measureText(tabLabel)
-        fillPaint.color = accent
-        canvas.drawCircle(left + font * 2.2f + tabW, topY + tabH * 0.52f, font * 0.22f, fillPaint)
-
-        val breadY = topY + tabH + font * 1.45f
-        uiPaint.typeface = monoReg
-        uiPaint.color = 0x709BB0D4
-        val prefix = "src  ›  $slug.rs  ›  "
-        canvas.drawText(prefix, left + font * 1.4f, breadY, uiPaint)
-        val pw = uiPaint.measureText(prefix)
-        uiPaint.color = Gfx.withAlpha(theme.stringColor, 0.72f)
-        canvas.drawText(specTitle, left + font * 1.4f + pw, breadY, uiPaint)
-    }
-
-    private fun drawFunctionHeaderLine(
-        canvas: Canvas,
-        x: Float,
-        baselineY: Float,
-        slug: String,
-        typeName: String,
-        baseFontPx: Float,
-        codeFace: Typeface,
-        alpha: Float,
-    ) {
-        textPaint.typeface = codeFace
-        textPaint.textSize = baseFontPx * 0.96f
-        textPaint.clearShadowLayer()
-        val parts = listOf(
-            "fn " to 0xFFB366FF.toInt(),
-            slug to 0xFF38BDF8.toInt(),
-            "() " to 0xFFFACC15.toInt(),
-            "-> " to 0xFFB366FF.toInt(),
-            typeName to 0xFF2CE6A6.toInt(),
-            " {" to 0xFFFACC15.toInt(),
-        )
-        var cx = x
-        for ((str, col) in parts) {
-            textPaint.color = Gfx.withAlpha(col, alpha)
-            canvas.drawText(str, cx, baselineY, textPaint)
-            cx += textPaint.measureText(str)
-        }
-    }
-
-    private fun drawBottomCargoTerminal(
-        canvas: Canvas,
-        left: Float,
-        topY: Float,
-        width: Float,
-        baseFontPx: Float,
-        slug: String,
-        activeRowNum: Int,
-        bpm: Int,
-        specTitle: String,
-        monoBold: Typeface,
-        monoReg: Typeface,
-        theme: CodingSyntaxTheme,
-    ) {
-        val font = baseFontPx * 0.36f
-        fillPaint.shader = null
-        fillPaint.color = 0xCC06080E.toInt()
-        canvas.drawRect(left, topY, left + width, topY + baseFontPx * 3.8f, fillPaint)
-        fillPaint.color = 0x1AFFFFFF
-        canvas.drawRect(left, topY, left + width, topY + 1.2f, fillPaint)
-
-        uiPaint.clearShadowLayer()
-        uiPaint.textSize = font
-        uiPaint.typeface = monoBold
-        uiPaint.color = 0xCCFFFFFF.toInt()
-        canvas.drawText("TERMINAL", left + font * 1.4f, topY + font * 1.6f, uiPaint)
-        uiPaint.typeface = monoReg
-        uiPaint.color = 0x55FFFFFF
-        canvas.drawText("OUTPUT     PROBLEMS", left + font * 8.2f, topY + font * 1.6f, uiPaint)
-
-        val cmdY = topY + font * 3.4f
-        uiPaint.color = Gfx.withAlpha(theme.greenColor, 0.74f)
-        canvas.drawText("valora/$slug (main*) $ ", left + font * 1.4f, cmdY, uiPaint)
-        val promptW = uiPaint.measureText("valora/$slug (main*) $ ")
-        uiPaint.color = 0xB8FFFFFF.toInt()
-        canvas.drawText("cargo run --release", left + font * 1.4f + promptW, cmdY, uiPaint)
-
-        uiPaint.color = 0x8094A8C8.toInt()
-        canvas.drawText("   Compiling $specTitle (src/$slug.rs:$activeRowNum · ${bpm} BPM)", left + font * 1.4f, cmdY + font * 1.55f, uiPaint)
-        uiPaint.color = Gfx.withAlpha(theme.accentPinkColor, 0.72f)
-        canvas.drawText("   Running `target/release/$slug` — kinetic sync active", left + font * 1.4f, cmdY + font * 3.0f, uiPaint)
-    }
-
-    private fun drawFloatingTrackMeta(
-        canvas: Canvas,
-        wf: Float,
-        hf: Float,
-        minDim: Float,
-        title: String,
-        artist: String,
-        coding: TypographyCodingConfig,
-        monoBold: Typeface,
-        monoReg: Typeface,
-    ) {
-        uiPaint.clearShadowLayer()
-        uiPaint.typeface = monoBold
-        uiPaint.textSize = minDim * 0.036f
-        uiPaint.color = 0xE6FFFFFF.toInt()
-        canvas.drawText(title.take(28), wf * (0.08f + coding.titleOffsetX * 0.8f), hf * (0.12f + coding.titleOffsetY * 0.8f), uiPaint)
-        uiPaint.typeface = monoReg
-        uiPaint.textSize = minDim * 0.026f
-        uiPaint.color = 0xA694A3B8.toInt()
-        canvas.drawText(artist.take(28), wf * (0.08f + coding.artistOffsetX * 0.8f), hf * (0.16f + coding.artistOffsetY * 0.8f), uiPaint)
-    }
-
-    private fun drawStudioVignette(canvas: Canvas, wf: Float, hf: Float, lighting: Float) {
-        val edgeDark = (0.94f - 0.10f * lighting).coerceIn(0.76f, 0.96f)
+    private fun drawStudioVignette(canvas: Canvas, wf: Float, hf: Float, lighting: Float, bgDeep: Int) {
+        val edgeDark = (0.86f - 0.12f * lighting).coerceIn(0.64f, 0.90f)
         bgPaint.shader = RadialGradient(
-            wf * 0.50f, hf * 0.50f, max(wf, hf) * 0.64f,
+            wf * 0.50f, hf * 0.50f, max(wf, hf) * 0.68f,
             intArrayOf(
                 Color.TRANSPARENT,
-                Gfx.withAlpha(0xFF000000.toInt(), 0.28f),
+                Gfx.withAlpha(bgDeep, 0.26f),
                 Gfx.withAlpha(0xFF000000.toInt(), edgeDark),
             ),
-            floatArrayOf(0.28f, 0.66f, 1f),
+            floatArrayOf(0.32f, 0.68f, 1f),
             Shader.TileMode.CLAMP,
         )
         canvas.drawRect(0f, 0f, wf, hf, bgPaint)
         bgPaint.shader = null
     }
 
-    private fun resolveSegmentColor(
+    private fun resolveGenerativeSegmentColor(
         seg: CodingKineticEngine.CodeSegment,
-        isCurrentSeg: Boolean,
-        coding: TypographyCodingConfig,
-        theme: CodingSyntaxTheme,
-    ): Int {
-        if (seg.isError) return 0xFFFF2E4C.toInt()
-        val paletteColor = when (seg.role) {
-            CodingKineticEngine.ROLE_ORANGE -> 0xFFFF9E2C.toInt()
-            CodingKineticEngine.ROLE_PURPLE -> theme.purpleColor
-            CodingKineticEngine.ROLE_TEAL -> theme.greenColor
-            CodingKineticEngine.ROLE_CYAN -> theme.keywordColor
-            CodingKineticEngine.ROLE_GOLD -> theme.stringColor
-            CodingKineticEngine.ROLE_RED -> 0xFFFF2E4C.toInt()
-            else -> coding.textColor
+        pal: CodingGenerativeEngine.GenerativePalette,
+    ): Int = when {
+        seg.isError -> pal.errorColor
+        seg.role == CodingKineticEngine.ROLE_ORANGE -> pal.stringColor
+        seg.role == CodingKineticEngine.ROLE_PURPLE -> pal.keywordColor
+        seg.role == CodingKineticEngine.ROLE_TEAL -> pal.typeColor
+        seg.role == CodingKineticEngine.ROLE_CYAN -> pal.functionColor
+        seg.role == CodingKineticEngine.ROLE_GOLD -> pal.operatorColor
+        else -> pal.errorColor
+    }
+
+    private fun findRawActiveLineIndex(lines: List<SyncedLyricLine>, songPosMs: Long): Int {
+        if (lines.isEmpty()) return -1
+        var best = -1
+        for (i in lines.indices) {
+            if (lines[i].startMs <= songPosMs) best = i else break
         }
-        val spec = CodingAnimationCatalog.byId(coding.animationId)
-        val styled = when (spec.category) {
-            CodingAnimCategory.ULTRA_PREMIUM -> blendRgb(paletteColor, if (isCurrentSeg) spec.accentColor else spec.secondaryColor, 0.45f)
-            CodingAnimCategory.EXPERIMENTAL -> blendRgb(paletteColor, spec.accentColor, 0.35f)
-            CodingAnimCategory.CINEMATIC -> blendRgb(paletteColor, spec.accentColor, 0.25f)
-            else -> if (isCurrentSeg) blendRgb(paletteColor, spec.accentColor, 0.38f) else paletteColor
-        }
-        return if (isCurrentSeg && coding.activeWordColor != CodingColorOption.CYAN.argb) {
-            coding.activeWordColor
+        return best
+    }
+
+    private fun ensureTypefaces(context: Context, font: StudioFont, weight: Int) {
+        if (cachedFont == font && cachedFontWeight == weight && cachedCodeFace != null) return
+        cachedFont = font
+        cachedFontWeight = weight
+        cachedCodeFace = runCatching {
+            val base = when {
+                font == StudioFont.MONO -> Typeface.MONOSPACE
+                font.resName.isNotEmpty() -> {
+                    val id = context.resources.getIdentifier(font.resName, "font", context.packageName)
+                    if (id != 0) androidx.core.content.res.ResourcesCompat.getFont(context, id) else null
+                }
+                else -> null
+            } ?: Typeface.MONOSPACE
+            if (android.os.Build.VERSION.SDK_INT >= 28) {
+                Typeface.create(base, weight.coerceIn(300, 900), font.italic)
+            } else {
+                val style = when {
+                    weight >= 600 && font.italic -> Typeface.BOLD_ITALIC
+                    weight >= 600 -> Typeface.BOLD
+                    font.italic -> Typeface.ITALIC
+                    else -> Typeface.NORMAL
+                }
+                Typeface.create(base, style)
+            }
+        }.getOrElse { Typeface.MONOSPACE }
+
+        cachedMonoBold = if (android.os.Build.VERSION.SDK_INT >= 28) {
+            Typeface.create(Typeface.MONOSPACE, 700, false)
         } else {
-            styled
+            Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         }
+        cachedMonoReg = Typeface.MONOSPACE
+    }
+
+    private fun buildSlug(title: String): String =
+        title.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_').ifBlank { "valora_track" }.take(20)
+
+    private fun buildPascalType(raw: String): String {
+        val parts = raw.split(Regex("[^a-zA-Z0-9]+")).filter { it.isNotBlank() }
+        if (parts.isEmpty()) return "ValoraTrack"
+        return parts.take(3).joinToString("") { it.lowercase().replaceFirstChar { ch -> ch.uppercaseChar() } }
     }
 
     private fun blendRgb(from: Int, to: Int, t: Float): Int {
@@ -831,35 +930,5 @@ internal class TypographyCodingRenderer {
         return Color.rgb(r, g, b)
     }
 
-    private fun ensureTypefaces(context: Context, font: StudioFont, weight: Int) {
-        if (cachedMonoBold == null) {
-            cachedMonoBold = runCatching { Gfx.font(context, "jetbrains_mono", 700, false) }
-                .getOrDefault(Typeface.MONOSPACE)
-        }
-        if (cachedMonoReg == null) {
-            cachedMonoReg = runCatching { Gfx.font(context, "jetbrains_mono", 400, false) }
-                .getOrDefault(Typeface.MONOSPACE)
-        }
-        if (cachedFont != font || cachedFontWeight != weight || cachedCodeFace == null) {
-            val w = weight.coerceIn(400, 800)
-            cachedCodeFace = when (font) {
-                StudioFont.MONO -> runCatching { Gfx.font(context, "jetbrains_mono", w, false) }.getOrDefault(Typeface.MONOSPACE)
-                else -> runCatching { Gfx.font(context, font.resName, w, font.italic) }.getOrDefault(cachedMonoBold ?: Typeface.MONOSPACE)
-            }
-            cachedFont = font
-            cachedFontWeight = w
-        }
-    }
-
-    private fun buildSlug(title: String): String {
-        val clean = title.lowercase().replace(Regex("[^a-z0-9\\s]+"), "").trim()
-        return clean.split(Regex("\\s+")).take(3).joinToString("_").ifBlank { "valora" }
-    }
-
-    private fun buildPascalType(text: String): String {
-        val clean = text.replace(Regex("[^A-Za-z0-9\\s]+"), "").trim()
-        val parts = clean.split(Regex("\\s+")).filter { it.isNotEmpty() }.take(2)
-        if (parts.isEmpty()) return "Valora"
-        return parts.joinToString("") { it.lowercase().replaceFirstChar { c -> c.uppercaseChar() } }
-    }
+    private fun fract(v: Float): Float = v - kotlin.math.floor(v)
 }

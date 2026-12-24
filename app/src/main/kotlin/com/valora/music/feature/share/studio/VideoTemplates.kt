@@ -42,7 +42,7 @@ enum class VideoTemplatePreset(
     TYPOGRAPHY_CODING(
         number = 3,
         label = "Typography Coding",
-        shortDesc = "Sinematik Rust IDE gelap dengan kamera macro mengikuti kursor typing, syntax highlighting menyala & refleksi kaca OLED.",
+        shortDesc = "Sistem generatif otomatis — setiap lagu menciptakan background, bahasa kode, tema editor & warna unik sesuai mood dan tempo.",
         thumbTop = 0xFF090C16.toInt(),
         thumbMid = 0xFF15142B.toInt(),
         thumbBot = 0xFF070A12.toInt(),

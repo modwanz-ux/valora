@@ -8,22 +8,16 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Decoupled Kinetic Typography & Critically-Damped Spring Camera Engine (v43 Smooth Calibration).
+ * Decoupled Kinetic Typography & Critically-Damped Spring Camera Engine (v46 Generative).
  *
- * Root-cause fixes from real-device screen recording comparison against reference video:
- * 1. Exact Lyric Sync (Zero "Melenceng"):
- *    - Removed negative timestamp offsets (`-20L`, `-30L`) on punctuation segments that fired early.
- *    - Uses full real word duration (`0.94f` default) & `0.95f` LRC line span so words type right
- *      when sung instead of rushing ahead of the vocal.
- * 2. Buttery-Smooth Continuous Camera (Zero Yo-Yo Zoom / Zero Left-Edge Clipping):
- *    - Replaces abrupt line-end resets with a smooth, critically-damped analytical spring camera
- *      that glides diagonally from line N to line N+1 with gentle look-back padding so words stay
- *      fully readable inside the frame across 9:16, 1:1, and 16:9.
- *    - Eliminates harsh per-line zoom-outs; camera stays in an intimate angled OLED macro close-up
- *      like the reference video, breathing subtly on genuine instrumental pauses only.
- * 3. Grid-Locked Silk Per-Character Kinetics (Zero Jitter / Misalignment):
- *    - Every monospace glyph stays strictly locked on the horizontal code grid (`offsetX = 0f`).
- *    - Smooth luminous white-hot flare cooling into OLED syntax color + ultra-subtle silk settle.
+ * - Exact Vocal Sync: zero negative timestamp offsets, `0.94f` typing window, `0.95f` LRC line span.
+ * - Multi-Language Procedural AST Formatter: transforms lyrics into authentic syntax for any
+ *   [CodingGenerativeEngine.CodeLanguage] (Rust, TypeScript, Python, Kotlin, Swift, Go, C++,
+ *   Elixir, Zig, GLSL) with per-song structural variation seeded by [seed].
+ * - Smooth Critically-Damped Spring Camera: glides smoothly from line N to N+1 with per-song
+ *   3D perspective angles and organic breathing from [CodingGenerativeEngine.KineticDna].
+ * - Grid-Locked Silk Per-Character Kinetics: crisp monospace alignment (`offsetX = 0f`) with
+ *   luminous entrance flare and smooth settle.
  */
 internal class CodingKineticEngine {
 
@@ -78,8 +72,15 @@ internal class CodingKineticEngine {
     private val segVelY = FloatArray(MAX_SPRING_SEGS)
     private val segToY = FloatArray(MAX_SPRING_SEGS)
 
-    fun ensureCodeLines(lines: List<SyncedLyricLine>, slug: String): List<CodeLine> {
+    fun ensureCodeLines(
+        lines: List<SyncedLyricLine>,
+        slug: String,
+        language: CodingGenerativeEngine.CodeLanguage = CodingGenerativeEngine.CodeLanguage.RUST,
+        seed: Long = 0L,
+    ): List<CodeLine> {
         var h = 17 * 31 + slug.hashCode()
+        h = 31 * h + language.ordinal
+        h = 31 * h + (seed xor (seed ushr 32)).toInt()
         for (l in lines) {
             h = 31 * h + l.text.hashCode()
             h = 31 * h + l.startMs.toInt()
@@ -96,16 +97,19 @@ internal class CodingKineticEngine {
                     endMs = 60_000L,
                     segments = listOf(
                         CodeSegment(slug, ROLE_ORANGE, 0, 0L, 600L),
-                        CodeSegment(".", ROLE_CYAN, 0, 600L, 680L),
+                        CodeSegment(language.operatorSep, ROLE_CYAN, 0, 600L, 680L),
                         CodeSegment("play", ROLE_PURPLE, 1, 680L, 1200L),
                         CodeSegment("(", ROLE_GOLD, 1, 1200L, 1260L),
                         CodeSegment("\"VALORA\"", ROLE_CYAN, 2, 1260L, 1900L),
-                        CodeSegment(");", ROLE_GOLD, 2, 1900L, 2100L),
+                        CodeSegment(")${language.stmtEnd}", ROLE_GOLD, 2, 1900L, 2100L),
                     ),
                 ),
             )
         } else {
-            lines.mapIndexed { idx, line -> formatLyricLineAsRust(idx, line) }
+            val patternOffset = ((seed ushr 8) and 0x7L).toInt()
+            lines.mapIndexed { idx, line ->
+                formatLyricLineForLanguage(idx, line, language, patternOffset)
+            }
         }
         cachedLinesHash = h
         cachedCodeLines = built
@@ -142,7 +146,6 @@ internal class CodingKineticEngine {
             if (songPosMs < seg.startMs) break
             val segDur = (seg.endMs - seg.startMs).coerceAtLeast(55L).toFloat()
             val elapsed = (songPosMs - seg.startMs).coerceAtLeast(0L).toFloat()
-            // Tight sync to real vocal timing (0.94f instead of premature 0.76f)
             val typeWindow = (segDur * (0.94f / typingBoost)).coerceIn(32f, segDur)
             val progress = easeTypingCurve((elapsed / typeWindow).coerceIn(0f, 1f))
             val exactChars = seg.text.length * progress
@@ -170,7 +173,7 @@ internal class CodingKineticEngine {
 
     /**
      * Smooth, critically-damped analytical spring camera solver across line transitions.
-     * Stays in a steady, readable, angled macro close-up matching the reference video.
+     * Adapts perspective angles, zoom bias, and smoothness to each song's [dna].
      */
     fun solveCamera(
         codeLines: List<CodeLine>,
@@ -185,13 +188,14 @@ internal class CodingKineticEngine {
         coding: TypographyCodingConfig,
         rhythm: CodingRhythmAnalyzer.RhythmFrame,
         textPaint: TextPaint,
+        dna: CodingGenerativeEngine.KineticDna? = null,
     ): CameraState {
-        val smoothness = coding.motionSmoothness.coerceIn(0.25f, 1.0f)
+        val dnaSmooth = dna?.smoothness ?: 0.78f
+        val smoothness = (coding.motionSmoothness * 0.65f + dnaSmooth * 0.35f).coerceIn(0.25f, 1.0f)
         val intensity = coding.motionIntensity.coerceIn(0f, 1.5f)
         val animSpeed = coding.animSpeed.coerceIn(0.45f, 2.0f)
         val tSec = (songPosMs / 1000f) * animSpeed
 
-        // Smooth critically-damped angular frequency: higher smoothness = silkier, longer glide
         val omegaY = lerp(9.5f, 4.6f, smoothness)
 
         val smoothY: Float
@@ -231,13 +235,11 @@ internal class CodingKineticEngine {
             val c2Y = segVelY[last] + omegaY * c1Y
             smoothY = segToY[last] + (c1Y + c2Y * dtNow) * exp(-omegaY * dtNow)
 
-            // Smoothly lead the active cursor inside a comfortable readable window (never clipping left edge!)
             val activeLine = codeLines[activeIdx]
             val lineStartX = activeLine.indentSpaces * indentUnitPx
             val lookBackPx = baseFontPx * 4.2f
             val targetFollowX = (cursor.worldX - lookBackPx).coerceAtLeast(lineStartX - baseFontPx * 1.1f)
 
-            // Gentle eased glide from line start into live tracking during the first ~480 ms of each line
             val returnBlendDur = lerp(0.28f, 0.56f, smoothness)
             val prevStartX = if (activeIdx > 0) {
                 val prevLine = codeLines[activeIdx - 1]
@@ -253,29 +255,30 @@ internal class CodingKineticEngine {
             smoothAnchorX = indentUnitPx * 2f - baseFontPx * 0.8f
         }
 
-        // Balanced, readable cinematic macro framing matching the reference video (zero excessive cropping!)
         val isPortrait = hf > wf * 1.1f
         val isSquare = abs(wf - hf) < min(wf, hf) * 0.15f
+        val dnaZoom = dna?.zoomBias ?: 1.0f
         val baseZoom = when {
             isPortrait -> 1.08f
             isSquare -> 1.04f
             else -> 1.02f
-        } * coding.panelScale.coerceIn(0.75f, 1.25f)
+        } * coding.panelScale.coerceIn(0.75f, 1.25f) * dnaZoom
 
-        // Subtle zoom breath ONLY on genuine instrumental pauses (> 900 ms), never yo-yoing per line
         val pullback = rhythm.transitionFactor * (0.14f * intensity.coerceAtMost(1.2f))
         val beatZoomBoost = rhythm.beatPulse * 0.022f * (0.35f + 0.65f * intensity)
         val organicBreath = (0.018f * sin(tSec * 0.85f) + 0.008f * cos(tSec * 1.37f)) * intensity
         val camZoom = (baseZoom * (1f - pullback + beatZoomBoost + organicBreath)).coerceIn(0.74f, 1.85f)
 
-        // Consistent, velvety shallow-angle 3D perspective matching the reference video
         val motionScale = intensity.coerceIn(0f, 1.35f)
-        val pitch3D = (8.5f + 2.0f * sin(tSec * 0.42f) - rhythm.transitionFactor * 2.2f) * (0.45f + 0.55f * motionScale)
-        val yaw3D = (-5.5f + 2.4f * cos(tSec * 0.34f) + rhythm.grooveWave * 0.9f) * (0.45f + 0.55f * motionScale)
-        val roll3D = coding.cameraRotationDeg +
-            ((-3.2f + 1.1f * sin(tSec * 0.48f) + 0.45f * cos(tSec * 0.92f)) * (0.45f + 0.55f * motionScale))
+        val basePitch = dna?.pitch3D ?: 8.5f
+        val baseYaw = dna?.yaw3D ?: -5.5f
+        val baseRoll = dna?.roll3D ?: -3.2f
 
-        // Tiny downward vertical ease during long pauses to hint at the editor/terminal without jerking
+        val pitch3D = (basePitch + 1.8f * sin(tSec * 0.42f) - rhythm.transitionFactor * 2.0f) * (0.45f + 0.55f * motionScale)
+        val yaw3D = (baseYaw + 2.2f * cos(tSec * 0.34f) + rhythm.grooveWave * 0.9f) * (0.45f + 0.55f * motionScale)
+        val roll3D = coding.cameraRotationDeg +
+            ((baseRoll + 1.1f * sin(tSec * 0.48f) + 0.45f * cos(tSec * 0.92f)) * (0.45f + 0.55f * motionScale))
+
         val relaxedX = lerp(smoothAnchorX, smoothAnchorX * 0.72f + baseFontPx * 1.2f, rhythm.transitionFactor * 0.42f)
 
         return CameraState(
@@ -289,9 +292,7 @@ internal class CodingKineticEngine {
     }
 
     /**
-     * Grid-locked silk per-character kinetic motion.
-     * Characters stay strictly aligned on the monospace grid (`offsetX = 0f`) with smooth
-     * luminous fade-in, white-hot entrance flare, and ultra-subtle unified line breathing.
+     * Grid-locked silk per-character kinetic motion modulated by the song's generative [dna].
      */
     fun evaluateGlyphMotion(
         seg: CodeSegment,
@@ -303,12 +304,13 @@ internal class CodingKineticEngine {
         coding: TypographyCodingConfig,
         rhythm: CodingRhythmAnalyzer.RhythmFrame,
         liveTyping: Boolean,
+        dna: CodingGenerativeEngine.KineticDna? = null,
     ): GlyphMotion {
         val intensity = coding.motionIntensity.coerceIn(0f, 1.5f)
         val tSec = (songPosMs / 1000f) * coding.animSpeed.coerceIn(0.45f, 2.0f)
+        val floatAmp = dna?.lineFloatAmp ?: 0.008f
 
-        // Very gentle unified line-level breathing (zero character-by-character scrambling!)
-        val lineFloatY = sin(tSec * 1.15f + seg.wordIndex * 0.35f) * baseFontPx * 0.008f * intensity
+        val lineFloatY = sin(tSec * 1.15f + seg.wordIndex * 0.35f) * baseFontPx * floatAmp * intensity
 
         if (!liveTyping) {
             return GlyphMotion(
@@ -330,25 +332,22 @@ internal class CodingKineticEngine {
             return GlyphMotion(0f, 0f, 0f, 1f, 0f, false)
         }
 
-        val enterDur = coding.entranceDurationMs.coerceIn(80, 340).toFloat()
+        val enterDur = (dna?.entranceMs ?: 190).coerceIn(100, 340).toFloat()
         val elapsed = (songPosMs - charStartMs).coerceAtLeast(0L).toFloat()
         val rawT = (elapsed / enterDur).coerceIn(0f, 1f)
         val easeOut = easeCubicOut(rawT)
 
-        // Silky opacity ramp
-        val alpha = easeCubicOut((elapsed / min(enterDur * 0.72f, 110f)).coerceIn(0f, 1f))
+        val alpha = easeCubicOut((elapsed / min(enterDur * 0.72f, 115f)).coerceIn(0f, 1f))
+        val settleFactor = dna?.verticalSettleFactor ?: 0.028f
+        val enterOffsetY = (1f - easeOut) * baseFontPx * settleFactor * intensity
 
-        // Locked monospace horizontal alignment (offsetX = 0f) + ultra-subtle 2.8% vertical settle
-        val enterOffsetY = (1f - easeOut) * baseFontPx * 0.028f * intensity
-
-        // Subtle luminous bloom scale settle (1.035x -> 1.0x) without bouncy distortion
-        val bloomScale = 1f + sin(rawT * Math.PI.toFloat()) * 0.035f * intensity
-        val beatScale = if (isCurrentSeg) rhythm.beatPulse * 0.020f * (0.4f + 0.6f * intensity) else 0f
-        val climaxBoost = if (isCurrentSeg && rhythm.isClimax) 0.014f * intensity else 0f
+        val bloomScale = 1f + sin(rawT * Math.PI.toFloat()) * 0.036f * intensity
+        val beatScale = if (isCurrentSeg) rhythm.beatPulse * 0.022f * (0.4f + 0.6f * intensity) else 0f
+        val climaxBoost = if (isCurrentSeg && rhythm.isClimax) 0.015f * intensity else 0f
         val scale = bloomScale + beatScale + climaxBoost
 
-        // Luminous white-hot entrance flare cooling smoothly into OLED syntax color
-        val flareMix = ((1f - easeOut) * 0.62f + (if (isCurrentSeg) rhythm.beatPulse * 0.14f else 0f)).coerceIn(0f, 0.75f)
+        val baseFlare = dna?.flareStrength ?: 0.62f
+        val flareMix = ((1f - easeOut) * baseFlare + (if (isCurrentSeg) rhythm.beatPulse * 0.14f else 0f)).coerceIn(0f, 0.80f)
 
         return GlyphMotion(
             alpha = alpha,
@@ -361,7 +360,7 @@ internal class CodingKineticEngine {
     }
 
     /**
-     * Smooth depth-faded exit alpha for past lines using user-configurable `exitDurationMs`.
+     * Smooth depth-faded exit alpha for past lines using the song's generative `exitDurationMs`.
      */
     fun computePastLineAlpha(
         row: Int,
@@ -373,7 +372,7 @@ internal class CodingKineticEngine {
         if (row >= activeIdx) return 1.0f
         val dist = activeIdx - row
         val transT = easeCubicInOut(
-            ((songPosMs - activeLineStartMs).coerceAtLeast(0L).toFloat() / exitDurationMs.coerceIn(160, 600).toFloat())
+            ((songPosMs - activeLineStartMs).coerceAtLeast(0L).toFloat() / exitDurationMs.coerceIn(180, 620).toFloat())
                 .coerceIn(0f, 1f),
         )
         val targetAlpha = when (dist) {
@@ -402,36 +401,64 @@ internal class CodingKineticEngine {
     }
 
     // =========================================================================
-    // RUST CODE AST FORMATTER (STRICT ZERO-SHIFT TIMESTAMPS)
+    // MULTI-LANGUAGE PROCEDURAL AST FORMATTER (STRICT ZERO-SHIFT TIMESTAMPS)
     // =========================================================================
-    private fun formatLyricLineAsRust(index: Int, line: SyncedLyricLine): CodeLine {
+    private fun formatLyricLineForLanguage(
+        index: Int,
+        line: SyncedLyricLine,
+        language: CodingGenerativeEngine.CodeLanguage,
+        patternOffset: Int,
+    ): CodeLine {
         val rawWords = extractTimedWords(line)
         if (rawWords.isEmpty()) {
             return CodeLine(index, 2, line.startMs, line.endMs, emptyList())
         }
 
-        val segs = ArrayList<CodeSegment>(rawWords.size * 2 + 2)
-        val pattern = index % 4
-        val indent = if (pattern == 3) 4 else 2
+        val segs = ArrayList<CodeSegment>(rawWords.size * 2 + 4)
+        val pattern = (index + patternOffset) % 5
+        val indent = when {
+            pattern == 3 -> 4
+            pattern == 4 && index % 2 == 1 -> 4
+            else -> 2
+        }
+
+        val useCamel = language == CodingGenerativeEngine.CodeLanguage.TYPESCRIPT ||
+            language == CodingGenerativeEngine.CodeLanguage.KOTLIN ||
+            language == CodingGenerativeEngine.CodeLanguage.SWIFT ||
+            language == CodingGenerativeEngine.CodeLanguage.GO ||
+            language == CodingGenerativeEngine.CodeLanguage.GLSL
 
         fun cleanIdent(s: String): String = s.lowercase().replace(Regex("[^a-z0-9']+"), "").replace("'", "")
             .ifBlank { "val" }
 
         fun pascalIdent(s: String): String = cleanIdent(s).replaceFirstChar { it.uppercaseChar() }
 
+        fun joinWord(s: String, isFirst: Boolean): String = when {
+            isFirst -> cleanIdent(s)
+            useCamel -> pascalIdent(s)
+            else -> "_" + cleanIdent(s)
+        }
+
+        val op = language.operatorSep
+        val end = language.stmtEnd
+        val endCall = "()$end"
+        val closeCall = ")$end"
+        val closeStrCall = "\")$end"
+        val chainDot = if (language == CodingGenerativeEngine.CodeLanguage.ELIXIR) " |> " else "."
+
         when {
             rawWords.size == 1 -> {
                 val w0 = rawWords[0]
                 val err = isErrorWord(w0.text)
                 segs.add(CodeSegment(cleanIdent(w0.text), if (err) ROLE_RED else ROLE_CYAN, 0, w0.startMs, w0.endMs, isError = err))
-                segs.add(CodeSegment("();", ROLE_GOLD, 0, w0.endMs, w0.endMs + 40L))
+                segs.add(CodeSegment(endCall, ROLE_GOLD, 0, w0.endMs, w0.endMs + 40L))
             }
 
             rawWords.size == 2 -> {
                 val (w0, w1) = rawWords
                 val err1 = isErrorWord(w1.text)
                 segs.add(CodeSegment(cleanIdent(w0.text), ROLE_ORANGE, 0, w0.startMs, w0.endMs))
-                segs.add(CodeSegment(".", ROLE_PURPLE, 0, w0.endMs, w1.startMs.coerceAtLeast(w0.endMs + 25L)))
+                segs.add(CodeSegment(op, ROLE_PURPLE, 0, w0.endMs, w1.startMs.coerceAtLeast(w0.endMs + 25L)))
                 segs.add(
                     CodeSegment(
                         cleanIdent(w1.text),
@@ -443,28 +470,26 @@ internal class CodingKineticEngine {
                         isSelectedBox = index % 5 == 3 && !err1,
                     ),
                 )
-                segs.add(CodeSegment("();", ROLE_GOLD, 1, w1.endMs, w1.endMs + 40L))
+                segs.add(CodeSegment(endCall, ROLE_GOLD, 1, w1.endMs, w1.endMs + 40L))
             }
 
             pattern == 0 -> {
                 val w0 = rawWords[0]
                 segs.add(CodeSegment(cleanIdent(w0.text), ROLE_ORANGE, 0, w0.startMs, w0.endMs))
-                segs.add(CodeSegment(".", ROLE_PURPLE, 0, w0.endMs, rawWords[1].startMs.coerceAtLeast(w0.endMs + 25L)))
+                segs.add(CodeSegment(chainDot, ROLE_PURPLE, 0, w0.endMs, rawWords[1].startMs.coerceAtLeast(w0.endMs + 25L)))
                 val splitMid = (rawWords.size / 2).coerceIn(1, rawWords.size - 1)
                 for (i in 1 until splitMid) {
                     val wi = rawWords[i]
-                    val prefix = if (i > 1) "_" else ""
                     val err = isErrorWord(wi.text)
-                    segs.add(CodeSegment(prefix + cleanIdent(wi.text), if (err) ROLE_RED else ROLE_PURPLE, i, wi.startMs, wi.endMs, isError = err))
+                    segs.add(CodeSegment(joinWord(wi.text, i == 1), if (err) ROLE_RED else ROLE_PURPLE, i, wi.startMs, wi.endMs, isError = err))
                 }
                 segs.add(CodeSegment("(", ROLE_GOLD, splitMid, rawWords[splitMid].startMs, rawWords[splitMid].startMs + 25L))
                 for (i in splitMid until rawWords.size) {
                     val wi = rawWords[i]
-                    val prefix = if (i > splitMid) "_" else ""
                     val err = isErrorWord(wi.text)
-                    segs.add(CodeSegment(prefix + cleanIdent(wi.text), if (err) ROLE_RED else ROLE_TEAL, i, wi.startMs, wi.endMs, isError = err))
+                    segs.add(CodeSegment(joinWord(wi.text, i == splitMid), if (err) ROLE_RED else ROLE_TEAL, i, wi.startMs, wi.endMs, isError = err))
                 }
-                segs.add(CodeSegment(");", ROLE_GOLD, rawWords.lastIndex, rawWords.last().endMs, rawWords.last().endMs + 40L))
+                segs.add(CodeSegment(closeCall, ROLE_GOLD, rawWords.lastIndex, rawWords.last().endMs, rawWords.last().endMs + 40L))
             }
 
             pattern == 1 -> {
@@ -473,23 +498,22 @@ internal class CodingKineticEngine {
                 segs.add(CodeSegment(cleanIdent(w0.text), ROLE_PURPLE, 0, w0.startMs, w0.endMs))
                 segs.add(CodeSegment("(", ROLE_GOLD, 1, w1.startMs, w1.startMs + 25L))
                 segs.add(CodeSegment(cleanIdent(w1.text), ROLE_ORANGE, 1, w1.startMs, w1.endMs))
-                segs.add(CodeSegment(").", ROLE_GOLD, 1, w1.endMs, rawWords[2].startMs.coerceAtLeast(w1.endMs + 25L)))
+                segs.add(CodeSegment(")$chainDot", ROLE_GOLD, 1, w1.endMs, rawWords[2].startMs.coerceAtLeast(w1.endMs + 25L)))
                 val hasArg = rawWords.size >= 4
                 val methodEnd = if (hasArg) rawWords.size - 1 else rawWords.size
                 for (i in 2 until methodEnd) {
                     val wi = rawWords[i]
-                    val prefix = if (i > 2) "_" else ""
                     val err = isErrorWord(wi.text)
-                    segs.add(CodeSegment(prefix + cleanIdent(wi.text), if (err) ROLE_RED else ROLE_CYAN, i, wi.startMs, wi.endMs, isError = err))
+                    segs.add(CodeSegment(joinWord(wi.text, i == 2), if (err) ROLE_RED else ROLE_CYAN, i, wi.startMs, wi.endMs, isError = err))
                 }
                 if (hasArg) {
                     val last = rawWords.last()
                     val errLast = isErrorWord(last.text)
                     segs.add(CodeSegment("(", ROLE_PURPLE, rawWords.lastIndex, last.startMs, last.startMs + 25L))
                     segs.add(CodeSegment(cleanIdent(last.text), if (errLast) ROLE_RED else ROLE_CYAN, rawWords.lastIndex, last.startMs, last.endMs, isError = errLast))
-                    segs.add(CodeSegment(");", ROLE_PURPLE, rawWords.lastIndex, last.endMs, last.endMs + 40L))
+                    segs.add(CodeSegment(closeCall, ROLE_PURPLE, rawWords.lastIndex, last.endMs, last.endMs + 40L))
                 } else {
-                    segs.add(CodeSegment("();", ROLE_GOLD, rawWords.lastIndex, rawWords.last().endMs, rawWords.last().endMs + 40L))
+                    segs.add(CodeSegment(endCall, ROLE_GOLD, rawWords.lastIndex, rawWords.last().endMs, rawWords.last().endMs + 40L))
                 }
             }
 
@@ -497,11 +521,11 @@ internal class CodingKineticEngine {
                 val w0 = rawWords[0]
                 val w1 = rawWords[1]
                 segs.add(CodeSegment(pascalIdent(w0.text), ROLE_TEAL, 0, w0.startMs, w0.endMs))
-                segs.add(CodeSegment("::", ROLE_GOLD, 0, w0.endMs, w1.startMs.coerceAtLeast(w0.endMs + 25L)))
+                segs.add(CodeSegment(op, ROLE_GOLD, 0, w0.endMs, w1.startMs.coerceAtLeast(w0.endMs + 25L)))
                 segs.add(CodeSegment(cleanIdent(w1.text), ROLE_CYAN, 1, w1.startMs, w1.endMs))
                 if (rawWords.size >= 3) {
                     val w2 = rawWords[2]
-                    segs.add(CodeSegment(".", ROLE_PURPLE, 2, w1.endMs, w2.startMs.coerceAtLeast(w1.endMs + 25L)))
+                    segs.add(CodeSegment(chainDot, ROLE_PURPLE, 2, w1.endMs, w2.startMs.coerceAtLeast(w1.endMs + 25L)))
                     segs.add(CodeSegment(cleanIdent(w2.text), ROLE_PURPLE, 2, w2.startMs, w2.endMs))
                 }
                 if (rawWords.size >= 4) {
@@ -511,20 +535,19 @@ internal class CodingKineticEngine {
                         val err = isErrorWord(wi.text)
                         segs.add(CodeSegment(pascalIdent(wi.text), if (err) ROLE_RED else ROLE_GOLD, i, wi.startMs, wi.endMs, isError = err))
                     }
-                    segs.add(CodeSegment(");", ROLE_GOLD, rawWords.lastIndex, rawWords.last().endMs, rawWords.last().endMs + 40L))
-                } else {
-                    segs.add(CodeSegment(";", ROLE_GOLD, rawWords.lastIndex, rawWords.last().endMs, rawWords.last().endMs + 40L))
+                    segs.add(CodeSegment(closeCall, ROLE_GOLD, rawWords.lastIndex, rawWords.last().endMs, rawWords.last().endMs + 40L))
+                } else if (end.isNotEmpty()) {
+                    segs.add(CodeSegment(end, ROLE_GOLD, rawWords.lastIndex, rawWords.last().endMs, rawWords.last().endMs + 40L))
                 }
             }
 
-            else -> {
+            pattern == 3 -> {
                 val w0 = rawWords[0]
-                segs.add(CodeSegment(".", ROLE_GOLD, 0, w0.startMs, w0.startMs + 25L))
+                segs.add(CodeSegment(chainDot, ROLE_GOLD, 0, w0.startMs, w0.startMs + 25L))
                 for (i in 0 until rawWords.size - 1) {
                     val wi = rawWords[i]
-                    val prefix = if (i > 0) "_" else ""
                     val err = isErrorWord(wi.text)
-                    segs.add(CodeSegment(prefix + cleanIdent(wi.text), if (err) ROLE_RED else ROLE_CYAN, i, wi.startMs, wi.endMs, isError = err))
+                    segs.add(CodeSegment(joinWord(wi.text, i == 0), if (err) ROLE_RED else ROLE_CYAN, i, wi.startMs, wi.endMs, isError = err))
                 }
                 val last = rawWords.last()
                 segs.add(CodeSegment("(\"", ROLE_GOLD, rawWords.lastIndex, last.startMs, last.startMs + 25L))
@@ -538,7 +561,39 @@ internal class CodingKineticEngine {
                         isSelectedBox = index % 3 == 0,
                     ),
                 )
-                segs.add(CodeSegment("\");", ROLE_GOLD, rawWords.lastIndex, last.endMs, last.endMs + 40L))
+                segs.add(CodeSegment(closeStrCall, ROLE_GOLD, rawWords.lastIndex, last.endMs, last.endMs + 40L))
+            }
+
+            else -> {
+                // Variable binding / assignment style unique per language (`const x = ...`, `let x = ...`, `val x = ...`)
+                val bindKw = when (language) {
+                    CodingGenerativeEngine.CodeLanguage.RUST, CodingGenerativeEngine.CodeLanguage.SWIFT -> "let "
+                    CodingGenerativeEngine.CodeLanguage.TYPESCRIPT, CodingGenerativeEngine.CodeLanguage.ZIG -> "const "
+                    CodingGenerativeEngine.CodeLanguage.KOTLIN -> "val "
+                    CodingGenerativeEngine.CodeLanguage.CPP -> "auto "
+                    CodingGenerativeEngine.CodeLanguage.GLSL -> "vec3 "
+                    else -> ""
+                }
+                val assignOp = if (language == CodingGenerativeEngine.CodeLanguage.GO) " := " else " = "
+                val w0 = rawWords[0]
+                if (bindKw.isNotEmpty()) {
+                    segs.add(CodeSegment(bindKw, ROLE_PURPLE, 0, w0.startMs, w0.startMs + 28L))
+                }
+                segs.add(CodeSegment(cleanIdent(w0.text), ROLE_ORANGE, 0, w0.startMs, w0.endMs))
+                segs.add(CodeSegment(assignOp, ROLE_GOLD, 0, w0.endMs, rawWords[1].startMs.coerceAtLeast(w0.endMs + 25L)))
+                val w1 = rawWords[1]
+                segs.add(CodeSegment(cleanIdent(w1.text), ROLE_CYAN, 1, w1.startMs, w1.endMs))
+                if (rawWords.size >= 3) {
+                    segs.add(CodeSegment("(", ROLE_GOLD, 2, rawWords[2].startMs, rawWords[2].startMs + 25L))
+                    for (i in 2 until rawWords.size) {
+                        val wi = rawWords[i]
+                        val err = isErrorWord(wi.text)
+                        segs.add(CodeSegment(joinWord(wi.text, i == 2), if (err) ROLE_RED else ROLE_TEAL, i, wi.startMs, wi.endMs, isError = err))
+                    }
+                    segs.add(CodeSegment(closeCall, ROLE_GOLD, rawWords.lastIndex, rawWords.last().endMs, rawWords.last().endMs + 40L))
+                } else if (end.isNotEmpty()) {
+                    segs.add(CodeSegment(end, ROLE_GOLD, rawWords.lastIndex, rawWords.last().endMs, rawWords.last().endMs + 40L))
+                }
             }
         }
 
@@ -569,7 +624,6 @@ internal class CodingKineticEngine {
         val parts = line.text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
         if (parts.isEmpty()) return emptyList()
         val dur = (line.endMs - line.startMs).coerceAtLeast(350L).toFloat()
-        // Use 95% of real line duration so LRC-synced lyrics stay tightly locked across the full phrase
         val span = dur * 0.95f
         val weights = FloatArray(parts.size) { parts[it].length.toFloat().coerceAtLeast(1f) + 1.0f }
         var sum = 0f
@@ -606,7 +660,6 @@ internal class CodingKineticEngine {
 
     private fun easeTypingCurve(t: Float): Float {
         val x = t.coerceIn(0f, 1f)
-        // Smooth S-curve with gentle ease-out so cursor glides fluidly across characters
         val smoothstep = x * x * (3f - 2f * x)
         val softOut = 1f - (1f - x) * (1f - x)
         return smoothstep * 0.58f + softOut * 0.42f

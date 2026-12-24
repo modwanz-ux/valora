@@ -926,16 +926,7 @@ fun MusicToVideoDialog(
                             fontSize = 11.sp,
                             lineHeight = 15.sp,
                         )
-                        // 5-column Typography Coding picker (50 styles — exact same layout as Bunga & Kaset)
-                        if (config.visualStyle == VideoVisualStyle.TYPOGRAPHY_CODING) {
-                            Spacer(Modifier.height(12.dp))
-                            TypographyCodingPickerGrid(
-                                coding = config.codingConfig,
-                                onChange = { updated ->
-                                    config = config.copy(codingConfig = updated)
-                                },
-                            )
-                        }
+
                     }
 
                     // RASIO ASPEK (16:9, 9:16, 1:1)
@@ -957,10 +948,10 @@ fun MusicToVideoDialog(
                         }
                     }
 
-                    // Kustomisasi manual ringkas untuk Typography Coding (pilihan 50 efek ada di dalam kartu GAYA)
+                    // Pengaturan opsional Typography Coding Generatif (tanpa daftar preset)
                     if (config.visualStyle == VideoVisualStyle.TYPOGRAPHY_CODING) {
-                        StudioSectionCard("KUSTOMISASI TYPOGRAPHY CODING") {
-                            TypographyCodingCustomizeCard(
+                        StudioSectionCard("TYPOGRAPHY CODING GENERATIF") {
+                            TypographyCodingGenerativeSettingsCard(
                                 coding = config.codingConfig,
                                 onChange = { updated ->
                                     config = config.copy(codingConfig = updated)
@@ -2477,7 +2468,7 @@ private fun LyricAnimationPickerCard(
 
 
 @Composable
-private fun TypographyCodingSettingsCard(
+private fun TypographyCodingGenerativeSettingsCard(
     coding: TypographyCodingConfig,
     onChange: (TypographyCodingConfig) -> Unit,
 ) {
@@ -2486,21 +2477,21 @@ private fun TypographyCodingSettingsCard(
     val weights = remember { listOf(400 to "Reg", 500 to "Med", 600 to "Semi", 700 to "Bold", 800 to "Heavy") }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        // Header row with Reset Default button
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "Kustomisasi kinetik, 3D kamera, beat & warna",
+                text = "Background, bahasa kode, layout editor & warna dibuat otomatis unik untuk setiap lagu.",
                 color = Color(0x99FFFFFF),
                 fontSize = 11.sp,
+                lineHeight = 15.sp,
                 modifier = Modifier.weight(1f),
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                text = "Reset Default",
+                text = "Reset",
                 color = if (isModified) Color.White else Color(0x55FFFFFF),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -2512,15 +2503,15 @@ private fun TypographyCodingSettingsCard(
             )
         }
 
-        // 1. Sinkronisasi Beat
+        // Sinkronisasi Beat
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text("Sinkronisasi dengan Beat", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                Text("Gerakan kamera, skala & cahaya mengikuti irama musik", color = Color(0x88FFFFFF), fontSize = 10.sp)
+                Text("Sinkronisasi Beat", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text("Gerakan kamera, skala & pencahayaan mengikuti irama lagu", color = Color(0x88FFFFFF), fontSize = 10.sp)
             }
             Switch(
                 checked = coding.beatSyncEnabled,
@@ -2543,41 +2534,11 @@ private fun TypographyCodingSettingsCard(
             )
         }
 
-        // 2. Tema Syntax Highlighting & Warna Kategori Teks
-        Text("Tema Syntax Highlighting", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        val themeRows = CodingSyntaxTheme.entries.chunked(3)
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            themeRows.forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    row.forEach { t ->
-                        StudioPillButton(
-                            text = t.label,
-                            selected = coding.syntaxTheme == t,
-                            modifier = Modifier.weight(1f),
-                            onClick = { onChange(coding.copy(syntaxTheme = t)) },
-                        )
-                    }
-                }
-            }
-        }
-
-        Text("Warna Kata Aktif", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        CodingColorSwatchRow(
-            selectedArgb = coding.activeWordColor,
-            onSelect = { onChange(coding.copy(activeWordColor = it)) },
-        )
-
-        Text("Warna Teks Dasar", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        CodingColorSwatchRow(
-            selectedArgb = coding.textColor,
-            onSelect = { onChange(coding.copy(textColor = it)) },
-        )
-
-        // 3. Font & Font Weight
-        Text("Jenis Font Coding", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        // Font & Ketebalan
+        Text("Jenis Font", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         StudioFontGrid(selected = coding.font) { onChange(coding.copy(font = it)) }
 
-        Text("Ketebalan Font (Weight)", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text("Ketebalan Font", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             weights.forEach { (wVal, wLabel) ->
                 StudioPillButton(
@@ -2589,28 +2550,20 @@ private fun TypographyCodingSettingsCard(
             }
         }
 
-        // 4. Kinetic Motion, Smoothness, Entrance & Exit
-        Text("Gerakan Kinetik & Smoothness", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        // Gerakan, Kamera & Pencahayaan
         AnimeSliderRow(
-            label = "Smoothness (Inersia Spring)",
+            label = "Ukuran Typography",
+            valueText = "${(coding.fontSizeScale * 100).toInt()}%",
+            value = coding.fontSizeScale,
+            valueRange = 0.70f..1.45f,
+            onValueChange = { onChange(coding.copy(fontSizeScale = it)) },
+        )
+        AnimeSliderRow(
+            label = "Smoothness Kamera",
             valueText = "${(coding.motionSmoothness * 100).toInt()}%",
             value = coding.motionSmoothness,
             valueRange = 0.25f..1.00f,
             onValueChange = { onChange(coding.copy(motionSmoothness = it)) },
-        )
-        AnimeSliderRow(
-            label = "Intensitas Pergerakan",
-            valueText = "${(coding.motionIntensity * 100).toInt()}%",
-            value = coding.motionIntensity,
-            valueRange = 0.0f..1.50f,
-            onValueChange = { onChange(coding.copy(motionIntensity = it)) },
-        )
-        AnimeSliderRow(
-            label = "Kecepatan Animasi",
-            valueText = String.format("%.1fx", coding.animSpeed),
-            value = coding.animSpeed,
-            valueRange = 0.45f..2.00f,
-            onValueChange = { onChange(coding.copy(animSpeed = it)) },
         )
         AnimeSliderRow(
             label = "Kecepatan Typing",
@@ -2620,37 +2573,6 @@ private fun TypographyCodingSettingsCard(
             onValueChange = { onChange(coding.copy(typingSpeed = it)) },
         )
         AnimeSliderRow(
-            label = "Durasi Entrance",
-            valueText = "${coding.entranceDurationMs}ms",
-            value = coding.entranceDurationMs.toFloat(),
-            valueRange = 60f..320f,
-            onValueChange = { onChange(coding.copy(entranceDurationMs = it.roundToInt())) },
-        )
-        AnimeSliderRow(
-            label = "Durasi Exit",
-            valueText = "${coding.exitDurationMs}ms",
-            value = coding.exitDurationMs.toFloat(),
-            valueRange = 120f..500f,
-            onValueChange = { onChange(coding.copy(exitDurationMs = it.roundToInt())) },
-        )
-
-        // 5. Skala, Rotasi, Ukuran, Posisi & Glow
-        Text("Skala, Rotasi, Posisi & Cahaya", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        AnimeSliderRow(
-            label = "Ukuran Typography",
-            valueText = "${(coding.fontSizeScale * 100).toInt()}%",
-            value = coding.fontSizeScale,
-            valueRange = 0.70f..1.45f,
-            onValueChange = { onChange(coding.copy(fontSizeScale = it)) },
-        )
-        AnimeSliderRow(
-            label = "Jarak Antarbaris",
-            valueText = String.format("%.2fx", coding.lineSpacing),
-            value = coding.lineSpacing,
-            valueRange = 1.05f..1.75f,
-            onValueChange = { onChange(coding.copy(lineSpacing = it)) },
-        )
-        AnimeSliderRow(
             label = "Skala Kamera (Zoom)",
             valueText = "${(coding.panelScale * 100).toInt()}%",
             value = coding.panelScale,
@@ -2658,21 +2580,14 @@ private fun TypographyCodingSettingsCard(
             onValueChange = { onChange(coding.copy(panelScale = it)) },
         )
         AnimeSliderRow(
-            label = "Rotasi Kamera",
-            valueText = "${coding.cameraRotationDeg.roundToInt()}°",
-            value = coding.cameraRotationDeg,
-            valueRange = -12f..12f,
-            onValueChange = { onChange(coding.copy(cameraRotationDeg = it)) },
-        )
-        AnimeSliderRow(
-            label = "Posisi Lirik X (Kiri / Kanan)",
+            label = "Posisi Lirik X",
             valueText = "${(coding.lyricsOffsetX * 100).toInt()}%",
             value = coding.lyricsOffsetX,
             valueRange = -0.35f..0.35f,
             onValueChange = { onChange(coding.copy(lyricsOffsetX = it)) },
         )
         AnimeSliderRow(
-            label = "Posisi Lirik Y (Atas / Bawah)",
+            label = "Posisi Lirik Y",
             valueText = "${(coding.lyricsOffsetY * 100).toInt()}%",
             value = coding.lyricsOffsetY,
             valueRange = -0.35f..0.35f,
@@ -2692,42 +2607,5 @@ private fun TypographyCodingSettingsCard(
             valueRange = 0.0f..1.20f,
             onValueChange = { onChange(coding.copy(lightingIntensity = it)) },
         )
-    }
-}
-
-@Composable
-private fun CodingColorSwatchRow(
-    selectedArgb: Int,
-    onSelect: (Int) -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        CodingColorOption.entries.forEach { opt ->
-            val selected = selectedArgb == opt.argb
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (selected) Color(0x28FFFFFF) else Color(0xFF14161D))
-                    .border(
-                        width = if (selected) 1.4.dp else 1.dp,
-                        color = if (selected) Color(opt.argb) else Color(0x1FFFFFFF),
-                        shape = RoundedCornerShape(10.dp),
-                    )
-                    .clickable { onSelect(opt.argb) }
-                    .padding(vertical = 7.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(12.dp)
-                        .clip(CircleShape)
-                        .background(Color(opt.argb)),
-                )
-            }
-        }
     }
 }
