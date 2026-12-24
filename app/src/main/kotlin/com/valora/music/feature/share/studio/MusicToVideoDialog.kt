@@ -2475,6 +2475,7 @@ private fun TypographyCodingGenerativeSettingsCard(
     val defaultCfg = remember { TypographyCodingConfig() }
     val isModified = coding != defaultCfg
     val weights = remember { listOf(400 to "Reg", 500 to "Med", 600 to "Semi", 700 to "Bold", 800 to "Heavy") }
+    val themes = remember { CodingThemeId.entries }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
@@ -2483,7 +2484,7 @@ private fun TypographyCodingGenerativeSettingsCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "Desktop Light IDE 3D dengan widget musik, syntax highlighting & kursor typing sinkron vokal.",
+                text = "Lyrics-to-Code Engine: tiap kata diketik di editor kode 3D, kamera ikut beat, partikel & visualizer.",
                 color = Color(0x99FFFFFF),
                 fontSize = 11.sp,
                 lineHeight = 15.sp,
@@ -2503,6 +2504,99 @@ private fun TypographyCodingGenerativeSettingsCard(
             )
         }
 
+        // 7 Tema Built-in (langsung ganti tanpa ulang import lagu)
+        Text("Tema Coding (7 Gaya)", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            themes.chunked(2).forEach { pair ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    pair.forEach { theme ->
+                        val selected = coding.themeId == theme
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (selected) Color(0x2BFFFFFF) else Color(0x12FFFFFF))
+                                .border(
+                                    width = if (selected) 1.2.dp else 0.7.dp,
+                                    color = if (selected) Color.White else Color(0x22FFFFFF),
+                                    shape = RoundedCornerShape(10.dp),
+                                )
+                                .clickable { onChange(coding.copy(themeId = theme)) }
+                                .padding(horizontal = 9.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(theme.swatchPrimary))
+                                    .border(1.5.dp, Color(theme.swatchAccent), CircleShape),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = theme.label,
+                                    color = Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = theme.subtitle,
+                                    color = Color(0x88FFFFFF),
+                                    fontSize = 9.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                    if (pair.size == 1) {
+                        Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+
+        // Intensitas Gerakan Kamera (Kalem / Normal / Heboh)
+        Text("Gerakan Kamera", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            CodingCameraIntensity.entries.forEach { inten ->
+                StudioPillButton(
+                    text = inten.label,
+                    selected = coding.cameraIntensity == inten,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onChange(coding.copy(cameraIntensity = inten)) },
+                )
+            }
+        }
+
+        // Partikel & Konfeti toggle
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Partikel & Konfeti", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text("Konfeti, hati, gelembung, kilau & katakana sesuai tema", color = Color(0x88FFFFFF), fontSize = 10.sp)
+            }
+            Switch(
+                checked = coding.particlesEnabled,
+                onCheckedChange = { onChange(coding.copy(particlesEnabled = it)) },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color(0xFF0E0F12),
+                    checkedTrackColor = Color.White,
+                    uncheckedThumbColor = Color(0xAAFFFFFF),
+                    uncheckedTrackColor = Color(0x28FFFFFF),
+                ),
+            )
+        }
+
         // Sinkronisasi Beat
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -2511,7 +2605,7 @@ private fun TypographyCodingGenerativeSettingsCard(
         ) {
             Column(Modifier.weight(1f)) {
                 Text("Sinkronisasi Beat", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                Text("Gerakan kamera, skala & pencahayaan mengikuti irama lagu", color = Color(0x88FFFFFF), fontSize = 10.sp)
+                Text("Punch-zoom, goyangan bar & kilatan mengikuti tempo lagu", color = Color(0x88FFFFFF), fontSize = 10.sp)
             }
             Switch(
                 checked = coding.beatSyncEnabled,
@@ -2533,6 +2627,16 @@ private fun TypographyCodingGenerativeSettingsCard(
                 onValueChange = { onChange(coding.copy(beatSyncStrength = it)) },
             )
         }
+
+        // Geser Lirik (Offset timing -1.0s .. +1.0s)
+        val offsetSec = coding.lyricOffsetMs / 1000f
+        AnimeSliderRow(
+            label = "Geser Timing Lirik",
+            valueText = String.format("%+.2fs", offsetSec),
+            value = offsetSec,
+            valueRange = -1.0f..1.0f,
+            onValueChange = { onChange(coding.copy(lyricOffsetMs = (it * 1000f).toLong())) },
+        )
 
         // Font & Ketebalan
         Text("Jenis Font", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -2557,13 +2661,6 @@ private fun TypographyCodingGenerativeSettingsCard(
             value = coding.fontSizeScale,
             valueRange = 0.70f..1.45f,
             onValueChange = { onChange(coding.copy(fontSizeScale = it)) },
-        )
-        AnimeSliderRow(
-            label = "Smoothness Kamera",
-            valueText = "${(coding.motionSmoothness * 100).toInt()}%",
-            value = coding.motionSmoothness,
-            valueRange = 0.25f..1.00f,
-            onValueChange = { onChange(coding.copy(motionSmoothness = it)) },
         )
         AnimeSliderRow(
             label = "Kecepatan Typing",

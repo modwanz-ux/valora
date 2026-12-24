@@ -1,786 +1,1064 @@
 package com.valora.music.feature.share.studio
 
-import android.text.TextPaint
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.sin
 
 /**
- * Reference-Accurate Kinetic Typography & Spring 3D Camera Engine (`v48` Bug-Free).
- *
- * Root-cause fixes from real-device screen recording (`1000920267.mp4`):
- * 1. Whole-Word Syllable Merging: Apple Music / TTML syllable-level `SyncedLyricWord` chunks
- *    (e.g. `"ke"`, `"lu"`, `"ar"`) are merged by whitespace boundaries in `line.text` into intact
- *    whole words (`"keluar"`) while preserving exact syllable-accurate `min(startMs)..max(endMs)`.
- * 2. Strictly Monotonic Non-Overlapping Segment Timestamps: syntax prefixes (`const vibe = `,
- *    `await artist.`) finish cleanly before the first lyric word starts, eliminating cursor/glyph
- *    collisions and stuttering at the start of each line.
- * 3. Smooth Continuous Code Viewport Scroll + Rock-Solid Desktop Rig: returns both `smoothCodeY`
- *    (for continuous zero-jump scrolling inside the IDE window) and balanced `targetX`/`zoom`
- *    calibrated for `16:9`, `9:16`, and `1:1` with zero left-edge clipping.
+ * Native Kotlin port of the `lyrics-to-code-music-video` engine:
+ * - `scripts/autocode.js`: converts synced lyrics into authentic JavaScript code lines
+ *   (header comment + import, declarations, calls, strings, returns, awaits, arrows,
+ *   console.log, function/if/while blocks with indent nesting, closing braces with codeLens,
+ *   and `export default ...; // ♥`).
+ * - `engine/typography.js`: full JS syntax tokenizer + per-character strictly monotonic typing
+ *   timeline (lyric words type smoothly during vocal duration; code glue types briskly before).
+ * - `engine/camera.js`: 3D perspective camera rig with alternating left/right hero angles every
+ *   4 lines, shot variety (follow, close, wide, push, pull, dutch, orbit), beat punch-zoom,
+ *   downbeat kick, bar-synced sway, new-line whip, and drop shake.
+ * - Includes whole-word syllable merging (`extractWholeTimedWords`) so Apple Music / TTML
+ *   syllable-synced lyrics never split a single word into fragmented tokens.
  */
 internal class CodingKineticEngine {
 
-    enum class GutterMarker {
-        NONE,
-        BREAKPOINT_RED,
-        COLOR_SWATCH,
-        LIGHTBULB,
-    }
+    enum class SynKind { CM, STR, NUM, KW, BOOL, FN, PROP, TYPE, OP, BRACE, P, VAR, WS }
 
-    enum class InlineBadgeKind {
-        NONE,
-        TYPE_HINT,
-        BEAT_DROP,
-        WARN_BASS,
-        GIT_BLAME,
-        RESOLVED,
-    }
+    enum class CamShot { FOLLOW, CLOSE, WIDE, PUSH, PULL, DUTCH, ORBIT }
 
-    enum class PopupKind {
-        NONE,
-        HOVER_SIGNATURE,
-        AUTOCOMPLETE,
-    }
-
-    data class CodeSegment(
+    data class SyncedCodeWord(
         val text: String,
-        val role: Int,
-        val wordIndex: Int,
-        val startMs: Long,
-        val endMs: Long,
-        val isWarning: Boolean = false,
+        val startCol: Int,
+        val endCol: Int,
+        val startSec: Float,
+        val endSec: Float,
+    )
+
+    data class HoverHint(
+        val title: String,
+        val body: String,
+        val emoji: String,
     )
 
     data class CodeLine(
-        val lineIndex: Int,
-        val lineNumber: Int,
-        val indentSpaces: Int,
-        val startMs: Long,
-        val endMs: Long,
-        val segments: List<CodeSegment>,
-        val gutterMarker: GutterMarker = GutterMarker.NONE,
-        val swatchColor: Int = 0xFFEC4899.toInt(),
-        val badgeKind: InlineBadgeKind = InlineBadgeKind.NONE,
-        val badgeText: String = "",
-        val popupKind: PopupKind = PopupKind.NONE,
-        val popupTitle: String = "",
-        val popupSub: String = "",
-        val popupItems: List<String> = emptyList(),
-        val isHeaderOrClosing: Boolean = false,
+        val lineNum: Int,
+        val indent: Int,
+        val code: String,
+        val kinds: Array<SynKind>,
+        val charTimesSec: FloatArray,
+        val charWordIdx: IntArray,
+        val words: List<SyncedCodeWord>,
+        val appearSec: Float,
+        val doneSec: Float,
+        val isPreShown: Boolean,
+        val shot: CamShot?,
+        val inlay: String?,
+        val hover: HoverHint?,
+        val codeLens: String?,
+        val squiggleWord: String?,
+        val fxTrigger: String?,
+        val lyricIdx: Int,
     )
 
-    data class CursorSnapshot(
-        val worldX: Float,
-        val col: Int,
-        val activeWord: String,
-        val lineProgress: Float,
+    data class CodeScript(
+        val lines: List<CodeLine>,
+        val vocab: List<String>,
+        val fileName: String,
+        val slug: String,
+        val title: String,
+        val artist: String,
+    )
+
+    data class AutocompletePopup(
+        val anchorCol: Int,
+        val prefixLen: Int,
+        val items: List<String>,
+        val selectedIndex: Int,
     )
 
     data class CameraState(
-        val targetX: Float,
-        val targetY: Float,
-        val smoothCodeY: Float,
+        val focusCol: Float,
+        val focusLineFloat: Float,
         val zoom: Float,
-        val pitch3D: Float,
-        val yaw3D: Float,
-        val roll3D: Float,
-        val showTerminalPanel: Boolean,
-        val terminalReveal: Float,
+        val rxDeg: Float,
+        val ryDeg: Float,
+        val rzDeg: Float,
+        val shakeX: Float,
+        val shakeY: Float,
     )
 
-    data class GlyphMotion(
-        val alpha: Float,
-        val offsetY: Float,
-        val scale: Float,
-        val highlightMix: Float,
+    data class FrameSnapshot(
+        val script: CodeScript,
+        val tSec: Float,
+        val activeLineIdx: Int,
+        val caretCol: Int,
+        val activeWordIdx: Int,
+        val activeBreadcrumb: String,
+        val autocomplete: AutocompletePopup?,
+        val camera: CameraState,
     )
 
-    private var cachedLinesHash: Int = 0
-    private var cachedCodeLines: List<CodeLine> = emptyList()
+    private var cachedKey: Int = 0
+    private var cachedScript: CodeScript? = null
 
-    // Reusable 8-segment critically-damped spring solver arrays (zero per-frame allocations)
-    private val segT = LongArray(MAX_SPRING_SEGS)
-    private val segFromY = FloatArray(MAX_SPRING_SEGS)
-    private val segVelY = FloatArray(MAX_SPRING_SEGS)
-    private val segToY = FloatArray(MAX_SPRING_SEGS)
-
-    fun ensureCodeLines(
+    fun ensureScript(
         lines: List<SyncedLyricLine>,
         title: String,
         artist: String,
         songDurationMs: Long,
-    ): List<CodeLine> {
-        var h = 17 * 31 + title.hashCode()
+        theme: CodingThemeSpec,
+        typingSpeed: Float,
+    ): CodeScript {
+        var h = 17
+        h = 31 * h + title.hashCode()
         h = 31 * h + artist.hashCode()
-        h = 31 * h + songDurationMs.toInt()
+        h = 31 * h + lines.size
+        h = 31 * h + theme.cps.toInt()
+        h = 31 * h + (typingSpeed * 100f).toInt()
         for (l in lines) {
             h = 31 * h + l.text.hashCode()
             h = 31 * h + l.startMs.toInt()
-            h = 31 * h + l.endMs.toInt()
+            h = 31 * h + l.words.size
         }
-        if (h == cachedLinesHash && cachedCodeLines.isNotEmpty()) return cachedCodeLines
+        val prev = cachedScript
+        if (prev != null && h == cachedKey) return prev
 
-        val fnName = buildCamelIdent(title.ifBlank { "valoraTrack" })
-        val artistObj = buildArtistDotChain(artist)
-        val firstLyricStart = lines.firstOrNull()?.startMs ?: 2_600L
-        val headerStart = (firstLyricStart - 2_800L).coerceAtLeast(0L)
-        val headerEnd = (firstLyricStart - 220L).coerceAtLeast(headerStart + 900L)
-
-        val built = ArrayList<CodeLine>(lines.size + 2)
-
-        // Line 01: `export async function <fnName>(memories) {`
-        built.add(buildHeaderLine(fnName, headerStart, headerEnd))
-
-        if (lines.isEmpty()) {
-            val fallbackStart = headerEnd + 200L
-            built.add(
-                CodeLine(
-                    lineIndex = 1,
-                    lineNumber = 2,
-                    indentSpaces = 2,
-                    startMs = fallbackStart,
-                    endMs = fallbackStart + 3_200L,
-                    segments = listOf(
-                        CodeSegment("const ", ROLE_KEYWORD, 0, fallbackStart, fallbackStart + 320L),
-                        CodeSegment("vibe", ROLE_VARIABLE, 0, fallbackStart + 320L, fallbackStart + 650L),
-                        CodeSegment(" = ", ROLE_OPERATOR, 0, fallbackStart + 650L, fallbackStart + 760L),
-                        CodeSegment(artistObj, ROLE_OBJECT, 1, fallbackStart + 760L, fallbackStart + 1_350L),
-                        CodeSegment(".", ROLE_OPERATOR, 1, fallbackStart + 1_350L, fallbackStart + 1_420L),
-                        CodeSegment("play", ROLE_FUNCTION, 1, fallbackStart + 1_420L, fallbackStart + 1_850L),
-                        CodeSegment("(", ROLE_BRACKET, 2, fallbackStart + 1_850L, fallbackStart + 1_930L),
-                        CodeSegment("\"${title.take(20)}\"", ROLE_STRING, 2, fallbackStart + 1_930L, fallbackStart + 2_900L),
-                        CodeSegment(");", ROLE_BRACKET, 2, fallbackStart + 2_900L, fallbackStart + 3_050L),
-                    ),
-                    gutterMarker = GutterMarker.BREAKPOINT_RED,
-                    badgeKind = InlineBadgeKind.TYPE_HINT,
-                    badgeText = ": Vibe",
-                ),
-            )
-        } else {
-            lines.forEachIndexed { idx, line ->
-                built.add(
-                    formatLyricLineAsJs(
-                        lyricIdx = idx,
-                        totalLyrics = lines.size,
-                        line = line,
-                        artist = artist.ifBlank { "Valora" },
-                        artistObj = artistObj,
-                    ),
-                )
-            }
-        }
-
-        // Final closing brace line `}`
-        val lastEnd = built.last().endMs
-        val closeStart = (lastEnd + 180L).coerceAtMost((songDurationMs - 900L).coerceAtLeast(lastEnd + 180L))
-        built.add(
-            CodeLine(
-                lineIndex = built.size,
-                lineNumber = built.size + 1,
-                indentSpaces = 0,
-                startMs = closeStart,
-                endMs = closeStart + 650L,
-                segments = listOf(
-                    CodeSegment("}", ROLE_BRACKET, 0, closeStart, closeStart + 320L),
-                ),
-                isHeaderOrClosing = true,
-            ),
+        val built = buildAutoCodeScript(
+            syncedLines = lines,
+            title = title.ifBlank { "VALORA Track" },
+            artist = artist.ifBlank { "VALORA" },
+            songDurationMs = songDurationMs.coerceAtLeast(15_000L),
+            cps = (theme.cps * typingSpeed.coerceIn(0.5f, 2.0f)).coerceIn(12f, 65f),
+            wordFill = theme.wordFill,
         )
-
-        cachedLinesHash = h
-        cachedCodeLines = built
+        cachedKey = h
+        cachedScript = built
         return built
     }
 
-    fun findActiveLineIndex(codeLines: List<CodeLine>, songPosMs: Long): Int {
-        if (codeLines.isEmpty()) return -1
-        var best = 0
-        for (i in codeLines.indices) {
-            if (codeLines[i].startMs <= songPosMs) {
-                best = i
-            } else {
-                break
-            }
-        }
-        return best
-    }
-
-    /**
-     * Computes continuous sub-pixel X position of the live blue caret cursor.
-     * Strictly monotonic across non-overlapping segments so the cursor never jumps or collides.
-     */
-    fun computeContinuousCursor(
-        line: CodeLine,
-        songPosMs: Long,
-        indentUnitPx: Float,
-        typingBoost: Float,
-        textPaint: TextPaint,
-    ): CursorSnapshot {
-        var x = line.indentSpaces * indentUnitPx
-        var col = line.indentSpaces + 1
-        var activeWord = ""
-        var totalChars = 0
-        var typedChars = 0f
-
-        for (seg in line.segments) {
-            totalChars += seg.text.length
-            if (songPosMs < seg.startMs) break
-            val segDur = (seg.endMs - seg.startMs).coerceAtLeast(35L).toFloat()
-            val elapsed = (songPosMs - seg.startMs).coerceAtLeast(0L).toFloat()
-            val typeWindow = (segDur * (0.94f / typingBoost)).coerceIn(22f, segDur)
-            val progress = easeTypingCurve((elapsed / typeWindow).coerceIn(0f, 1f))
-            val exactChars = seg.text.length * progress
-            val fullCount = exactChars.toInt().coerceIn(0, seg.text.length)
-            val fracChar = (exactChars - fullCount).coerceIn(0f, 1f)
-
-            if (fullCount > 0) {
-                x += textPaint.measureText(seg.text, 0, fullCount)
-            }
-            if (fullCount < seg.text.length && fracChar > 0.001f) {
-                x += textPaint.measureText(seg.text, fullCount, fullCount + 1) * fracChar
-            }
-            col += fullCount
-            typedChars += exactChars
-            if (seg.text.trim().isNotEmpty()) activeWord = seg.text.trim()
-        }
-
-        val lineProgress = if (totalChars > 0) (typedChars / totalChars.toFloat()).coerceIn(0f, 1f) else 1f
-        return CursorSnapshot(worldX = x, col = col, activeWord = activeWord, lineProgress = lineProgress)
-    }
-
-    /**
-     * Smooth critically-damped analytical spring camera & continuous code-scroll solver.
-     * Keeps the active line comfortably centered in the white IDE canvas across 16:9, 9:16, and 1:1.
-     */
-    fun solveCamera(
-        codeLines: List<CodeLine>,
-        activeIdx: Int,
-        songPosMs: Long,
-        cursor: CursorSnapshot,
-        lineStepY: Float,
-        indentUnitPx: Float,
-        baseFontPx: Float,
-        wf: Float,
-        hf: Float,
-        coding: TypographyCodingConfig,
+    fun evaluateFrame(
+        script: CodeScript,
+        tSec: Float,
         rhythm: CodingRhythmAnalyzer.RhythmFrame,
-        textPaint: TextPaint,
-    ): CameraState {
-        val smoothness = coding.motionSmoothness.coerceIn(0.25f, 1.0f)
-        val intensity = coding.motionIntensity.coerceIn(0f, 1.5f)
-        val animSpeed = coding.animSpeed.coerceIn(0.45f, 2.0f)
-        val tSec = (songPosMs / 1000f) * animSpeed
-
-        val omegaY = lerp(9.0f, 4.5f, smoothness)
-        val smoothCodeY: Float
-
-        val isIntro = activeIdx <= 0
-        val isOutro = codeLines.size >= 3 && activeIdx >= codeLines.lastIndex
-        val outroElapsed = if (isOutro) ((songPosMs - codeLines.last().startMs).coerceAtLeast(0L) / 650f).coerceIn(0f, 1f) else 0f
-        val outroEase = easeCubicOut(outroElapsed)
-
-        val isPortrait = hf > wf * 1.1f
-        val isSquare = abs(wf - hf) < min(wf, hf) * 0.15f
-
-        val wideZoom = when {
-            isPortrait -> 0.88f
-            isSquare -> 0.86f
-            else -> 0.90f
-        }
-        val macroZoom = when {
-            isPortrait -> 1.18f
-            isSquare -> 1.08f
-            else -> 1.02f
+        theme: CodingThemeSpec,
+        coding: TypographyCodingConfig,
+    ): FrameSnapshot {
+        val lines = script.lines
+        if (lines.isEmpty()) {
+            return FrameSnapshot(
+                script = script,
+                tSec = tSec,
+                activeLineIdx = 0,
+                caretCol = 0,
+                activeWordIdx = -1,
+                activeBreadcrumb = script.fileName,
+                autocomplete = null,
+                camera = CameraState(0f, 0f, theme.camZoom, theme.camRx, theme.camRy, theme.camRz, 0f, 0f),
+            )
         }
 
-        val linePeek = if (!isIntro && !isOutro && activeIdx % 4 == 0) {
-            val dtLine = ((songPosMs - codeLines[activeIdx].startMs).coerceAtLeast(0L) / 1000f)
-            exp(-dtLine * 1.8f) * 0.14f
-        } else {
-            0f
+        // Find active line (last line whose appearSec <= tSec)
+        var activeIdx = 0
+        for (i in lines.indices) {
+            if (lines[i].appearSec <= tSec) activeIdx = i else break
         }
+        val activeLine = lines[activeIdx]
+        val visCount = visibleCharCount(activeLine, tSec).coerceAtLeast(0)
+        val caretCol = visCount.coerceIn(0, activeLine.code.length)
 
-        val targetZoom = when {
-            isIntro -> lerp(wideZoom, macroZoom * 0.94f, cursor.lineProgress * 0.35f)
-            isOutro -> lerp(macroZoom, wideZoom * 0.96f, outroEase)
-            else -> macroZoom - linePeek - rhythm.transitionFactor * 0.14f
-        } * coding.panelScale.coerceIn(0.75f, 1.25f)
+        // Active word index inside active line
+        val activeWordIdx = findActiveWordIndex(activeLine, tSec)
 
-        val beatZoom = rhythm.beatPulse * 0.016f * (0.35f + 0.65f * intensity)
-        val breathZoom = (0.012f * sin(tSec * 0.78f)) * intensity
-        val camZoom = (targetZoom * (1f + beatZoom + breathZoom)).coerceIn(0.68f, 1.58f)
+        // Autocomplete popup (mirrors engine/editor.js: show while typing a word of length >= 2)
+        val autocomplete = if (activeWordIdx in activeLine.words.indices) {
+            val w = activeLine.words[activeWordIdx]
+            val typed = (visCount - w.startCol).coerceIn(0, w.text.length)
+            if (typed >= 2 && typed < w.text.length && w.text.length >= 3) {
+                buildAutocompletePopup(w, typed, script.vocab)
+            } else null
+        } else null
 
-        // Critically-damped spring for smooth vertical row progression
-        val smoothAnchorX: Float
-        if (activeIdx in codeLines.indices) {
-            val firstIdx = (activeIdx - (MAX_SPRING_SEGS - 1)).coerceAtLeast(0)
-            segT[0] = codeLines[firstIdx].startMs
-            segFromY[0] = firstIdx * lineStepY
-            segVelY[0] = 0f
-            segToY[0] = firstIdx * lineStepY
-            var count = 1
-
-            for (i in (firstIdx + 1)..activeIdx) {
-                val prev = count - 1
-                val tMs = codeLines[i].startMs.coerceAtLeast(segT[prev])
-                val dt = ((tMs - segT[prev]).coerceAtLeast(0L)) / 1000f
-
-                val c1Y = segFromY[prev] - segToY[prev]
-                val c2Y = segVelY[prev] + omegaY * c1Y
-                val decY = exp(-omegaY * dt)
-                val curY = segToY[prev] + (c1Y + c2Y * dt) * decY
-                val velY = (c2Y - omegaY * (c1Y + c2Y * dt)) * decY
-
-                if (count < MAX_SPRING_SEGS) {
-                    segT[count] = tMs
-                    segFromY[count] = curY
-                    segVelY[count] = velY
-                    segToY[count] = i * lineStepY
-                    count++
+        // Breadcrumb: nearest enclosing function or song slug
+        var breadcrumb = "${script.slug}()"
+        for (i in activeIdx downTo 0) {
+            val c = lines[i].code.trim()
+            if (c.startsWith("function ")) {
+                val nm = c.removePrefix("function ").substringBefore("(").trim()
+                if (nm.isNotEmpty()) {
+                    breadcrumb = "$nm()"
+                    break
                 }
             }
+        }
 
-            val last = count - 1
-            val dtNow = ((songPosMs - segT[last]).coerceAtLeast(0L)) / 1000f
-            val c1Y = segFromY[last] - segToY[last]
-            val c2Y = segVelY[last] + omegaY * c1Y
-            smoothCodeY = segToY[last] + (c1Y + c2Y * dtNow) * exp(-omegaY * dtNow)
+        val cam = evaluateCamera(
+            script = script,
+            activeIdx = activeIdx,
+            caretCol = caretCol,
+            tSec = tSec,
+            rhythm = rhythm,
+            theme = theme,
+            coding = coding,
+        )
 
-            // Aspect-ratio aware lookBackPx so the start of each line is NEVER clipped on the left!
-            val visibleWorldW = wf / camZoom
-            val lookBackPx = (visibleWorldW * 0.42f).coerceAtLeast(baseFontPx * 7.5f)
-            val minAnchorX = baseFontPx * 2.2f
-            val targetFollowX = (cursor.worldX - lookBackPx * 0.55f).coerceAtLeast(minAnchorX)
+        return FrameSnapshot(
+            script = script,
+            tSec = tSec,
+            activeLineIdx = activeIdx,
+            caretCol = caretCol,
+            activeWordIdx = activeWordIdx,
+            activeBreadcrumb = breadcrumb,
+            autocomplete = autocomplete,
+            camera = cam,
+        )
+    }
 
-            val returnBlendDur = lerp(0.32f, 0.56f, smoothness)
-            val prevStartX = if (activeIdx > 0) {
-                val prevLine = codeLines[activeIdx - 1]
-                (estimateLineEndX(prevLine, indentUnitPx, textPaint) - lookBackPx * 0.55f).coerceAtLeast(minAnchorX)
+    fun visibleCharCount(line: CodeLine, tSec: Float): Int {
+        if (line.isPreShown) return line.code.length
+        if (tSec < line.appearSec) return -1
+        val times = line.charTimesSec
+        var lo = 0
+        var hi = times.size - 1
+        var r = 0
+        while (lo <= hi) {
+            val m = (lo + hi) ushr 1
+            if (times[m] <= tSec) {
+                r = m + 1
+                lo = m + 1
             } else {
-                minAnchorX
+                hi = m - 1
             }
-            val blendT = easeCubicInOut((dtNow / returnBlendDur).coerceIn(0f, 1f))
-            smoothAnchorX = lerp(prevStartX, targetFollowX, blendT)
-        } else {
-            smoothCodeY = 0f
-            smoothAnchorX = baseFontPx * 2.2f
+        }
+        return r
+    }
+
+    fun findActiveWordIndex(line: CodeLine, tSec: Float): Int {
+        val words = line.words
+        for (i in words.indices) {
+            val w = words[i]
+            val nextStart = if (i + 1 < words.size) words[i + 1].startSec else Float.MAX_VALUE
+            val endLimit = min(nextStart, w.endSec + 0.60f)
+            if (tSec >= w.startSec - 0.02f && tSec < endLimit) return i
+        }
+        return -1
+    }
+
+    fun evalPopEase(ease: CodingPopEase, t: Float): Float {
+        val x = t.coerceIn(0f, 1f)
+        return when (ease) {
+            CodingPopEase.EASE_OUT -> 1f - (1f - x).pow(3)
+            CodingPopEase.EXPO_OUT -> if (x >= 1f) 1f else 1f - 2f.pow(-10f * x)
+            CodingPopEase.BACK_OUT_STRONG -> {
+                val c1 = 2.6f
+                val c3 = c1 + 1f
+                1f + c3 * (x - 1f).pow(3) + c1 * (x - 1f).pow(2)
+            }
+            CodingPopEase.ELASTIC_OUT -> {
+                if (x == 0f || x == 1f) x
+                else 2f.pow(-10f * x) * sin(((x * 10f - 0.75f) * (2.0 * PI) / 3.0)).toFloat() + 1f
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Camera Engine (port of engine/camera.js — smooth, deterministic, seekable)
+    // -------------------------------------------------------------------------
+
+    private fun evaluateCamera(
+        script: CodeScript,
+        activeIdx: Int,
+        caretCol: Int,
+        tSec: Float,
+        rhythm: CodingRhythmAnalyzer.RhythmFrame,
+        theme: CodingThemeSpec,
+        coding: TypographyCodingConfig,
+    ): CameraState {
+        val inten = coding.cameraIntensity
+        val beatMult = if (coding.beatSyncEnabled) coding.beatSyncStrength.coerceIn(0f, 1.3f) else 0f
+        val motionMult = inten.motionMult * coding.motionIntensity.coerceIn(0.25f, 1.5f)
+        val angleMult = inten.angleMult
+        val punchMult = inten.punchMult * beatMult
+
+        val lines = script.lines
+        val line = lines[activeIdx]
+
+        // Smoothly interpolate focus line & col across recent line transitions
+        val timeOnLine = (tSec - line.appearSec).coerceAtLeast(0f)
+        val lineBlend = smootherstep01(timeOnLine / (0.42f / coding.motionSmoothness.coerceIn(0.35f, 1.2f)))
+        val prevIdx = (activeIdx - 1).coerceAtLeast(0)
+        val focusLineFloat = prevIdx + (activeIdx - prevIdx) * lineBlend
+
+        val prevCol = if (prevIdx != activeIdx) lines[prevIdx].code.length.toFloat() else caretCol.toFloat()
+        val targetCol = caretCol.toFloat() + 3.2f // aheadX lead
+        val focusCol = prevCol + (targetCol - prevCol) * smootherstep01((timeOnLine + 0.08f) / 0.45f)
+
+        // Side alternates every 4 lyric lines (+1 / -1), matching engine/camera.js
+        val blockIdx = activeIdx / 4
+        val blockLocal = activeIdx % 4
+        val sideCur = if (blockIdx % 2 == 0) 1f else -1f
+        val sidePrev = if ((blockIdx - 1).coerceAtLeast(0) % 2 == 0) 1f else -1f
+        val sideBlend = if (blockLocal == 0 && activeIdx >= 4) smootherstep01(timeOnLine / 0.75f) else 1f
+        val side = sidePrev + (sideCur - sidePrev) * sideBlend
+
+        // Determine active shot from line or automatic rhythm
+        val shot = line.shot ?: when {
+            activeIdx % 9 == 4 -> CamShot.CLOSE
+            activeIdx % 9 == 7 -> CamShot.WIDE
+            activeIdx % 11 == 5 -> CamShot.PUSH
+            activeIdx % 13 == 8 -> CamShot.DUTCH
+            else -> CamShot.FOLLOW
         }
 
-        // Smooth alternating 3D desktop float sway matching reference 1000920253.mp4
-        val motionScale = intensity.coerceIn(0f, 1.35f)
-        val pitch3D = (5.0f + 1.6f * sin(tSec * 0.44f)) * (0.45f + 0.55f * motionScale)
-        val yaw3D = (3.8f * cos(tSec * 0.36f) + rhythm.grooveWave * 0.7f) * (0.45f + 0.55f * motionScale)
-        val rollWave = 5.4f * sin(tSec * 0.50f + 0.4f) + 1.4f * cos(tSec * 0.28f)
-        val roll3D = coding.cameraRotationDeg + (rollWave * (0.45f + 0.55f * motionScale))
+        val lineProg = ((tSec - line.appearSec) / max(0.45f, line.doneSec - line.appearSec)).coerceIn(0f, 1f)
+        val baseZoom = theme.camZoom * coding.panelScale.coerceIn(0.75f, 1.25f)
+        var targetZoom = baseZoom
+        var rx = theme.camRx * angleMult
+        var ry = theme.camRy * side * angleMult
+        var rz = theme.camRz * side * angleMult
 
-        val centeredX = baseFontPx * 4.2f
-        val finalTargetX = when {
-            isIntro -> lerp(centeredX, smoothAnchorX, cursor.lineProgress * 0.40f)
-            isOutro -> lerp(smoothAnchorX, centeredX, outroEase)
-            else -> lerp(smoothAnchorX, centeredX, (rhythm.transitionFactor * 0.38f + linePeek * 1.1f).coerceIn(0f, 0.72f))
+        when (shot) {
+            CamShot.CLOSE -> {
+                targetZoom = baseZoom * 1.18f
+                rx *= 0.72f
+                ry *= 0.65f
+                rz *= 0.65f
+            }
+            CamShot.WIDE -> {
+                targetZoom = baseZoom * 0.78f
+                rx *= 0.55f
+                ry *= 0.45f
+                rz *= 0.40f
+            }
+            CamShot.PUSH -> {
+                targetZoom = baseZoom * (0.94f + 0.24f * lineProg)
+            }
+            CamShot.PULL -> {
+                targetZoom = baseZoom * (1.16f - 0.22f * lineProg)
+            }
+            CamShot.DUTCH -> {
+                rz = (theme.camRz * 1.65f + 6f) * side * angleMult
+                rx *= 1.10f
+            }
+            CamShot.ORBIT -> {
+                val orb = sin(tSec * 0.9f)
+                ry = (theme.camRy + 12f * orb) * angleMult
+                rz = (theme.camRz + 4f * cos(tSec * 0.7f)) * angleMult
+            }
+            CamShot.FOLLOW -> Unit
         }
 
-        // Camera vertical target stays anchored smoothly inside the fixed IDE window!
-        val maxAnchorY = lineStepY * (if (isPortrait) 4.8f else 3.2f)
-        val clampedCamY = smoothCodeY.coerceAtMost(maxAnchorY)
-        val terminalReveal = if (isOutro) outroEase else 0f
+        // Intro pull-in on the first 1.5s
+        if (activeIdx <= 1 && tSec < 1.6f) {
+            val introT = smootherstep01(tSec / 1.5f)
+            targetZoom *= (0.86f + 0.14f * introT)
+        }
+
+        // Beat punch-zoom + downbeat kick
+        val beatPunch = rhythm.beatPulse * theme.camPunch * punchMult
+        val downPunch = if (rhythm.isClimax) rhythm.beatPulse * theme.camDownPunch * punchMult else 0f
+        val finalZoom = (targetZoom + beatPunch + downPunch).coerceIn(0.85f, 2.25f)
+
+        // Bar-synced sway + new-line whip
+        val bpmPeriod = (60f / rhythm.estimatedBpm.coerceIn(72f, 150f))
+        val swayWave = sin((tSec / (bpmPeriod * 2f)) * (2.0 * PI)).toFloat()
+        val sway = theme.camSway * swayWave * motionMult
+        val whipDecay = exp(-timeOnLine * 5.2f)
+        val whip = theme.camWhip * whipDecay * side * motionMult * 0.45f
+
+        val finalRx = (rx + sway * 0.35f).coerceIn(-36f, 36f)
+        val finalRy = (ry + sway * 0.9f + whip * 0.5f).coerceIn(-34f, 34f)
+        val finalRz = (rz + sway * 0.5f + coding.cameraRotationDeg).coerceIn(-22f, 22f)
+
+        // Drop / climax micro-shake
+        val shakeMag = if (rhythm.isClimax && theme.camShake > 0f) {
+            theme.camShake * rhythm.beatPulse * punchMult * 3.5f
+        } else 0f
+        val shakeX = if (shakeMag > 0.05f) sin(tSec * 67f) * shakeMag else 0f
+        val shakeY = if (shakeMag > 0.05f) cos(tSec * 53f) * shakeMag else 0f
 
         return CameraState(
-            targetX = finalTargetX,
-            targetY = clampedCamY,
-            smoothCodeY = smoothCodeY,
-            zoom = camZoom,
-            pitch3D = pitch3D.coerceIn(-14f, 14f),
-            yaw3D = yaw3D.coerceIn(-14f, 14f),
-            roll3D = roll3D.coerceIn(-16f, 16f),
-            showTerminalPanel = isOutro && terminalReveal > 0.02f,
-            terminalReveal = terminalReveal,
+            focusCol = focusCol,
+            focusLineFloat = focusLineFloat,
+            zoom = finalZoom,
+            rxDeg = finalRx,
+            ryDeg = finalRy,
+            rzDeg = finalRz,
+            shakeX = shakeX,
+            shakeY = shakeY,
         )
     }
 
-    /**
-     * Crisp, silky per-character typing entrance (zero jitter, zero horizontal displacement).
-     */
-    fun evaluateGlyphMotion(
-        seg: CodeSegment,
-        charIndex: Int,
-        totalChars: Int,
-        isCurrentSeg: Boolean,
-        songPosMs: Long,
-        baseFontPx: Float,
-        coding: TypographyCodingConfig,
-        rhythm: CodingRhythmAnalyzer.RhythmFrame,
-        liveTyping: Boolean,
-    ): GlyphMotion {
-        if (!liveTyping) {
-            return GlyphMotion(alpha = 1f, offsetY = 0f, scale = 1f, highlightMix = 0f)
-        }
+    // -------------------------------------------------------------------------
+    // AutoCode Builder (port of scripts/autocode.js + v48 whole-word merging)
+    // -------------------------------------------------------------------------
 
-        val segDur = (seg.endMs - seg.startMs).coerceAtLeast(35L).toFloat()
-        val typingBoost = coding.typingSpeed.coerceIn(0.5f, 2.0f)
-        val typeWindow = (segDur * (0.94f / typingBoost)).coerceIn(22f, segDur)
-        val charStartMs = seg.startMs + (typeWindow * (charIndex.toFloat() / totalChars.coerceAtLeast(1).toFloat())).toLong()
+    private data class RawTimedWord(
+        val text: String,
+        val startSec: Float,
+        val endSec: Float,
+    )
 
-        if (songPosMs < charStartMs) {
-            return GlyphMotion(0f, 0f, 1f, 0f)
-        }
-
-        val enterDur = 135f
-        val elapsed = (songPosMs - charStartMs).coerceAtLeast(0L).toFloat()
-        val rawT = (elapsed / enterDur).coerceIn(0f, 1f)
-        val easeOut = easeCubicOut(rawT)
-        val intensity = coding.motionIntensity.coerceIn(0f, 1.5f)
-
-        val alpha = easeCubicOut((elapsed / 72f).coerceIn(0f, 1f))
-        val offsetY = (1f - easeOut) * baseFontPx * 0.020f * intensity
-        val scale = 1f + sin(rawT * Math.PI.toFloat()) * 0.025f * intensity +
-            (if (isCurrentSeg) rhythm.beatPulse * 0.010f * intensity else 0f)
-        val highlightMix = ((1f - easeOut) * 0.26f).coerceIn(0f, 0.32f)
-
-        return GlyphMotion(alpha = alpha, offsetY = offsetY, scale = scale, highlightMix = highlightMix)
-    }
-
-    private fun estimateLineEndX(line: CodeLine, indentUnitPx: Float, textPaint: TextPaint): Float {
-        var x = line.indentSpaces * indentUnitPx
-        for (seg in line.segments) {
-            x += textPaint.measureText(seg.text)
-        }
-        return x
-    }
-
-    // =========================================================================
-    // AUTHENTIC JAVASCRIPT AST FORMATTER (MONOTONIC NON-OVERLAPPING TIMESTAMPS)
-    // =========================================================================
-    private fun buildHeaderLine(fnName: String, startMs: Long, endMs: Long): CodeLine {
-        val dur = (endMs - startMs).coerceAtLeast(900L)
-        val t0 = startMs
-        val t1 = t0 + (dur * 0.34f).toLong()
-        val t2 = t0 + (dur * 0.72f).toLong()
-        val t3 = t0 + (dur * 0.92f).toLong()
-        return CodeLine(
-            lineIndex = 0,
-            lineNumber = 1,
-            indentSpaces = 0,
-            startMs = startMs,
-            endMs = endMs,
-            segments = listOf(
-                CodeSegment("export async function ", ROLE_KEYWORD, 0, t0, t1),
-                CodeSegment(fnName, ROLE_FUNCTION, 1, t1, t2),
-                CodeSegment("(", ROLE_BRACKET, 2, t2, t2 + 35L),
-                CodeSegment("memories", ROLE_STRING, 2, t2 + 35L, t3),
-                CodeSegment(") {", ROLE_BRACKET, 2, t3, endMs),
-            ),
-            isHeaderOrClosing = true,
-        )
-    }
-
-    private fun formatLyricLineAsJs(
-        lyricIdx: Int,
-        totalLyrics: Int,
-        line: SyncedLyricLine,
+    private fun buildAutoCodeScript(
+        syncedLines: List<SyncedLyricLine>,
+        title: String,
         artist: String,
-        artistObj: String,
-    ): CodeLine {
-        val rawWords = extractWholeTimedWords(line)
-        val lineNum = lyricIdx + 2
-        if (rawWords.isEmpty()) {
-            return CodeLine(lyricIdx + 1, lineNum, 2, line.startMs, line.endMs, emptyList())
+        songDurationMs: Long,
+        cps: Float,
+        wordFill: Float,
+    ): CodeScript {
+        val slug = slugify(title)
+        val fileName = "$slug.js"
+        val outLines = ArrayList<CodeLine>(syncedLines.size + 12)
+        val vocabSet = LinkedHashSet<String>()
+
+        // Collect all whole words across all lyric lines
+        val allLineWords = ArrayList<Pair<Int, List<RawTimedWord>>>(syncedLines.size)
+        for (li in syncedLines.indices) {
+            val l = syncedLines[li]
+            val words = extractWholeTimedWords(l)
+            if (words.isNotEmpty()) {
+                allLineWords.add(li to words)
+                for (w in words) {
+                    val clean = cleanIdent(w.text)
+                    if (clean.length >= 2) vocabSet.add(clean)
+                }
+            }
         }
 
-        val segs = ArrayList<CodeSegment>(rawWords.size * 2 + 8)
-        var cursorT = rawWords[0].startMs
-
-        fun addSeg(text: String, role: Int, wordIndex: Int, desiredStart: Long, desiredEnd: Long, isWarn: Boolean = false) {
-            val s = desiredStart.coerceAtLeast(cursorT)
-            val e = desiredEnd.coerceAtLeast(s + 32L)
-            segs.add(CodeSegment(text, role, wordIndex, s, e, isWarning = isWarn))
-            cursorT = e
+        // Fallback demo lines if song has no synced lyrics
+        if (allLineWords.isEmpty()) {
+            val durSec = (songDurationMs / 1000f).coerceIn(15f, 180f)
+            val demo = listOf(
+                listOf("melody", "flows", "through", "the", "night"),
+                listOf("every", "beat", "lights", "up", "the", "code"),
+                listOf("feel", "the", "rhythm", "in", "your", "heart"),
+                listOf("valora", "plays", "forever", "bright"),
+            )
+            val step = durSec / (demo.size + 1)
+            demo.forEachIndexed { idx, ws ->
+                val baseT = 1.0f + idx * step
+                val wDur = (step * 0.72f) / ws.size
+                val rtw = ws.mapIndexed { wi, w ->
+                    vocabSet.add(w)
+                    RawTimedWord(w, baseT + wi * wDur, baseT + (wi + 1) * wDur)
+                }
+                allLineWords.add(idx to rtw)
+            }
         }
 
-        val isLastLyric = lyricIdx == totalLyrics - 1
-        val pattern = if (isLastLyric) 5 else (lyricIdx % 5)
+        val firstImportWord = allLineWords.firstOrNull()?.second?.firstOrNull()?.text?.let { cleanIdent(it) }?.ifBlank { "heart" } ?: "heart"
+        val vocab = (vocabSet.toList() + listOf("rhythm", "melody", "tempo", "vibe", "dream", "night", "light", "heart", "memory", "signal", "pulse", "forever")).distinct()
 
-        fun cleanId(s: String): String = s.lowercase().replace(Regex("[^a-z0-9]+"), "").ifBlank { "val" }
-        fun cleanStr(s: String): String = s.replace("\"", "").trim()
+        // Pre-shown header lines (Line 1 & Line 2, visible before first vocal)
+        outLines.add(
+            buildCodeLine(
+                lineNum = 1,
+                indent = 0,
+                codeRaw = "// $title — $artist",
+                appearSec = -1f,
+                endSec = -1f,
+                syncWords = emptyList(),
+                cps = cps,
+                wordFill = wordFill,
+                shot = null,
+                inlay = null,
+                hover = null,
+                codeLens = null,
+                squiggleWord = null,
+                fxTrigger = null,
+                lyricIdx = -1,
+            ),
+        )
+        outLines.add(
+            buildCodeLine(
+                lineNum = 2,
+                indent = 0,
+                codeRaw = "import { $firstImportWord } from \"./$slug\";",
+                appearSec = -1f,
+                endSec = -1f,
+                syncWords = emptyList(),
+                cps = cps,
+                wordFill = wordFill,
+                shot = null,
+                inlay = null,
+                hover = null,
+                codeLens = null,
+                squiggleWord = null,
+                fxTrigger = null,
+                lyricIdx = -1,
+            ),
+        )
 
-        val w0 = rawWords[0]
-        val w0Dur = (w0.endMs - w0.startMs).coerceAtLeast(140L)
-        val prefixBudget = (w0Dur * 0.28f).toLong().coerceIn(60L, 160L)
-        val restWords = rawWords.drop(1)
-        val joinedTail = restWords.joinToString(" ") { cleanStr(it.text) }.ifBlank { cleanStr(w0.text) }
+        var depth = 0
+        val openFns = ArrayDeque<String>()
+        var lineCounter = 2
+        var patternIdx = 0
 
-        val varNames = arrayOf("vibe", "aura", "target", "mood", "rate", "feel", "list", "echo", "pulse", "flow")
-        val varName = varNames[lyricIdx % varNames.size]
+        // Split long lyric lines into chunks of at most 5 words (like autocode.js)
+        data class ChunkItem(val lyricIdx: Int, val words: List<RawTimedWord>, val isLineEnd: Boolean)
+        val chunks = ArrayList<ChunkItem>()
+        for ((li, words) in allLineWords) {
+            if (words.size <= 5) {
+                chunks.add(ChunkItem(li, words, true))
+            } else {
+                var i = 0
+                while (i < words.size) {
+                    val end = min(words.size, i + 4)
+                    chunks.add(ChunkItem(li, words.subList(i, end), end >= words.size))
+                    i = end
+                }
+            }
+        }
 
-        var popupKind = PopupKind.NONE
-        var popupTitle = ""
-        var popupSub = ""
-        var popupItems: List<String> = emptyList()
+        val emojis = arrayOf("✨", "💫", "🎵", "💗", "⚡", "🌙")
+        val inlayTemplates = arrayOf(
+            { w: String -> "{ $w: true }" },
+            { w: String -> "✓ $w: active" },
+            { w: String -> "→ $w()" },
+            { w: String -> "♪ synced: $w" },
+        )
 
-        when (pattern) {
-            0 -> {
-                // `const vibe = word0(word1, "tail");`
-                val p1 = w0.startMs + prefixBudget / 3
-                val p2 = w0.startMs + (prefixBudget * 2) / 3
-                val p3 = w0.startMs + prefixBudget
-                addSeg("const ", ROLE_KEYWORD, 0, w0.startMs, p1)
-                addSeg(varName, ROLE_VARIABLE, 0, p1, p2)
-                addSeg(" = ", ROLE_OPERATOR, 0, p2, p3)
-                addSeg(cleanId(w0.text), ROLE_FUNCTION, 0, p3, w0.endMs)
-                addSeg("(", ROLE_BRACKET, 0, cursorT, cursorT + 25L)
-                if (rawWords.size == 1) {
-                    addSeg("\"${cleanStr(w0.text)}\"", ROLE_STRING, 0, cursorT, cursorT + 75L)
+        for (ci in chunks.indices) {
+            val chunk = chunks[ci]
+            val ws = chunk.words
+            val tStart = ws.first().startSec
+            val tEnd = ws.last().endSec
+            val prevDone = outLines.lastOrNull()?.doneSec ?: 0f
+            val appearSec = max(prevDone + 0.02f, (tStart - 0.24f).coerceAtLeast(0f))
+
+            // Close an open block periodically before opening a new one
+            if (depth > 0 && (patternIdx % 5 == 4 || (ci == chunks.lastIndex && depth > 0))) {
+                depth--
+                val closedName = if (openFns.isNotEmpty()) openFns.removeLast() else "verse"
+                lineCounter++
+                val closeT = max(prevDone + 0.02f, (tStart - 0.14f).coerceAtLeast(0f))
+                outLines.add(
+                    buildCodeLine(
+                        lineNum = lineCounter,
+                        indent = depth,
+                        codeRaw = "}",
+                        appearSec = closeT,
+                        endSec = closeT + 0.10f,
+                        syncWords = emptyList(),
+                        cps = cps,
+                        wordFill = wordFill,
+                        shot = null,
+                        inlay = null,
+                        hover = null,
+                        codeLens = "▸ ✓ $closedName() ✓",
+                        squiggleWord = null,
+                        fxTrigger = null,
+                        lyricIdx = chunk.lyricIdx,
+                    ),
+                )
+            }
+
+            // Pick JS statement pattern (mirrors scripts/autocode.js)
+            val rawTokens = ws.map { it.text }
+            val id0 = cleanIdent(rawTokens[0]).ifBlank { "line$ci" }
+            val restJoined = rawTokens.drop(1).joinToString(" ")
+            val allJoined = rawTokens.joinToString(" ")
+            val argList = rawTokens.drop(1).map { cleanIdent(it).ifBlank { "v" } }.joinToString(", ")
+
+            val canOpen = depth < 2 && ci < chunks.lastIndex - 1
+            val kindChoice = patternIdx % 10
+            var opensBlock = false
+            var blockLabel = id0
+
+            val codeRaw: String = when {
+                ws.size == 1 -> "await $id0();"
+                canOpen && kindChoice == 0 -> {
+                    opensBlock = true
+                    blockLabel = id0
+                    "function $id0($argList) {"
+                }
+                canOpen && kindChoice == 5 -> {
+                    opensBlock = true
+                    blockLabel = id0
+                    "if ($id0) { // $restJoined"
+                }
+                kindChoice == 1 -> "const $id0 = \"$restJoined\";"
+                kindChoice == 2 -> "$id0($argList);"
+                kindChoice == 3 -> "return \"$allJoined\";"
+                kindChoice == 4 -> "await $id0(\"$restJoined\");"
+                kindChoice == 6 -> "const $id0 = () => \"$restJoined\";"
+                kindChoice == 7 -> "console.log(\"$allJoined\");"
+                kindChoice == 8 -> "let $id0 = { ${rawTokens.drop(1).take(2).joinToString(", ") { "${cleanIdent(it).ifBlank { "v" }}: true" }} };"
+                else -> "$id0.emit(\"$restJoined\");"
+            }
+
+            // Build sync word mappings that exist inside codeRaw
+            val syncMapped = ArrayList<RawTimedWord>(ws.size)
+            var searchPos = 0
+            for (w in ws) {
+                val exactIdx = codeRaw.indexOf(w.text, searchPos, ignoreCase = true)
+                if (exactIdx >= 0) {
+                    syncMapped.add(RawTimedWord(codeRaw.substring(exactIdx, exactIdx + w.text.length), w.startSec, w.endSec))
+                    searchPos = exactIdx + w.text.length
                 } else {
-                    for (i in 1 until rawWords.size) {
-                        val wi = rawWords[i]
-                        val isLast = i == rawWords.lastIndex
-                        if (i > 1) {
-                            addSeg(", ", ROLE_OPERATOR, i, cursorT, cursorT + 22L)
+                    val ciWord = cleanIdent(w.text)
+                    if (ciWord.isNotEmpty()) {
+                        val cIdx = codeRaw.indexOf(ciWord, searchPos, ignoreCase = true)
+                        if (cIdx >= 0) {
+                            syncMapped.add(RawTimedWord(codeRaw.substring(cIdx, cIdx + ciWord.length), w.startSec, w.endSec))
+                            searchPos = cIdx + ciWord.length
                         }
-                        val tokText = if (isLast) "\"${cleanStr(wi.text)}\"" else cleanId(wi.text)
-                        addSeg(tokText, ROLE_STRING, i, wi.startMs, wi.endMs)
                     }
                 }
-                addSeg(");", ROLE_BRACKET, rawWords.lastIndex, cursorT, cursorT + 42L)
             }
 
-            1 -> {
-                // `let aura = word0.word1("tail");` + Hover Signature Popup
-                val w1 = rawWords.getOrNull(1) ?: w0
-                val p1 = w0.startMs + prefixBudget / 3
-                val p2 = w0.startMs + (prefixBudget * 2) / 3
-                val p3 = w0.startMs + prefixBudget
-                addSeg("let ", ROLE_KEYWORD, 0, w0.startMs, p1)
-                addSeg(varName, ROLE_VARIABLE, 0, p1, p2)
-                addSeg(" = ", ROLE_OPERATOR, 0, p2, p3)
-                addSeg(cleanId(w0.text), ROLE_OBJECT, 0, p3, w0.endMs)
-                addSeg(".", ROLE_OPERATOR, 1, cursorT, cursorT + 24L)
-                addSeg(cleanId(w1.text), ROLE_FUNCTION, 1, w1.startMs, w1.endMs)
-                addSeg("(", ROLE_BRACKET, 1, cursorT, cursorT + 24L)
-                val argWords = if (rawWords.size >= 3) rawWords.drop(2) else listOf(w1)
-                val argStr = argWords.joinToString(" ") { cleanStr(it.text) }
-                addSeg("\"$argStr\"", ROLE_STRING, rawWords.lastIndex, argWords.first().startMs, argWords.last().endMs)
-                addSeg(");", ROLE_BRACKET, rawWords.lastIndex, cursorT, cursorT + 42L)
+            // Decorative IDE annotations (subtle, authentic, never cluttered)
+            val inlay = if (!opensBlock && patternIdx % 3 == 1 && ws.size >= 2) {
+                val kw = cleanIdent(ws.last().text).ifBlank { id0 }
+                inlayTemplates[patternIdx % inlayTemplates.size](kw)
+            } else null
 
-                if (lyricIdx == 1 || lyricIdx % 6 == 1) {
-                    popupKind = PopupKind.HOVER_SIGNATURE
-                    popupTitle = "(method) ${cleanId(w0.text)}.${cleanId(w1.text)}(mode: \"$argStr\"): Aura"
-                    popupSub = "Menyalakan atmosfer beat & sinkronisasi vokal."
-                }
+            val hover = if (patternIdx % 6 == 2 && ws.size >= 2) {
+                HoverHint(
+                    title = "(const) $id0",
+                    body = restJoined.take(28),
+                    emoji = emojis[patternIdx % emojis.size],
+                )
+            } else null
+
+            val squiggleWord = if (!opensBlock && patternIdx % 7 == 4 && syncMapped.isNotEmpty()) {
+                syncMapped.last().text
+            } else null
+
+            val shot = when {
+                patternIdx % 8 == 3 -> CamShot.CLOSE
+                patternIdx % 8 == 6 -> CamShot.WIDE
+                patternIdx % 12 == 9 -> CamShot.PUSH
+                else -> null
             }
 
-            2 -> {
-                // `const target = word0("word1 word2");` + Autocomplete Popup
-                val p1 = w0.startMs + prefixBudget / 3
-                val p2 = w0.startMs + (prefixBudget * 2) / 3
-                val p3 = w0.startMs + prefixBudget
-                addSeg("const ", ROLE_KEYWORD, 0, w0.startMs, p1)
-                addSeg(varName, ROLE_VARIABLE, 0, p1, p2)
-                addSeg(" = ", ROLE_OPERATOR, 0, p2, p3)
-                addSeg(cleanId(w0.text), ROLE_FUNCTION, 0, p3, w0.endMs)
-                addSeg("(", ROLE_BRACKET, 0, cursorT, cursorT + 24L)
-                val argWords = if (rawWords.size >= 2) rawWords.drop(1) else listOf(w0)
-                val argStr = argWords.joinToString(" ") { cleanStr(it.text) }
-                addSeg("\"$argStr\"", ROLE_STRING, rawWords.lastIndex, argWords.first().startMs, argWords.last().endMs)
-                addSeg(");", ROLE_BRACKET, rawWords.lastIndex, cursorT, cursorT + 42L)
+            val fxTrigger = if (patternIdx % 8 == 0 && ci > 0) "burst" else null
 
-                if (lyricIdx == 4 || lyricIdx % 5 == 2) {
-                    popupKind = PopupKind.AUTOCOMPLETE
-                    popupTitle = cleanId(w0.text)
-                    popupSub = "(text: \"${argStr.take(14)}\")"
-                    popupItems = listOf(
-                        cleanId(w0.text),
-                        buildCamelIdent(joinedTail).take(14),
-                        "${varName}Sync",
-                    )
-                }
-            }
+            lineCounter++
+            outLines.add(
+                buildCodeLine(
+                    lineNum = lineCounter,
+                    indent = depth,
+                    codeRaw = codeRaw,
+                    appearSec = appearSec,
+                    endSec = tEnd,
+                    syncWords = syncMapped,
+                    cps = cps,
+                    wordFill = wordFill,
+                    shot = shot,
+                    inlay = inlay,
+                    hover = hover,
+                    codeLens = null,
+                    squiggleWord = squiggleWord,
+                    fxTrigger = fxTrigger,
+                    lyricIdx = chunk.lyricIdx,
+                ),
+            )
 
-            3 -> {
-                // `await artist.word0("tail");`
-                val p1 = w0.startMs + prefixBudget / 2
-                val p2 = w0.startMs + prefixBudget
-                val isWarnLine = lyricIdx % 4 == 3
-                addSeg("await ", ROLE_KEYWORD, 0, w0.startMs, p1)
-                addSeg("$artistObj.", ROLE_OBJECT, 0, p1, p2)
-                addSeg(cleanId(w0.text), ROLE_FUNCTION, 0, p2, w0.endMs, isWarn = isWarnLine)
-                addSeg("(", ROLE_BRACKET, 0, cursorT, cursorT + 24L)
-                val argWords = if (rawWords.size >= 2) rawWords.drop(1) else listOf(w0)
-                val argStr = argWords.joinToString(" ") { cleanStr(it.text) }
-                addSeg("\"$argStr\"", ROLE_STRING, rawWords.lastIndex, argWords.first().startMs, argWords.last().endMs)
-                addSeg(");", ROLE_BRACKET, rawWords.lastIndex, cursorT, cursorT + 42L)
+            if (opensBlock) {
+                depth++
+                openFns.addLast(blockLabel)
             }
-
-            4 -> {
-                // `word0(() => word1("tail"));`
-                val w1 = rawWords.getOrNull(1) ?: w0
-                addSeg(cleanId(w0.text), ROLE_FUNCTION, 0, w0.startMs, w0.endMs)
-                addSeg("(() => ", ROLE_BRACKET, 0, cursorT, cursorT + 38L)
-                addSeg(cleanId(w1.text), ROLE_FUNCTION, 1, w1.startMs, w1.endMs)
-                addSeg("(", ROLE_BRACKET, 1, cursorT, cursorT + 24L)
-                val argWords = if (rawWords.size >= 3) rawWords.drop(2) else listOf(w1)
-                val argStr = argWords.joinToString(" ") { cleanStr(it.text) }
-                addSeg("\"$argStr\"", ROLE_STRING, rawWords.lastIndex, argWords.first().startMs, argWords.last().endMs)
-                addSeg("));", ROLE_BRACKET, rawWords.lastIndex, cursorT, cursorT + 42L)
-            }
-
-            else -> {
-                // Final lyric line: `return artist.word0("tail");` + `✓ RESOLVED`
-                val p1 = w0.startMs + prefixBudget / 2
-                val p2 = w0.startMs + prefixBudget
-                addSeg("return ", ROLE_KEYWORD, 0, w0.startMs, p1)
-                addSeg("$artistObj.", ROLE_OBJECT, 0, p1, p2)
-                addSeg(cleanId(w0.text), ROLE_FUNCTION, 0, p2, w0.endMs)
-                addSeg("(", ROLE_BRACKET, 0, cursorT, cursorT + 24L)
-                val argWords = if (rawWords.size >= 2) rawWords.drop(1) else listOf(w0)
-                val argStr = argWords.joinToString(" ") { cleanStr(it.text) }
-                addSeg("\"$argStr\"", ROLE_STRING, rawWords.lastIndex, argWords.first().startMs, argWords.last().endMs)
-                addSeg(");", ROLE_BRACKET, rawWords.lastIndex, cursorT, cursorT + 42L)
-            }
+            patternIdx++
         }
 
-        val gutterMarker = when {
-            lyricIdx == 0 || lyricIdx == 3 || lyricIdx % 8 == 3 -> GutterMarker.BREAKPOINT_RED
-            lyricIdx == 6 || lyricIdx % 7 == 6 -> GutterMarker.LIGHTBULB
-            lyricIdx == 5 || lyricIdx == 8 || lyricIdx == 9 -> GutterMarker.COLOR_SWATCH
-            else -> GutterMarker.NONE
+        // Close any remaining open blocks cleanly
+        while (depth > 0) {
+            depth--
+            val closedName = if (openFns.isNotEmpty()) openFns.removeLast() else slug
+            val lastDone = outLines.lastOrNull()?.doneSec ?: 1f
+            lineCounter++
+            outLines.add(
+                buildCodeLine(
+                    lineNum = lineCounter,
+                    indent = depth,
+                    codeRaw = "}",
+                    appearSec = lastDone + 0.15f,
+                    endSec = lastDone + 0.30f,
+                    syncWords = emptyList(),
+                    cps = cps,
+                    wordFill = wordFill,
+                    shot = null,
+                    inlay = null,
+                    hover = null,
+                    codeLens = "▸ ✓ $closedName() ✓",
+                    squiggleWord = null,
+                    fxTrigger = null,
+                    lyricIdx = -1,
+                ),
+            )
         }
-        val swatchColors = intArrayOf(0xFFEC4899.toInt(), 0xFF3B82F6.toInt(), 0xFF7C3AED.toInt(), 0xFFE11D48.toInt())
-        val swatchColor = swatchColors[lyricIdx % swatchColors.size]
 
-        val (badgeKind, badgeText) = when {
-            isLastLyric -> InlineBadgeKind.RESOLVED to "✓ RESOLVED"
-            lyricIdx % 6 == 3 -> InlineBadgeKind.BEAT_DROP to "⚡ BEAT DROP"
-            lyricIdx % 7 == 5 -> InlineBadgeKind.WARN_BASS to "⚠ WARN: Bass Overload"
-            lyricIdx % 5 == 4 -> InlineBadgeKind.GIT_BLAME to "$artist · just now"
-            lyricIdx % 3 == 0 -> InlineBadgeKind.TYPE_HINT to ": ${varName.replaceFirstChar { it.uppercaseChar() }}"
-            lyricIdx % 4 == 2 -> InlineBadgeKind.TYPE_HINT to ": Promise<Audio>"
-            else -> InlineBadgeKind.NONE to ""
-        }
+        // Final export line (`export default <slug>; // ♥`)
+        val finalDone = outLines.lastOrNull()?.doneSec ?: 2f
+        lineCounter++
+        outLines.add(
+            buildCodeLine(
+                lineNum = lineCounter,
+                indent = 0,
+                codeRaw = "export default $firstImportWord; // ♥",
+                appearSec = finalDone + 0.25f,
+                endSec = finalDone + 1.10f,
+                syncWords = emptyList(),
+                cps = cps,
+                wordFill = wordFill,
+                shot = CamShot.WIDE,
+                inlay = null,
+                hover = null,
+                codeLens = null,
+                squiggleWord = null,
+                fxTrigger = "hearts",
+                lyricIdx = -1,
+            ),
+        )
 
-        return CodeLine(
-            lineIndex = lyricIdx + 1,
-            lineNumber = lineNum,
-            indentSpaces = 2,
-            startMs = line.startMs,
-            endMs = line.endMs.coerceAtLeast(cursorT),
-            segments = segs,
-            gutterMarker = gutterMarker,
-            swatchColor = swatchColor,
-            badgeKind = badgeKind,
-            badgeText = badgeText,
-            popupKind = popupKind,
-            popupTitle = popupTitle,
-            popupSub = popupSub,
-            popupItems = popupItems,
+        return CodeScript(
+            lines = outLines,
+            vocab = vocab,
+            fileName = fileName,
+            slug = slug,
+            title = title,
+            artist = artist,
         )
     }
 
-    private data class TimedWord(val text: String, val startMs: Long, val endMs: Long)
+    /**
+     * Port of `engine/typography.js: buildLine` — computes syntax kinds and strictly monotonic
+     * per-character typing timestamps.
+     */
+    private fun buildCodeLine(
+        lineNum: Int,
+        indent: Int,
+        codeRaw: String,
+        appearSec: Float,
+        endSec: Float,
+        syncWords: List<RawTimedWord>,
+        cps: Float,
+        wordFill: Float,
+        shot: CamShot?,
+        inlay: String?,
+        hover: HoverHint?,
+        codeLens: String?,
+        squiggleWord: String?,
+        fxTrigger: String?,
+        lyricIdx: Int,
+    ): CodeLine {
+        val indentStr = "  ".repeat(indent.coerceAtLeast(0))
+        val code = indentStr + codeRaw
+        val n = code.length
+        val kinds = tokenizeJs(code)
+        val times = FloatArray(n)
+        val charWordIdx = IntArray(n) { -1 }
+        val isPre = appearSec < 0f
+
+        val words = ArrayList<SyncedCodeWord>(syncWords.size)
+        var cursor = indentStr.length
+        for (sw in syncWords) {
+            var at = code.indexOf(sw.text, cursor)
+            if (at < 0) at = code.indexOf(sw.text, cursor, ignoreCase = true)
+            if (at < 0) continue
+            val t0 = sw.startSec
+            val t1 = max(sw.endSec, t0 + 0.08f)
+            words.add(SyncedCodeWord(code.substring(at, at + sw.text.length), at, at + sw.text.length, t0, t1))
+            cursor = at + sw.text.length
+        }
+
+        for (k in 0 until indentStr.length) {
+            times[k] = if (isPre) -1e6f else appearSec
+        }
+
+        if (isPre) {
+            times.fill(-1e6f)
+        } else if (words.isEmpty()) {
+            val m = (n - indentStr.length).coerceAtLeast(1)
+            val span = if (endSec > appearSec) (endSec - appearSec).coerceAtLeast(0.08f) else min(m / cps, 2.5f)
+            for (k in 0 until (n - indentStr.length)) {
+                times[indentStr.length + k] = appearSec + 0.05f + span * (k.toFloat() / m)
+            }
+        } else {
+            var pos = indentStr.length
+            var tc = appearSec + 0.04f
+
+            fun glue(from: Int, to: Int, endBy: Float?) {
+                val len = to - from
+                if (len <= 0) return
+                val start: Float
+                val step: Float
+                if (endBy != null) {
+                    val want = len / cps
+                    start = max(tc, endBy - want)
+                    step = ((endBy - start) / len).coerceAtLeast(0.005f)
+                } else {
+                    start = tc
+                    step = 1f / (cps * 1.3f)
+                }
+                for (k in 0 until len) {
+                    times[from + k] = start + step * k
+                }
+                tc = start + step * len
+            }
+
+            words.forEachIndexed { wi, w ->
+                glue(pos, w.startCol, w.startSec)
+                val len = (w.endCol - w.startCol).coerceAtLeast(1)
+                val dur = max(0.032f * len, (w.endSec - w.startSec) * wordFill)
+                for (k in 0 until len) {
+                    times[w.startCol + k] = max(tc, w.startSec + dur * (k.toFloat() / len))
+                    charWordIdx[w.startCol + k] = wi
+                }
+                tc = times[w.endCol - 1] + 0.002f
+                pos = w.endCol
+            }
+            glue(pos, n, null)
+        }
+
+        // Enforce strict monotonicity across every character
+        for (k in 1 until n) {
+            if (times[k] < times[k - 1]) times[k] = times[k - 1]
+        }
+        val doneSec = if (n > 0) times[n - 1] else appearSec
+
+        return CodeLine(
+            lineNum = lineNum,
+            indent = indent,
+            code = code,
+            kinds = kinds,
+            charTimesSec = times,
+            charWordIdx = charWordIdx,
+            words = words,
+            appearSec = if (isPre) -1e6f else appearSec,
+            doneSec = if (isPre) -1e6f else doneSec,
+            isPreShown = isPre,
+            shot = shot,
+            inlay = inlay,
+            hover = hover,
+            codeLens = codeLens,
+            squiggleWord = squiggleWord,
+            fxTrigger = fxTrigger,
+            lyricIdx = lyricIdx,
+        )
+    }
 
     /**
-     * Merges syllable-level [SyncedLyricWord] chunks into intact whole words by whitespace
-     * boundaries in [line.text] so words like "keluar" or "sekarang" are NEVER split into
-     * garbled syllables ("ke.lu", "se-ka-rang"), while keeping exact syllable start/end timing!
+     * Merges syllable-synced Apple Music / TTML `SyncedLyricWord` entries into whole words
+     * (carrying forward our v48 fix so words are never broken into syllables).
      */
-    private fun extractWholeTimedWords(line: SyncedLyricLine): List<TimedWord> {
-        val matches = WORD_REGEX.findAll(line.text).toList()
+    private fun extractWholeTimedWords(line: SyncedLyricLine): List<RawTimedWord> {
+        val text = line.text.trim()
+        if (text.isEmpty()) return emptyList()
+        val matches = WORD_REGEX.findAll(text).toList()
         if (matches.isEmpty()) return emptyList()
 
-        if (line.words.isNotEmpty()) {
-            val merged = ArrayList<TimedWord>(matches.size)
-            var lastEnd = line.startMs
+        val lineStartSec = (line.startMs.coerceAtLeast(0L)) / 1000f
+        val lineEndSec = (line.endMs.coerceAtLeast(line.startMs + 350L)) / 1000f
+        val lineDur = (lineEndSec - lineStartSec).coerceAtLeast(0.35f)
+        val rawWords = line.words
+
+        val out = ArrayList<RawTimedWord>(matches.size)
+        if (rawWords.isNotEmpty()) {
+            // Map each regex whole word to overlapping SyncedLyricWord syllables
+            val leadTrim = line.text.indexOf(text).coerceAtLeast(0)
             for (m in matches) {
-                val mStart = m.range.first
-                val mEnd = m.range.last + 1
-                var minS = Long.MAX_VALUE
-                var maxE = Long.MIN_VALUE
-                for (sw in line.words) {
-                    val s = sw.charStart.coerceIn(0, line.text.length)
-                    val e = sw.charEnd.coerceIn(s, line.text.length)
-                    if (e > mStart && s < mEnd) {
-                        if (sw.startMs < minS) minS = sw.startMs
-                        if (sw.endMs > maxE) maxE = sw.endMs
+                val wStart = m.range.first + leadTrim
+                val wEnd = m.range.last + 1 + leadTrim
+                var minStart = Long.MAX_VALUE
+                var maxEnd = Long.MIN_VALUE
+                for (sw in rawWords) {
+                    if (sw.charEnd > wStart && sw.charStart < wEnd) {
+                        if (sw.startMs < minStart) minStart = sw.startMs
+                        if (sw.endMs > maxEnd) maxEnd = sw.endMs
                     }
                 }
-                val ws = if (minS != Long.MAX_VALUE) minS else lastEnd
-                val we = if (maxE != Long.MIN_VALUE) maxE.coerceAtLeast(ws + 75L) else (ws + 180L)
-                merged.add(TimedWord(m.value, ws, we))
-                lastEnd = we
+                if (minStart < Long.MAX_VALUE && maxEnd > Long.MIN_VALUE) {
+                    val s = (minStart.coerceAtLeast(0L)) / 1000f
+                    val e = max(s + 0.08f, maxEnd / 1000f)
+                    out.add(RawTimedWord(m.value, s, e))
+                } else {
+                    val frac0 = m.range.first.toFloat() / text.length.coerceAtLeast(1)
+                    val frac1 = (m.range.last + 1).toFloat() / text.length.coerceAtLeast(1)
+                    val s = lineStartSec + lineDur * frac0
+                    val e = max(s + 0.08f, lineStartSec + lineDur * frac1)
+                    out.add(RawTimedWord(m.value, s, e))
+                }
             }
-            if (merged.isNotEmpty()) return merged
-        }
-
-        val dur = (line.endMs - line.startMs).coerceAtLeast(340L).toFloat()
-        val span = dur * 0.95f
-        val weights = FloatArray(matches.size) { matches[it].value.length.toFloat().coerceAtLeast(1f) + 1.0f }
-        var sum = 0f
-        for (w in weights) sum += w
-        var acc = 0f
-        return List(matches.size) { i ->
-            val ws = line.startMs + (span * (acc / sum)).toLong()
-            acc += weights[i]
-            val we = (line.startMs + (span * (acc / sum)).toLong()).coerceAtLeast(ws + 75L)
-            TimedWord(matches[i].value, ws, we)
-        }
-    }
-
-    private fun buildCamelIdent(raw: String): String {
-        val parts = raw.split(Regex("[^a-zA-Z0-9]+")).filter { it.isNotBlank() }
-        if (parts.isEmpty()) return "valoraTrack"
-        return parts.take(4).mapIndexed { i, p ->
-            val low = p.lowercase()
-            if (i == 0) low else low.replaceFirstChar { it.uppercaseChar() }
-        }.joinToString("")
-    }
-
-    private fun buildArtistDotChain(artist: String): String {
-        val parts = artist.lowercase().split(Regex("[^a-z0-9]+")).filter { it.isNotBlank() }
-        return when {
-            parts.isEmpty() -> "valora"
-            parts.size == 1 -> parts[0].take(12)
-            else -> "${parts[0].take(8)}.${parts[1].take(8)}"
-        }
-    }
-
-    private fun easeCubicOut(t: Float): Float {
-        val x = t.coerceIn(0f, 1f)
-        val inv = 1f - x
-        return 1f - inv * inv * inv
-    }
-
-    private fun easeCubicInOut(t: Float): Float {
-        val x = t.coerceIn(0f, 1f)
-        return if (x < 0.5f) {
-            4f * x * x * x
         } else {
-            val inv = -2f * x + 2f
-            1f - (inv * inv * inv) / 2f
+            val totalChars = matches.sumOf { it.value.length }.coerceAtLeast(1)
+            var cursor = lineStartSec
+            for (m in matches) {
+                val share = lineDur * (m.value.length.toFloat() / totalChars)
+                val end = cursor + max(0.08f, share)
+                out.add(RawTimedWord(m.value, cursor, end))
+                cursor = end
+            }
         }
+
+        // Enforce monotonic non-overlapping word start times
+        for (i in 1 until out.size) {
+            val prev = out[i - 1]
+            val cur = out[i]
+            if (cur.startSec < prev.startSec + 0.04f) {
+                val ns = prev.startSec + 0.04f
+                out[i] = cur.copy(startSec = ns, endSec = max(ns + 0.08f, cur.endSec))
+            }
+        }
+        return out
     }
 
-    private fun easeTypingCurve(t: Float): Float {
+    private fun buildAutocompletePopup(
+        word: SyncedCodeWord,
+        typedLen: Int,
+        vocab: List<String>,
+    ): AutocompletePopup {
+        val target = word.text
+        val firstCh = target.first().lowercaseChar()
+        val sameFirst = vocab.filter { !it.equals(target, ignoreCase = true) && it.isNotEmpty() && it.first().lowercaseChar() == firstCh }
+        val others = vocab.filter { !it.equals(target, ignoreCase = true) && (it.isEmpty() || it.first().lowercaseChar() != firstCh) }
+        val picked = ArrayList<String>(4)
+        picked.add(target)
+        for (s in sameFirst) {
+            if (picked.size >= 4) break
+            picked.add(s)
+        }
+        for (s in others) {
+            if (picked.size >= 4) break
+            picked.add(s)
+        }
+        return AutocompletePopup(
+            anchorCol = word.startCol,
+            prefixLen = typedLen,
+            items = picked,
+            selectedIndex = 0,
+        )
+    }
+
+    // -------------------------------------------------------------------------
+    // JS Syntax Tokenizer (port of engine/typography.js: tokenize)
+    // -------------------------------------------------------------------------
+
+    private fun tokenizeJs(code: String): Array<SynKind> {
+        val n = code.length
+        val out = Array(n) { SynKind.VAR }
+        var i = 0
+        var prevSig = ""
+
+        while (i < n) {
+            val c = code[i]
+            // Line comment //
+            if (c == '/' && i + 1 < n && code[i + 1] == '/') {
+                for (k in i until n) out[k] = SynKind.CM
+                break
+            }
+            // Whitespace
+            if (c.isWhitespace()) {
+                out[i] = SynKind.WS
+                i++
+                continue
+            }
+            // String literal
+            if (c == '"' || c == '\'' || c == '`') {
+                val q = c
+                val start = i
+                i++
+                while (i < n) {
+                    if (code[i] == '\\' && i + 1 < n) {
+                        i += 2
+                        continue
+                    }
+                    if (code[i] == q) {
+                        i++
+                        break
+                    }
+                    i++
+                }
+                for (k in start until i) out[k] = SynKind.STR
+                prevSig = "\"\""
+                continue
+            }
+            // Number
+            if (c.isDigit()) {
+                val start = i
+                while (i < n && (code[i].isDigit() || code[i] == '.' || code[i] == '_')) i++
+                for (k in start until i) out[k] = SynKind.NUM
+                prevSig = "0"
+                continue
+            }
+            // Identifier / keyword
+            if (c.isLetter() || c == '_' || c == '$') {
+                val start = i
+                while (i < n && (code[i].isLetterOrDigit() || code[i] == '_' || code[i] == '$')) i++
+                val w = code.substring(start, i)
+                var look = i
+                while (look < n && code[look] == ' ') look++
+                val followedByParen = look < n && code[look] == '('
+                val kind = when {
+                    w in JS_KEYWORDS -> SynKind.KW
+                    w in JS_BOOLEANS -> SynKind.BOOL
+                    followedByParen -> SynKind.FN
+                    prevSig == "." -> SynKind.PROP
+                    prevSig == "function" || prevSig == "class" -> SynKind.FN
+                    w.first().isUpperCase() -> SynKind.TYPE
+                    else -> SynKind.VAR
+                }
+                for (k in start until i) out[k] = kind
+                prevSig = w
+                continue
+            }
+            // Braces / parens / brackets
+            if (c == '{' || c == '}' || c == '(' || c == ')' || c == '[' || c == ']') {
+                out[i] = SynKind.BRACE
+                prevSig = c.toString()
+                i++
+                continue
+            }
+            // Operators
+            if (c in "=+-*/%!<>&|?:^~") {
+                val start = i
+                if (i + 1 < n && ((c == '=' && code[i + 1] == '>') || (c == '=' && code[i + 1] == '=') || (c == '!' && code[i + 1] == '='))) {
+                    i += 2
+                } else {
+                    i++
+                }
+                for (k in start until i) out[k] = SynKind.OP
+                prevSig = code.substring(start, i)
+                continue
+            }
+            // Punctuation
+            out[i] = SynKind.P
+            prevSig = c.toString()
+            i++
+        }
+        return out
+    }
+
+    private fun slugify(raw: String): String {
+        val cleaned = raw.lowercase()
+            .replace(Regex("[^a-z0-9]+"), "-")
+            .trim('-')
+        return if (cleaned.isEmpty()) "track" else cleaned.take(22)
+    }
+
+    private fun cleanIdent(raw: String): String {
+        val s = raw.replace(Regex("[^\\p{L}\\p{N}_]"), "")
+        if (s.isEmpty()) return ""
+        return if (s.first().isDigit()) "_$s" else s.lowercase()
+    }
+
+    private fun smootherstep01(t: Float): Float {
         val x = t.coerceIn(0f, 1f)
-        val smoothstep = x * x * (3f - 2f * x)
-        val softOut = 1f - (1f - x) * (1f - x)
-        return smoothstep * 0.58f + softOut * 0.42f
+        return x * x * x * (x * (x * 6f - 15f) + 10f)
     }
-
-    private fun lerp(a: Float, b: Float, t: Float): Float = a + (b - a) * t
 
     companion object {
-        private const val MAX_SPRING_SEGS = 8
         private val WORD_REGEX = Regex("\\S+")
-
-        const val ROLE_KEYWORD = 1
-        const val ROLE_VARIABLE = 2
-        const val ROLE_FUNCTION = 3
-        const val ROLE_STRING = 4
-        const val ROLE_OBJECT = 5
-        const val ROLE_BRACKET = 6
-        const val ROLE_OPERATOR = 7
+        private val JS_KEYWORDS = setOf(
+            "const", "let", "var", "function", "return", "if", "else", "while", "for", "do",
+            "await", "async", "import", "from", "export", "default", "new", "class", "extends",
+            "of", "in", "typeof", "try", "catch", "finally", "break", "continue", "switch", "case",
+            "throw", "yield", "this", "super", "static",
+        )
+        private val JS_BOOLEANS = setOf("true", "false", "null", "undefined", "NaN", "Infinity")
     }
 }

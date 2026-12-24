@@ -117,10 +117,10 @@ enum class VideoVisualStyle(
     ),
     TYPOGRAPHY_CODING(
         "Typography Coding",
-        "Editor kode & terminal modern dengan syntax highlighting, efek typing sinkron vokal, panel artwork & audio visualizer.",
-        1920,
+        "Lyrics-to-Code: tiap kata diketik di editor kode 3D dengan 7 tema, kamera ikut beat, partikel & visualizer.",
         1080,
-        "16:9",
+        1920,
+        "9:16",
     ),
 }
 
@@ -349,6 +349,10 @@ enum class VinylStyle(
  * Completely isolated from Bunga & Anime Cinematic settings.
  */
 data class TypographyCodingConfig(
+    val themeId: CodingThemeId = CodingThemeId.SAKURA_LIGHT,
+    val cameraIntensity: CodingCameraIntensity = CodingCameraIntensity.NORMAL,
+    val particlesEnabled: Boolean = true,
+    val lyricOffsetMs: Long = 0L,
     val fontSizeScale: Float = 1.0f,
     val font: StudioFont = StudioFont.MONO,
     val fontWeight: Int = 700,
@@ -359,14 +363,14 @@ data class TypographyCodingConfig(
     val motionIntensity: Float = 0.90f,
     val cameraRotationDeg: Float = 0.0f,
     val beatSyncEnabled: Boolean = true,
-    val beatSyncStrength: Float = 0.72f,
+    val beatSyncStrength: Float = 0.85f,
     val lineSpacing: Float = 1.32f,
     val lyricsOffsetX: Float = 0.0f,
     val lyricsOffsetY: Float = 0.0f,
     val panelScale: Float = 1.0f,
     val panelOffsetX: Float = 0.0f,
     val panelOffsetY: Float = 0.0f,
-    val panelAlpha: Float = 0.86f,
+    val panelAlpha: Float = 0.92f,
     val lightingIntensity: Float = 0.76f,
 )
 
@@ -458,6 +462,7 @@ data class MusicVideoConfig(
             VideoTemplatePreset.TYPOGRAPHY_CODING -> copy(
                 videoTemplate = VideoTemplatePreset.TYPOGRAPHY_CODING,
                 visualStyle = VideoVisualStyle.TYPOGRAPHY_CODING,
+                aspectRatio = VideoAspectRatio.PORTRAIT_9_16,
                 vfxLayers = emptyList(),
             )
         }

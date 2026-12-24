@@ -10,36 +10,37 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
-import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.text.TextPaint
 import com.valora.music.feature.share.Gfx
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.random.Random
 
 /**
- * Reference-Accurate Antigravity Light macOS Desktop IDE Renderer (`v47`).
+ * Native Android Canvas Renderer for the `lyrics-to-code-music-video` engine (`v49`).
  *
- * Reconstructs every visual, typographic, layout, and motion detail of the reference video:
- * - Pastel lavender-periwinkle macOS desktop wallpaper (`#C5D5FB -> #E2CFF1`) with soft silk waves.
- * - Floating frosted macOS Menu Bar (`VALORA  File  Edit  Selection  View  Run`).
- * - Floating Music Player Widget (real album cover art or pink-violet music badge, song title,
- *   pink artist name, `Lossless` pill, live 16-bar beat-synced pink equalizer, elapsed/remaining bar).
- * - Floating `zsh — workspace` live runtime card (node watch, BPM lock, audio clock sync).
- * - Pure white (`#FDFDFD`) macOS IDE Window with traffic lights, indigo `VALORA` pill, Explorer
- *   file tree sidebar, `JS <slug>.js •` + `TXT lirik.txt` tabs, breadcrumbs, vibrant light-mode
- *   syntax highlighting, active-line `#EEF2FF` strip + `#3B5BDB` left accent bar, glowing royal-blue
- *   typing caret, red breakpoint dots, inline color swatches, lightbulb, wavy amber underlines,
- *   inline status/type pills (`⚡ BEAT DROP`, `⚠ WARN: Bass Overload`, `✓ RESOLVED`, `: Vibe`),
- *   floating Hover Signature & Autocomplete popups, bottom `TERMINAL` panel on outro, and vibrant
- *   royal-blue status bar (`#2E4AE8 -> #4F46E5`).
- * - Floating frosted-glass macOS Dock with 5 crisp vector icons at the bottom of the desktop.
+ * Faithfully renders all 7 built-in themes (Sakura Light, Midnight Neon, Matrix Terminal,
+ * Sunset Retro, Ocean Calm, Mono Paper, Candy Pop) across 9:16, 16:9, and 1:1 canvases:
+ * - Guaranteed opaque frame clear (zero frame-to-frame ghosting).
+ * - Back-layer theme gradients, synthwave grid, beat flash, and spectrum bars/waves.
+ * - 3D tilted IDE editor window tracking the active typing caret with traffic lights, tabs,
+ *   breadcrumbs, activity bar, line numbers, indent guides, word-box highlight, popping typed
+ *   character, bar/block caret, autocomplete dropdown, hover hint card, inlay pills, code-lens,
+ *   and wavy error squiggles.
+ * - Deterministic seekable particle system (confetti, hearts, orbs, sparkles, streamers,
+ *   bubbles, matrix katakana/code glyphs, notes, emoji, pixels).
+ * - Front-layer HUD visualizers (full-width IDE status bar with live 24-bar EQ + BPM, and
+ *   top-right energy oscilloscope meter) plus CRT scanlines and radial vignette.
  */
 internal class TypographyCodingRenderer {
 
@@ -52,23 +53,50 @@ internal class TypographyCodingRenderer {
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val textPaint = TextPaint(sharpFlags)
     private val uiPaint = TextPaint(sharpFlags)
-    private val wavyPath = Path()
-    private val waveBgPath = Path()
-    private val clipRectF = RectF()
-    private val clipPath = Path()
-    private val srcRect = Rect()
-    private val dstRectF = RectF()
+
+    private val rectF = RectF()
+    private val clipRect = RectF()
+    private val path = Path()
+    private val wavePath = Path()
+    private val heartPath = Path()
+    private val sparklePath = Path()
 
     private val camera3D = Camera()
     private val matrix3D = Matrix()
+    private val spectrumBuf = FloatArray(24)
 
+    // Cached typefaces
     private var cachedFont: StudioFont? = null
     private var cachedFontWeight: Int = -1
     private var cachedCodeFace: Typeface? = null
+    private var cachedCodeItalic: Typeface? = null
     private var cachedSansBold: Typeface? = null
     private var cachedSansReg: Typeface? = null
     private var cachedMonoBold: Typeface? = null
-    private var cachedMonoReg: Typeface? = null
+
+    // Deterministic particle pool cache
+    private data class Particle(
+        val t0: Float,
+        val kind: CodingParticleKind,
+        val color: Int,
+        val glyph: String?,
+        val sizePx: Float,
+        val x0: Float,
+        val y0: Float,
+        val vx: Float,
+        val vy: Float,
+        val g: Float,
+        val drag: Float,
+        val rot0: Float,
+        val vrot: Float,
+        val phase: Float,
+        val flutter: Float,
+        val life: Float,
+    )
+
+    private var cachedParticleKey: Int = 0
+    private var cachedParticles: List<Particle> = emptyList()
+    private var cachedMaxParticleLife: Float = 8f
 
     fun drawFrame(
         context: Context,
@@ -86,1330 +114,1249 @@ internal class TypographyCodingRenderer {
         if (w <= 0 || h <= 0) return
         val wf = w.toFloat()
         val hf = h.toFloat()
-        val minDim = min(wf, hf)
+        val u = min(wf, hf) / 1080f
         val coding = config.codingConfig
-        val songPosMs = ((if (config.fullSong) 0L else config.startMs) + tMs.toLong()).coerceAtLeast(0L)
+        val theme = CodingThemeCatalog.specFor(coding.themeId)
+
+        // Apply optional lyric timing offset (`lyricOffsetMs`: positive delays lyrics, negative advances)
+        val rawSongPosMs = ((if (config.fullSong) 0L else config.startMs) + tMs.toLong()).coerceAtLeast(0L)
+        val songPosMs = (rawSongPosMs - coding.lyricOffsetMs).coerceAtLeast(0L)
         val tSec = (songPosMs / 1000f) * coding.animSpeed.coerceIn(0.45f, 2.0f)
 
         ensureTypefaces(context, coding.font, coding.fontWeight)
         val codeFace = cachedCodeFace ?: Typeface.MONOSPACE
+        val codeItalic = cachedCodeItalic ?: Typeface.create(codeFace, Typeface.ITALIC)
         val sansBold = cachedSansBold ?: Typeface.DEFAULT_BOLD
         val sansReg = cachedSansReg ?: Typeface.SANS_SERIF
         val monoBold = cachedMonoBold ?: Typeface.MONOSPACE
-        val monoReg = cachedMonoReg ?: Typeface.MONOSPACE
 
         val safeTitle = title.ifBlank { "VALORA Track" }
         val safeArtist = artist.ifBlank { "VALORA" }
-        val slug = buildSlug(safeTitle)
-        val fnName = buildCamelIdent(safeTitle)
 
-        // 1. Build JS AST code lines matching reference video
-        val codeLines = kineticEngine.ensureCodeLines(syncedLines, safeTitle, safeArtist, songDurationMs)
-        val activeIdx = kineticEngine.findActiveLineIndex(codeLines, songPosMs)
-
-        // 2. Analyze musical beat, BPM & vocal energy
+        // 1. Build/reuse AutoCode script & analyze musical rhythm
+        val script = kineticEngine.ensureScript(
+            lines = syncedLines,
+            title = safeTitle,
+            artist = safeArtist,
+            songDurationMs = songDurationMs,
+            theme = theme,
+            typingSpeed = coding.typingSpeed,
+        )
+        val activeLyricIdx = findActiveSyncedLyricIdx(syncedLines, songPosMs)
         val rhythm = rhythmAnalyzer.analyze(
             lines = syncedLines,
-            activeIdx = (activeIdx - 1).coerceAtLeast(-1),
+            activeIdx = activeLyricIdx,
             songPosMs = songPosMs,
             beatSyncEnabled = coding.beatSyncEnabled,
             beatSyncStrength = coding.beatSyncStrength,
         )
+        val snap = kineticEngine.evaluateFrame(
+            script = script,
+            tSec = tSec,
+            rhythm = rhythm,
+            theme = theme,
+            coding = coding,
+        )
+        computeSpectrum(tSec, rhythm, spectrumBuf)
 
-        // 3. Pastel Lavender-Periwinkle macOS Desktop Wallpaper (`#C5D5FB -> #D6D4FA -> #E2CFF1`)
-        drawPastelDesktopWallpaper(canvas, wf, hf, tSec, coding.lightingIntensity)
+        // 2. Opaque background clear + theme gradient (zero frame ghosting!)
+        drawThemeBackground(canvas, wf, hf, theme)
 
-        // World typography metrics (adaptive across 9:16, 1:1, 16:9 — never clipped)
-        val baseFontPx = (minDim * 0.039f * coding.fontSizeScale.coerceIn(0.70f, 1.45f)).coerceIn(13f, 58f)
-        val lineStepY = (baseFontPx * coding.lineSpacing.coerceIn(1.10f, 1.70f) * 1.48f).coerceAtLeast(baseFontPx * 1.66f)
-        val indentUnitPx = baseFontPx * 0.62f
+        // 3. Back-layer FX & visualizers (beat flash, synthwave grid, bars, wave)
+        drawBackVisualizerAndFx(canvas, wf, hf, u, tSec, rhythm, theme, coding)
 
-        textPaint.typeface = codeFace
-        textPaint.textSize = baseFontPx
-        textPaint.letterSpacing = 0.01f
-
-        // 4. Live typing cursor & spring 3D camera
-        val typingBoost = coding.typingSpeed.coerceIn(0.5f, 2.0f)
-        val cursor = if (activeIdx in codeLines.indices) {
-            kineticEngine.computeContinuousCursor(codeLines[activeIdx], songPosMs, indentUnitPx, typingBoost, textPaint)
-        } else {
-            CodingKineticEngine.CursorSnapshot(0f, 1, "", 0f)
-        }
-
-        val cam = kineticEngine.solveCamera(
-            codeLines = codeLines,
-            activeIdx = activeIdx,
-            songPosMs = songPosMs,
-            cursor = cursor,
-            lineStepY = lineStepY,
-            indentUnitPx = indentUnitPx,
-            baseFontPx = baseFontPx,
+        // 4. 3D tilted IDE Editor Window focused on the active typing caret
+        drawEditorWindow3D(
+            canvas = canvas,
             wf = wf,
             hf = hf,
+            u = u,
+            snap = snap,
+            theme = theme,
             coding = coding,
-            rhythm = rhythm,
-            textPaint = textPaint,
+            codeFace = codeFace,
+            codeItalic = codeItalic,
+            sansBold = sansBold,
+            sansReg = sansReg,
+            monoBold = monoBold,
         )
 
-        val focusScreenX = wf * (0.46f + coding.lyricsOffsetX * 0.70f + coding.panelOffsetX * 0.45f)
-        val focusScreenY = hf * (0.50f + coding.lyricsOffsetY * 0.70f + coding.panelOffsetY * 0.45f)
+        // 5. Front-layer deterministic particles (confetti, hearts, bubbles, matrix glyphs, etc.)
+        if (coding.particlesEnabled && theme.particlesDefaultEnabled && theme.particleTypes.isNotEmpty()) {
+            ensureParticles(wf, hf, u, songDurationMs, rhythm.estimatedBpm, script, theme)
+            drawParticles(canvas, wf, hf, u, tSec, theme, monoBold)
+        }
 
-        // 5. Real 3D Perspective Camera Projection (matches reference floating desktop rig)
-        canvas.save()
-        camera3D.save()
-        camera3D.setLocation(0f, 0f, -22f)
-        camera3D.rotateX(cam.pitch3D)
-        camera3D.rotateY(cam.yaw3D)
-        camera3D.rotateZ(-cam.roll3D)
-        matrix3D.reset()
-        camera3D.getMatrix(matrix3D)
-        camera3D.restore()
-
-        matrix3D.preScale(cam.zoom, cam.zoom)
-        matrix3D.postTranslate(focusScreenX, focusScreenY)
-        canvas.concat(matrix3D)
-        canvas.translate(-cam.targetX, -cam.targetY)
-
-        // Desktop world geometry anchored relative to code origin (0, 0)
-        val sidebarW = baseFontPx * 8.4f
-        val gutterW = baseFontPx * 3.1f
-        val codeOriginX = 0f
-        val ideLeft = codeOriginX - gutterW - sidebarW
-        val ideW = max(wf * 1.48f, baseFontPx * 36f)
-        val ideRight = ideLeft + ideW
-
-        // Rock-solid fixed IDE window in desktop space; code scrolls smoothly inside via continuous codeScrollY!
-        val titleBarH = baseFontPx * 1.45f
-        val tabBarH = baseFontPx * 1.25f
-        val crumbBarH = baseFontPx * 0.95f
-        val statusBarH = baseFontPx * 1.05f
-        val codeTopPadding = baseFontPx * 1.15f
-        val ideCodeTopY = -codeTopPadding
-        val ideTop = ideCodeTopY - crumbBarH - tabBarH - titleBarH
-        val isPortrait = hf > wf * 1.1f
-        val ideBodyH = if (isPortrait) max(hf * 0.62f, lineStepY * 10.5f) else max(hf * 0.68f, lineStepY * 7.2f)
-        val ideBottom = ideCodeTopY + ideBodyH + statusBarH
-
-        val anchorInWindowY = lineStepY * (if (isPortrait) 4.8f else 3.2f)
-        val codeScrollY = (cam.smoothCodeY - anchorInWindowY).coerceAtLeast(0f)
-
-        // 6. Floating macOS Menu Bar at top of desktop world
-        val widgetGap = baseFontPx * 0.95f
-        val widgetH = baseFontPx * 5.6f
-        val widgetTop = ideTop - widgetGap - widgetH
-        val menuBarH = baseFontPx * 1.05f
-        val menuBarTop = widgetTop - baseFontPx * 1.35f - menuBarH
-
-        drawMacMenuBar(canvas, ideLeft + baseFontPx * 1.2f, menuBarTop, ideW - baseFontPx * 2.4f, menuBarH, baseFontPx, sansBold, sansReg)
-
-        // 7. Two Floating Desktop Widgets Above IDE (Music Player + zsh Workspace Terminal)
-        val musicW = (baseFontPx * 14.8f).coerceAtMost(ideW * 0.46f)
-        val musicLeft = ideLeft + sidebarW + baseFontPx * 0.35f
-        drawFloatingMusicWidget(
+        // 6. Front-layer HUD visualizers (bottom IDE statusbar + top-right energy meter)
+        drawFrontHudVisualizers(
             canvas = canvas,
-            left = musicLeft,
-            top = widgetTop,
-            width = musicW,
-            height = widgetH,
-            baseFontPx = baseFontPx,
-            title = safeTitle,
-            artist = safeArtist,
-            songPosMs = songPosMs,
-            songDurationMs = songDurationMs.coerceAtLeast(1_000L),
-            rhythm = rhythm,
+            wf = wf,
+            hf = hf,
+            u = u,
             tSec = tSec,
-            coverBmp = coverBmp,
-            sansBold = sansBold,
-            sansReg = sansReg,
-            monoReg = monoReg,
-        )
-
-        val zshLeft = musicLeft + musicW + baseFontPx * 1.1f
-        val zshW = (ideRight - zshLeft - baseFontPx * 0.8f).coerceAtLeast(musicW * 0.82f)
-        drawFloatingZshWidget(
-            canvas = canvas,
-            left = zshLeft,
-            top = widgetTop,
-            width = zshW,
-            height = widgetH,
-            baseFontPx = baseFontPx,
-            slug = slug,
-            title = safeTitle,
-            bpm = rhythm.estimatedBpm,
+            snap = snap,
+            rhythm = rhythm,
+            theme = theme,
             monoBold = monoBold,
-            monoReg = monoReg,
         )
 
-        // 8. Main Light macOS IDE Window (Pure White `#FDFDFD` with soft shadow & clip)
-        drawIdeWindowContainer(
-            canvas = canvas,
-            left = ideLeft,
-            top = ideTop,
-            right = ideRight,
-            bottom = ideBottom,
-            titleBarH = titleBarH,
-            tabBarH = tabBarH,
-            crumbBarH = crumbBarH,
-            statusBarH = statusBarH,
-            sidebarW = sidebarW,
-            baseFontPx = baseFontPx,
-            slug = slug,
-            fnName = fnName,
-            artist = safeArtist,
-            activeRowNum = if (activeIdx in codeLines.indices) codeLines[activeIdx].lineNumber else 1,
-            activeCol = cursor.col,
-            sansBold = sansBold,
-            sansReg = sansReg,
-            monoBold = monoBold,
-            monoReg = monoReg,
-        )
-
-        // 9. Clipped Code Canvas Inside IDE Window (guarantees zero bleed outside window borders)
-        val codeClipLeft = ideLeft + sidebarW + 1f
-        val codeClipTop = ideCodeTopY
-        val codeClipRight = ideRight - 1f
-        val terminalPanelH = if (cam.showTerminalPanel) baseFontPx * 5.2f * cam.terminalReveal else 0f
-        val codeClipBottom = ideBottom - statusBarH - terminalPanelH
-
-        canvas.save()
-        canvas.clipRect(codeClipLeft, codeClipTop, codeClipRight, codeClipBottom)
-
-        val firstVisibleRow = ((codeScrollY / lineStepY).toInt() - 2).coerceAtLeast(0)
-        val maxRow = min(codeLines.lastIndex, activeIdx)
-        var deferredPopupLine: CodingKineticEngine.CodeLine? = null
-        var deferredPopupRowY = 0f
-
-        for (row in firstVisibleRow..maxRow) {
-            val cl = codeLines[row]
-            val rowY = row * lineStepY - codeScrollY
-            val isCurrent = row == activeIdx
-            val lineStartX = codeOriginX + cl.indentSpaces * indentUnitPx
-
-            // Active line pale periwinkle highlight strip + royal blue left accent bar
-            if (isCurrent) {
-                val stripTop = rowY - baseFontPx * 0.92f
-                val stripBot = rowY + baseFontPx * 0.42f
-                val stripLeft = ideLeft + sidebarW + baseFontPx * 0.35f
-                fillPaint.shader = null
-        fillPaint.alpha = 255
-                fillPaint.color = 0xFFEEF2FF.toInt()
-                canvas.drawRoundRect(stripLeft, stripTop, codeClipRight - baseFontPx * 0.4f, stripBot, baseFontPx * 0.18f, baseFontPx * 0.18f, fillPaint)
-                fillPaint.color = 0xFF3B5BDB.toInt()
-                canvas.drawRoundRect(stripLeft, stripTop + 1f, stripLeft + max(3f, baseFontPx * 0.11f), stripBot - 1f, 3f, 3f, fillPaint)
-            }
-
-            // Gutter: Red breakpoint / Lightbulb / Line number / Inline color swatch
-            drawIdeGutter(canvas, cl, codeOriginX - gutterW, rowY, isCurrent, baseFontPx, monoBold, monoReg)
-
-            // Code tokens with exact light-mode syntax highlighting
-            val lineEndX = drawLightSyntaxCodeLine(
-                canvas = canvas,
-                line = cl,
-                songPosMs = songPosMs,
-                startX = lineStartX,
-                baselineY = rowY,
-                baseFontPx = baseFontPx,
-                codeFace = codeFace,
-                liveTyping = isCurrent,
-                coding = coding,
-                rhythm = rhythm,
-            )
-
-            // Inline IDE Pill Badge / Type Hint / Git Blame (appears once line finishes or nearly finishes)
-            if (cl.badgeKind != CodingKineticEngine.InlineBadgeKind.NONE && cl.badgeText.isNotEmpty()) {
-                val showBadge = !isCurrent || cursor.lineProgress > 0.88f
-                if (showBadge) {
-                    val badgeAlpha = if (!isCurrent) 1f else ((cursor.lineProgress - 0.88f) / 0.12f).coerceIn(0f, 1f)
-                    drawInlineIdeBadge(
-                        canvas = canvas,
-                        kind = cl.badgeKind,
-                        text = cl.badgeText,
-                        x = lineEndX + baseFontPx * 0.55f,
-                        baselineY = rowY,
-                        baseFontPx = baseFontPx,
-                        alpha = badgeAlpha,
-                        sansBold = sansBold,
-                        monoReg = monoReg,
-                    )
-                }
-            }
-
-            // Glowing Royal-Blue Caret on Active Line
-            if (isCurrent) {
-                drawBlueTypingCaret(canvas, cursor.worldX, rowY, baseFontPx, coding.glowIntensity, rhythm, tSec)
-                if (cl.popupKind != CodingKineticEngine.PopupKind.NONE && cursor.lineProgress in 0.28f..0.88f) {
-                    deferredPopupLine = cl
-                    deferredPopupRowY = rowY
-                }
-            }
-        }
-
-        // Floating IntelliSense Hover Signature or Autocomplete Popup (drawn on top of code lines!)
-        deferredPopupLine?.let { popLine ->
-            val popAlpha = when {
-                cursor.lineProgress < 0.36f -> ((cursor.lineProgress - 0.28f) / 0.08f).coerceIn(0f, 1f)
-                cursor.lineProgress > 0.80f -> ((0.88f - cursor.lineProgress) / 0.08f).coerceIn(0f, 1f)
-                else -> 1f
-            }
-            if (popAlpha > 0.02f) {
-                drawIntelliSensePopup(
-                    canvas = canvas,
-                    line = popLine,
-                    anchorX = cursor.worldX,
-                    baselineY = deferredPopupRowY,
-                    baseFontPx = baseFontPx,
-                    alpha = popAlpha,
-                    monoBold = monoBold,
-                    monoReg = monoReg,
-                    sansReg = sansReg,
-                )
-            }
-        }
-
-        canvas.restore() // end code area clip
-
-        // 10. Integrated Bottom Terminal Panel (slides up cleanly on outro like reference 0:44)
-        if (cam.showTerminalPanel && terminalPanelH > 4f) {
-            drawIntegratedTerminalPanel(
-                canvas = canvas,
-                left = ideLeft + sidebarW,
-                top = ideBottom - statusBarH - terminalPanelH,
-                right = ideRight,
-                bottom = ideBottom - statusBarH,
-                baseFontPx = baseFontPx,
-                slug = slug,
-                title = safeTitle,
-                artist = safeArtist,
-                lyricCount = syncedLines.size.coerceAtLeast(1),
-                monoBold = monoBold,
-                monoReg = monoReg,
-                sansBold = sansBold,
-            )
-        }
-
-        // 11. Floating Frosted-Glass macOS Dock Below IDE Window
-        val dockW = baseFontPx * 13.8f
-        val dockH = baseFontPx * 2.55f
-        val dockLeft = (ideLeft + ideRight - dockW) * 0.5f
-        val dockTop = ideBottom + baseFontPx * 1.45f
-        drawMacDock(canvas, dockLeft, dockTop, dockW, dockH, baseFontPx, sansBold, monoBold)
-
-        canvas.restore() // end 3D perspective camera transform
+        // 7. Post-FX (CRT scanlines + soft radial vignette)
+        drawPostFx(canvas, wf, hf, u, theme, coding)
     }
 
-    // =========================================================================
-    // 1. PASTEL LAVENDER-PERIWINKLE MACOS DESKTOP WALLPAPER
-    // =========================================================================
-    private fun drawPastelDesktopWallpaper(
+    // -------------------------------------------------------------------------
+    // Background & Back-Layer FX / Visualizers
+    // -------------------------------------------------------------------------
+
+    private fun drawThemeBackground(canvas: Canvas, wf: Float, hf: Float, theme: CodingThemeSpec) {
+        // Hard opaque fill first so prior frame pixels can NEVER bleed through
+        canvas.drawColor(theme.bgColors[0])
+        bgPaint.reset()
+        bgPaint.isAntiAlias = true
+        bgPaint.color = Color.WHITE
+        bgPaint.alpha = 255
+
+        when (theme.bgKind) {
+            CodingBgKind.SOLID -> {
+                if (theme.bgColors.size >= 2 && theme.bgColors[0] != theme.bgColors[1]) {
+                    bgPaint.shader = LinearGradient(0f, 0f, 0f, hf, theme.bgColors, theme.bgStops, Shader.TileMode.CLAMP)
+                    canvas.drawRect(0f, 0f, wf, hf, bgPaint)
+                    bgPaint.shader = null
+                }
+            }
+            CodingBgKind.LINEAR_VERTICAL -> {
+                bgPaint.shader = LinearGradient(0f, 0f, 0f, hf, theme.bgColors, theme.bgStops, Shader.TileMode.CLAMP)
+                canvas.drawRect(0f, 0f, wf, hf, bgPaint)
+                bgPaint.shader = null
+            }
+            CodingBgKind.LINEAR_DIAGONAL -> {
+                bgPaint.shader = LinearGradient(0f, 0f, wf * 0.4f, hf, theme.bgColors, theme.bgStops, Shader.TileMode.CLAMP)
+                canvas.drawRect(0f, 0f, wf, hf, bgPaint)
+                bgPaint.shader = null
+            }
+            CodingBgKind.RADIAL_TOP -> {
+                bgPaint.shader = RadialGradient(
+                    wf * 0.50f,
+                    hf * 0.30f,
+                    max(wf, hf) * 0.78f,
+                    theme.bgColors,
+                    theme.bgStops,
+                    Shader.TileMode.CLAMP,
+                )
+                canvas.drawRect(0f, 0f, wf, hf, bgPaint)
+                bgPaint.shader = null
+            }
+        }
+    }
+
+    private fun drawBackVisualizerAndFx(
         canvas: Canvas,
         wf: Float,
         hf: Float,
+        u: Float,
         tSec: Float,
-        lighting: Float,
-    ) {
-        // Hard opaque frame clear + alpha=255 reset so previous frame NEVER ghosts or smears!
-        canvas.drawColor(0xFFC5D5FB.toInt())
-        bgPaint.color = Color.WHITE
-        bgPaint.alpha = 255
-        bgPaint.shader = LinearGradient(
-            0f, 0f, wf * 0.25f, hf,
-            intArrayOf(0xFFC5D5FB.toInt(), 0xFFD5D4FA.toInt(), 0xFFE2CFF1.toInt()),
-            floatArrayOf(0f, 0.52f, 1f),
-            Shader.TileMode.CLAMP,
-        )
-        canvas.drawRect(0f, 0f, wf, hf, bgPaint)
-        bgPaint.shader = null
-
-        val l = lighting.coerceIn(0.25f, 1.3f)
-        // Soft translucent curved silk light arcs across the desktop like macOS Sonoma/Sequoia pastel wallpaper
-        for (i in 0 until 2) {
-            val yBase = hf * (0.14f + i * 0.72f)
-            val drift = sin(tSec * (0.28f + i * 0.12f) + i * 1.8f) * hf * 0.03f
-            waveBgPath.reset()
-            waveBgPath.moveTo(-20f, yBase + drift)
-            waveBgPath.cubicTo(
-                wf * 0.30f, yBase - hf * 0.10f + drift,
-                wf * 0.68f, yBase + hf * 0.08f - drift,
-                wf + 20f, yBase - hf * 0.04f + drift,
-            )
-            waveBgPath.lineTo(wf + 20f, yBase + hf * 0.16f)
-            waveBgPath.lineTo(-20f, yBase + hf * 0.16f)
-            waveBgPath.close()
-            bgPaint.color = Gfx.withAlpha(Color.WHITE, (0.16f * l).coerceAtMost(0.26f))
-            canvas.drawPath(waveBgPath, bgPaint)
-        }
-    }
-
-    // =========================================================================
-    // 2. FLOATING MACOS MENU BAR
-    // =========================================================================
-    private fun drawMacMenuBar(
-        canvas: Canvas,
-        left: Float,
-        top: Float,
-        width: Float,
-        height: Float,
-        baseFontPx: Float,
-        sansBold: Typeface,
-        sansReg: Typeface,
-    ) {
-        val r = height * 0.42f
-        fillPaint.shader = null
-        fillPaint.alpha = 255
-        fillPaint.setShadowLayer(baseFontPx * 0.45f, 0f, baseFontPx * 0.14f, 0x223B4B78)
-        fillPaint.color = 0xEEFFFFFF.toInt()
-        canvas.drawRoundRect(left, top, left + width, top + height, r, r, fillPaint)
-        fillPaint.clearShadowLayer()
-
-        val textY = top + height * 0.66f
-        val fontSz = baseFontPx * 0.42f
-        uiPaint.clearShadowLayer()
-        uiPaint.textSize = fontSz
-
-        var x = left + baseFontPx * 0.75f
-        // Apple / brand mark + VALORA bold
-        uiPaint.typeface = sansBold
-        uiPaint.color = 0xFF1E2433.toInt()
-        canvas.drawText("  VALORA", x, textY, uiPaint)
-        x += uiPaint.measureText("  VALORA") + baseFontPx * 0.85f
-
-        uiPaint.typeface = sansReg
-        uiPaint.color = 0xFF334155.toInt()
-        val menus = arrayOf("File", "Edit", "Selection", "View", "Run")
-        for (m in menus) {
-            canvas.drawText(m, x, textY, uiPaint)
-            x += uiPaint.measureText(m) + baseFontPx * 0.65f
-        }
-
-        // Right-side status info
-        val rightTxt = "Focus   ●  100%   Fri 19:48"
-        val rw = uiPaint.measureText(rightTxt)
-        uiPaint.color = 0xFF475569.toInt()
-        canvas.drawText(rightTxt, left + width - rw - baseFontPx * 0.75f, textY, uiPaint)
-    }
-
-    // =========================================================================
-    // 3. FLOATING MUSIC PLAYER WIDGET (APPLE MUSIC / VALORA STYLE)
-    // =========================================================================
-    private fun drawFloatingMusicWidget(
-        canvas: Canvas,
-        left: Float,
-        top: Float,
-        width: Float,
-        height: Float,
-        baseFontPx: Float,
-        title: String,
-        artist: String,
-        songPosMs: Long,
-        songDurationMs: Long,
         rhythm: CodingRhythmAnalyzer.RhythmFrame,
-        tSec: Float,
-        coverBmp: Bitmap?,
-        sansBold: Typeface,
-        sansReg: Typeface,
-        monoReg: Typeface,
-    ) {
-        val r = baseFontPx * 0.65f
-        fillPaint.shader = null
-        fillPaint.alpha = 255
-        fillPaint.setShadowLayer(baseFontPx * 0.70f, 0f, baseFontPx * 0.25f, 0x2B3B4B78)
-        fillPaint.color = 0xF7FFFFFF.toInt()
-        canvas.drawRoundRect(left, top, left + width, top + height, r, r, fillPaint)
-        fillPaint.clearShadowLayer()
-
-        strokePaint.color = 0x55FFFFFF
-        strokePaint.strokeWidth = 1.4f
-        canvas.drawRoundRect(left, top, left + width, top + height, r, r, strokePaint)
-
-        // Traffic lights top-left
-        val dotR = baseFontPx * 0.16f
-        val dotY = top + baseFontPx * 0.62f
-        val dotX0 = left + baseFontPx * 0.68f
-        fillPaint.color = 0xFFFF5F56.toInt(); canvas.drawCircle(dotX0, dotY, dotR, fillPaint)
-        fillPaint.color = 0xFFFFBD2E.toInt(); canvas.drawCircle(dotX0 + dotR * 3.1f, dotY, dotR, fillPaint)
-        fillPaint.color = 0xFF27C93F.toInt(); canvas.drawCircle(dotX0 + dotR * 6.2f, dotY, dotR, fillPaint)
-
-        // Top-center brand badge (`VALORA Music`) + top-right `Lossless` pill
-        uiPaint.clearShadowLayer()
-        uiPaint.typeface = sansBold
-        uiPaint.textSize = baseFontPx * 0.38f
-        uiPaint.color = 0xFFF43F5E.toInt()
-        val brandTxt = "♪ VALORA Music"
-        val bw = uiPaint.measureText(brandTxt)
-        canvas.drawText(brandTxt, left + (width - bw) * 0.5f, dotY + baseFontPx * 0.14f, uiPaint)
-
-        val pillW = baseFontPx * 2.55f
-        val pillH = baseFontPx * 0.72f
-        val pillL = left + width - pillW - baseFontPx * 0.55f
-        val pillT = top + baseFontPx * 0.28f
-        fillPaint.color = 0xFFFCE7F3.toInt()
-        canvas.drawRoundRect(pillL, pillT, pillL + pillW, pillT + pillH, pillH * 0.45f, pillH * 0.45f, fillPaint)
-        uiPaint.textSize = baseFontPx * 0.32f
-        uiPaint.color = 0xFFE11D48.toInt()
-        canvas.drawText("Lossless", pillL + baseFontPx * 0.36f, pillT + pillH * 0.68f, uiPaint)
-
-        // Album Cover Art (rounded square)
-        val artSz = height * 0.48f
-        val artL = left + baseFontPx * 0.68f
-        val artT = top + baseFontPx * 1.25f
-        val artR = baseFontPx * 0.45f
-        dstRectF.set(artL, artT, artL + artSz, artT + artSz)
-        if (coverBmp != null && !coverBmp.isRecycled) {
-            canvas.save()
-            clipPath.reset()
-            clipPath.addRoundRect(dstRectF, artR, artR, Path.Direction.CW)
-            canvas.clipPath(clipPath)
-            srcRect.set(0, 0, coverBmp.width, coverBmp.height)
-            canvas.drawBitmap(coverBmp, srcRect, dstRectF, fillPaint)
-            canvas.restore()
-        } else {
-            fillPaint.shader = LinearGradient(
-                artL, artT, artL + artSz, artT + artSz,
-                intArrayOf(0xFFFF2D55.toInt(), 0xFFA855F7.toInt()),
-                null, Shader.TileMode.CLAMP,
-            )
-            canvas.drawRoundRect(dstRectF, artR, artR, fillPaint)
-            fillPaint.shader = null
-        fillPaint.alpha = 255
-            uiPaint.typeface = sansBold
-            uiPaint.textSize = artSz * 0.52f
-            uiPaint.color = Color.WHITE
-            canvas.drawText("♫", artL + artSz * 0.26f, artT + artSz * 0.68f, uiPaint)
-        }
-
-        // Title & Pink Artist
-        val metaX = artL + artSz + baseFontPx * 0.62f
-        uiPaint.typeface = sansBold
-        uiPaint.textSize = baseFontPx * 0.56f
-        uiPaint.color = 0xFF111827.toInt()
-        canvas.drawText(title.take(22), metaX, artT + baseFontPx * 0.68f, uiPaint)
-
-        uiPaint.typeface = sansReg
-        uiPaint.textSize = baseFontPx * 0.42f
-        uiPaint.color = 0xFFF43F5E.toInt()
-        canvas.drawText(artist.take(24), metaX, artT + baseFontPx * 1.25f, uiPaint)
-
-        // Live 16-bar Pink Audio Visualizer Equalizer
-        val eqTop = artT + baseFontPx * 1.65f
-        val eqMaxH = baseFontPx * 0.92f
-        val barCount = 16
-        val barW = max(2.2f, baseFontPx * 0.14f)
-        val barGap = baseFontPx * 0.14f
-        fillPaint.color = 0xFFF43F5E.toInt()
-        for (i in 0 until barCount) {
-            val wave = sin(tSec * (6.2f + (i % 5) * 1.1f) + i * 0.72f) * 0.5f + 0.5f
-            val amp = (0.24f + wave * 0.52f + rhythm.beatPulse * 0.28f + rhythm.vocalIntensity * 0.18f).coerceIn(0.18f, 1.0f)
-            val bh = eqMaxH * amp
-            val bx = metaX + i * (barW + barGap)
-            if (bx + barW < left + width - baseFontPx * 0.6f) {
-                canvas.drawRoundRect(bx, eqTop + (eqMaxH - bh), bx + barW, eqTop + eqMaxH, barW * 0.5f, barW * 0.5f, fillPaint)
-            }
-        }
-
-        // Progress Bar + Timestamps
-        val progY = top + height - baseFontPx * 0.72f
-        val progL = left + baseFontPx * 2.15f
-        val progR = left + width - baseFontPx * 2.35f
-        val frac = (songPosMs.toFloat() / songDurationMs.toFloat()).coerceIn(0f, 1f)
-        val barH = max(2.6f, baseFontPx * 0.13f)
-        fillPaint.color = 0xFFE2E8F0.toInt()
-        canvas.drawRoundRect(progL, progY - barH * 0.5f, progR, progY + barH * 0.5f, barH * 0.5f, barH * 0.5f, fillPaint)
-        fillPaint.color = 0xFFF43F5E.toInt()
-        canvas.drawRoundRect(progL, progY - barH * 0.5f, progL + (progR - progL) * frac, progY + barH * 0.5f, barH * 0.5f, barH * 0.5f, fillPaint)
-
-        uiPaint.typeface = monoReg
-        uiPaint.textSize = baseFontPx * 0.30f
-        uiPaint.color = 0xFF94A3B8.toInt()
-        canvas.drawText(formatMmSs(songPosMs), left + baseFontPx * 0.68f, progY + baseFontPx * 0.11f, uiPaint)
-        canvas.drawText("-${formatMmSs((songDurationMs - songPosMs).coerceAtLeast(0L))}", progR + baseFontPx * 0.32f, progY + baseFontPx * 0.11f, uiPaint)
-    }
-
-    // =========================================================================
-    // 4. FLOATING `zsh — workspace` LIVE RUNTIME WIDGET
-    // =========================================================================
-    private fun drawFloatingZshWidget(
-        canvas: Canvas,
-        left: Float,
-        top: Float,
-        width: Float,
-        height: Float,
-        baseFontPx: Float,
-        slug: String,
-        title: String,
-        bpm: Float,
-        monoBold: Typeface,
-        monoReg: Typeface,
-    ) {
-        val r = baseFontPx * 0.65f
-        fillPaint.shader = null
-        fillPaint.alpha = 255
-        fillPaint.setShadowLayer(baseFontPx * 0.65f, 0f, baseFontPx * 0.22f, 0x263B4B78)
-        fillPaint.color = 0xF2F7F9FF.toInt()
-        canvas.drawRoundRect(left, top, left + width, top + height, r, r, fillPaint)
-        fillPaint.clearShadowLayer()
-
-        val dotR = baseFontPx * 0.15f
-        val dotY = top + baseFontPx * 0.60f
-        val dotX0 = left + baseFontPx * 0.65f
-        fillPaint.color = 0xFFFF5F56.toInt(); canvas.drawCircle(dotX0, dotY, dotR, fillPaint)
-        fillPaint.color = 0xFFFFBD2E.toInt(); canvas.drawCircle(dotX0 + dotR * 3.1f, dotY, dotR, fillPaint)
-        fillPaint.color = 0xFF27C93F.toInt(); canvas.drawCircle(dotX0 + dotR * 6.2f, dotY, dotR, fillPaint)
-
-        uiPaint.clearShadowLayer()
-        uiPaint.typeface = monoReg
-        uiPaint.textSize = baseFontPx * 0.34f
-        uiPaint.color = 0xFF64748B.toInt()
-        val hdr = "zsh — workspace"
-        canvas.drawText(hdr, left + (width - uiPaint.measureText(hdr)) * 0.5f, dotY + baseFontPx * 0.12f, uiPaint)
-
-        val x = left + baseFontPx * 0.68f
-        var y = top + baseFontPx * 1.65f
-        val step = baseFontPx * 0.78f
-        uiPaint.textSize = baseFontPx * 0.37f
-
-        uiPaint.typeface = monoBold
-        uiPaint.color = 0xFF4F46E5.toInt()
-        canvas.drawText("➜ valora ", x, y, uiPaint)
-        val pw = uiPaint.measureText("➜ valora ")
-        uiPaint.typeface = monoReg
-        uiPaint.color = 0xFF1E293B.toInt()
-        canvas.drawText("node --watch $slug.js", x + pw, y, uiPaint)
-
-        y += step
-        uiPaint.color = 0xFF64748B.toInt()
-        canvas.drawText("• BPM lock: ${String.format("%.1f", bpm)} BPM · 60Hz energy baked", x, y, uiPaint)
-
-        y += step
-        uiPaint.typeface = monoBold
-        uiPaint.color = 0xFF059669.toInt()
-        canvas.drawText("✓ Audio clock synced · ${title.take(20)}", x, y, uiPaint)
-
-        y += step
-        uiPaint.typeface = monoReg
-        uiPaint.color = 0xFF94A3B8.toInt()
-        canvas.drawText("› Listening on VALORA Light Runtime...", x, y, uiPaint)
-    }
-
-    // =========================================================================
-    // 5. MAIN LIGHT MACOS IDE WINDOW CHROME (SIDEBAR, TABS, BREADCRUMBS, STATUS BAR)
-    // =========================================================================
-    private fun drawIdeWindowContainer(
-        canvas: Canvas,
-        left: Float,
-        top: Float,
-        right: Float,
-        bottom: Float,
-        titleBarH: Float,
-        tabBarH: Float,
-        crumbBarH: Float,
-        statusBarH: Float,
-        sidebarW: Float,
-        baseFontPx: Float,
-        slug: String,
-        fnName: String,
-        artist: String,
-        activeRowNum: Int,
-        activeCol: Int,
-        sansBold: Typeface,
-        sansReg: Typeface,
-        monoBold: Typeface,
-        monoReg: Typeface,
-    ) {
-        val r = baseFontPx * 0.72f
-        // Outer white IDE card with soft elevation shadow
-        fillPaint.shader = null
-        fillPaint.alpha = 255
-        fillPaint.setShadowLayer(baseFontPx * 1.15f, 0f, baseFontPx * 0.45f, 0x333B4B78)
-        fillPaint.color = 0xFFFDFDFD.toInt()
-        canvas.drawRoundRect(left, top, right, bottom, r, r, fillPaint)
-        fillPaint.clearShadowLayer()
-
-        // Clip internal IDE chrome cleanly to rounded window bounds
-        canvas.save()
-        clipRectF.set(left, top, right, bottom)
-        clipPath.reset()
-        clipPath.addRoundRect(clipRectF, r, r, Path.Direction.CW)
-        canvas.clipPath(clipPath)
-
-        // Title bar background
-        fillPaint.color = 0xFFF8FAFC.toInt()
-        canvas.drawRect(left, top, right, top + titleBarH, fillPaint)
-        fillPaint.color = 0xFFE2E8F0.toInt()
-        canvas.drawRect(left, top + titleBarH - 1f, right, top + titleBarH, fillPaint)
-
-        // Traffic light dots
-        val dotR = baseFontPx * 0.18f
-        val dotY = top + titleBarH * 0.50f
-        val dotX0 = left + baseFontPx * 0.78f
-        fillPaint.color = 0xFFFF5F56.toInt(); canvas.drawCircle(dotX0, dotY, dotR, fillPaint)
-        fillPaint.color = 0xFFFFBD2E.toInt(); canvas.drawCircle(dotX0 + dotR * 3.2f, dotY, dotR, fillPaint)
-        fillPaint.color = 0xFF27C93F.toInt(); canvas.drawCircle(dotX0 + dotR * 6.4f, dotY, dotR, fillPaint)
-
-        // Centered indigo pill `VALORA` + `/ <slug>.js — <Artist>`
-        uiPaint.clearShadowLayer()
-        uiPaint.typeface = sansBold
-        uiPaint.textSize = baseFontPx * 0.36f
-        val pillTxt = "VALORA"
-        val pillW = uiPaint.measureText(pillTxt) + baseFontPx * 0.85f
-        val pillH = titleBarH * 0.56f
-        val titleMeta = "  /  $slug.js  —  ${artist.take(18)}"
-        uiPaint.typeface = sansReg
-        val totalTitleW = pillW + uiPaint.measureText(titleMeta)
-        val titleStartX = (left + right - totalTitleW) * 0.44f
-        val pillT = top + (titleBarH - pillH) * 0.5f
-
-        fillPaint.shader = LinearGradient(
-            titleStartX, pillT, titleStartX + pillW, pillT,
-            intArrayOf(0xFF3B5BDB.toInt(), 0xFF6D28D9.toInt()),
-            null, Shader.TileMode.CLAMP,
-        )
-        canvas.drawRoundRect(titleStartX, pillT, titleStartX + pillW, pillT + pillH, pillH * 0.42f, pillH * 0.42f, fillPaint)
-        fillPaint.shader = null
-        fillPaint.alpha = 255
-
-        uiPaint.typeface = sansBold
-        uiPaint.color = Color.WHITE
-        canvas.drawText(pillTxt, titleStartX + baseFontPx * 0.42f, pillT + pillH * 0.69f, uiPaint)
-        uiPaint.typeface = sansReg
-        uiPaint.color = 0xFF475569.toInt()
-        canvas.drawText(titleMeta, titleStartX + pillW, pillT + pillH * 0.69f, uiPaint)
-
-        // Left Explorer Sidebar (`#F6F8FC`)
-        val sbTop = top + titleBarH
-        val sbBot = bottom - statusBarH
-        fillPaint.color = 0xFFF6F8FC.toInt()
-        canvas.drawRect(left, sbTop, left + sidebarW, sbBot, fillPaint)
-        fillPaint.color = 0xFFE2E8F0.toInt()
-        canvas.drawRect(left + sidebarW - 1f, sbTop, left + sidebarW, sbBot, fillPaint)
-
-        val sx = left + baseFontPx * 0.65f
-        var sy = sbTop + baseFontPx * 1.10f
-        uiPaint.typeface = sansBold
-        uiPaint.textSize = baseFontPx * 0.30f
-        uiPaint.color = 0xFF94A3B8.toInt()
-        canvas.drawText("EXPLORER", sx, sy, uiPaint)
-
-        uiPaint.typeface = sansReg
-        uiPaint.textSize = baseFontPx * 0.36f
-        val treeStep = baseFontPx * 0.85f
-        val treeItems = listOf(
-            "▾ valora" to 0xFF334155.toInt(),
-            "▸ assets/audio" to 0xFF475569.toInt(),
-            "   ♪ lagu.mp3" to 0xFF64748B.toInt(),
-            "   ≡ lirik.txt" to 0xFF64748B.toInt(),
-            "▾ src/tracks" to 0xFF334155.toInt(),
-        )
-        for ((lbl, col) in treeItems) {
-            sy += treeStep
-            uiPaint.color = col
-            canvas.drawText(lbl, sx, sy, uiPaint)
-        }
-        // Highlighted active file in sidebar
-        sy += treeStep
-        fillPaint.color = 0xFFE0E7FF.toInt()
-        canvas.drawRoundRect(left + baseFontPx * 0.32f, sy - baseFontPx * 0.54f, left + sidebarW - baseFontPx * 0.32f, sy + baseFontPx * 0.24f, baseFontPx * 0.16f, baseFontPx * 0.16f, fillPaint)
-        uiPaint.typeface = sansBold
-        uiPaint.color = 0xFFD97706.toInt()
-        canvas.drawText("JS", sx + baseFontPx * 0.22f, sy, uiPaint)
-        uiPaint.typeface = sansBold
-        uiPaint.color = 0xFF1D4ED8.toInt()
-        canvas.drawText("  $slug.js", sx + baseFontPx * 0.85f, sy, uiPaint)
-
-        // Editor Tab Bar (to the right of sidebar)
-        val edL = left + sidebarW
-        val tabTop = top + titleBarH
-        fillPaint.color = 0xFFF1F5F9.toInt()
-        canvas.drawRect(edL, tabTop, right, tabTop + tabBarH, fillPaint)
-
-        val tab1W = baseFontPx * 9.8f
-        fillPaint.color = 0xFFFDFDFD.toInt()
-        canvas.drawRect(edL, tabTop, edL + tab1W, tabTop + tabBarH, fillPaint)
-        fillPaint.color = 0xFF4F46E5.toInt()
-        canvas.drawRect(edL, tabTop, edL + tab1W, tabTop + max(2.2f, baseFontPx * 0.08f), fillPaint)
-
-        uiPaint.typeface = sansBold
-        uiPaint.textSize = baseFontPx * 0.34f
-        uiPaint.color = 0xFFD97706.toInt()
-        canvas.drawText("JS", edL + baseFontPx * 0.65f, tabTop + tabBarH * 0.66f, uiPaint)
-        uiPaint.color = 0xFF1E293B.toInt()
-        val tab1Label = "  $slug.js"
-        canvas.drawText(tab1Label, edL + baseFontPx * 1.25f, tabTop + tabBarH * 0.66f, uiPaint)
-        fillPaint.color = 0xFF3B82F6.toInt()
-        canvas.drawCircle(edL + baseFontPx * 1.65f + uiPaint.measureText(tab1Label), tabTop + tabBarH * 0.54f, baseFontPx * 0.12f, fillPaint)
-
-        // Inactive tab `TXT lirik.txt`
-        uiPaint.typeface = sansReg
-        uiPaint.color = 0xFF64748B.toInt()
-        canvas.drawText("TXT  lirik.txt", edL + tab1W + baseFontPx * 0.75f, tabTop + tabBarH * 0.66f, uiPaint)
-
-        // Breadcrumbs row (`src › tracks › <slug>.js › <fnName>()`)
-        val crumbTop = tabTop + tabBarH
-        fillPaint.color = 0xFFFDFDFD.toInt()
-        canvas.drawRect(edL, crumbTop, right, crumbTop + crumbBarH, fillPaint)
-        fillPaint.color = 0xFFF1F5F9.toInt()
-        canvas.drawRect(edL, crumbTop + crumbBarH - 1f, right, crumbTop + crumbBarH, fillPaint)
-
-        uiPaint.textSize = baseFontPx * 0.33f
-        val prefixCrumb = "src  ›  tracks  ›  $slug.js  ›  "
-        uiPaint.color = 0xFF94A3B8.toInt()
-        canvas.drawText(prefixCrumb, edL + baseFontPx * 0.72f, crumbTop + crumbBarH * 0.68f, uiPaint)
-        uiPaint.typeface = sansBold
-        uiPaint.color = 0xFF2563EB.toInt()
-        canvas.drawText("$fnName()", edL + baseFontPx * 0.72f + uiPaint.measureText(prefixCrumb), crumbTop + crumbBarH * 0.68f, uiPaint)
-
-        // Vibrant Royal-Blue IDE Status Bar (`#2E4AE8 -> #4F46E5`)
-        val sbY = bottom - statusBarH
-        fillPaint.shader = LinearGradient(
-            left, sbY, right, sbY,
-            intArrayOf(0xFF2563EB.toInt(), 0xFF3B4AE8.toInt(), 0xFF5B3CE8.toInt()),
-            floatArrayOf(0f, 0.55f, 1f),
-            Shader.TileMode.CLAMP,
-        )
-        canvas.drawRect(left, sbY, right, bottom, fillPaint)
-        fillPaint.shader = null
-        fillPaint.alpha = 255
-
-        uiPaint.typeface = monoReg
-        uiPaint.textSize = baseFontPx * 0.34f
-        uiPaint.color = 0xEEFFFFFF.toInt()
-        canvas.drawText("⎇ main   ⊗ 0  ⚠ 0", left + baseFontPx * 0.85f, sbY + statusBarH * 0.66f, uiPaint)
-        val rightStatus = "Ln $activeRowNum, Col $activeCol   Spaces: 2   UTF-8   JavaScript"
-        val rsw = uiPaint.measureText(rightStatus)
-        canvas.drawText(rightStatus, right - rsw - baseFontPx * 0.90f, sbY + statusBarH * 0.66f, uiPaint)
-
-        canvas.restore() // end rounded IDE window clip
-
-        // Thin crisp border around IDE window
-        strokePaint.color = 0x66CBD5E1
-        strokePaint.strokeWidth = 1.5f
-        canvas.drawRoundRect(left, top, right, bottom, r, r, strokePaint)
-    }
-
-    // =========================================================================
-    // 6. GUTTER, LIGHT-MODE SYNTAX HIGHLIGHTING, CARET, BADGES & POPUPS
-    // =========================================================================
-    private fun drawIdeGutter(
-        canvas: Canvas,
-        line: CodingKineticEngine.CodeLine,
-        gutterLeft: Float,
-        rowY: Float,
-        isCurrent: Boolean,
-        baseFontPx: Float,
-        monoBold: Typeface,
-        monoReg: Typeface,
-    ) {
-        val markerX = gutterLeft + baseFontPx * 0.68f
-        val markerY = rowY - baseFontPx * 0.28f
-
-        when (line.gutterMarker) {
-            CodingKineticEngine.GutterMarker.BREAKPOINT_RED -> {
-                fillPaint.shader = null
-        fillPaint.alpha = 255
-                fillPaint.color = 0xFFEF4444.toInt()
-                canvas.drawCircle(markerX, markerY, baseFontPx * 0.17f, fillPaint)
-            }
-            CodingKineticEngine.GutterMarker.LIGHTBULB -> {
-                fillPaint.shader = null
-        fillPaint.alpha = 255
-                fillPaint.color = 0xFFF59E0B.toInt()
-                canvas.drawCircle(markerX, markerY - baseFontPx * 0.04f, baseFontPx * 0.16f, fillPaint)
-                fillPaint.color = 0xFF94A3B8.toInt()
-                canvas.drawRect(markerX - baseFontPx * 0.08f, markerY + baseFontPx * 0.12f, markerX + baseFontPx * 0.08f, markerY + baseFontPx * 0.20f, fillPaint)
-            }
-            CodingKineticEngine.GutterMarker.COLOR_SWATCH -> {
-                val sw = baseFontPx * 0.42f
-                val swX = gutterLeft + baseFontPx * 2.45f
-                fillPaint.shader = null
-        fillPaint.alpha = 255
-                fillPaint.color = line.swatchColor
-                canvas.drawRoundRect(swX, rowY - baseFontPx * 0.56f, swX + sw, rowY - baseFontPx * 0.56f + sw, baseFontPx * 0.10f, baseFontPx * 0.10f, fillPaint)
-            }
-            CodingKineticEngine.GutterMarker.NONE -> Unit
-        }
-
-        uiPaint.clearShadowLayer()
-        uiPaint.typeface = if (isCurrent) monoBold else monoReg
-        uiPaint.textSize = baseFontPx * 0.50f
-        uiPaint.color = if (isCurrent) 0xFF2563EB.toInt() else 0xFF94A3B8.toInt()
-        canvas.drawText(String.format("%02d", line.lineNumber.coerceAtMost(99)), gutterLeft + baseFontPx * 1.15f, rowY - baseFontPx * 0.08f, uiPaint)
-    }
-
-    private fun drawLightSyntaxCodeLine(
-        canvas: Canvas,
-        line: CodingKineticEngine.CodeLine,
-        songPosMs: Long,
-        startX: Float,
-        baselineY: Float,
-        baseFontPx: Float,
-        codeFace: Typeface,
-        liveTyping: Boolean,
+        theme: CodingThemeSpec,
         coding: TypographyCodingConfig,
-        rhythm: CodingRhythmAnalyzer.RhythmFrame,
-    ): Float {
+    ) {
+        val lightMult = coding.lightingIntensity.coerceIn(0f, 1.3f)
+
+        // Beat flash
+        if (theme.fxFlash > 0f && coding.beatSyncEnabled) {
+            val a = (theme.fxFlash * rhythm.beatPulse * (0.45f + 0.55f * rhythm.phraseEnergy) * lightMult).coerceIn(0f, 0.25f)
+            if (a > 0.005f) {
+                fillPaint.shader = null
+                fillPaint.color = theme.fxFlashColor
+                fillPaint.alpha = (a * 255f).toInt()
+                canvas.drawRect(0f, 0f, wf, hf, fillPaint)
+                fillPaint.alpha = 255
+            }
+        }
+
+        // Synthwave scrolling floor grid (`sunset-retro`)
+        if (theme.fxGrid) {
+            val hz = hf * 0.62f
+            val period = 60f / rhythm.estimatedBpm.coerceIn(72f, 150f)
+            val scroll = ((tSec / period) % 1f + 1f) % 1f
+            strokePaint.shader = null
+            strokePaint.color = theme.fxGridColor
+            strokePaint.strokeWidth = 1.6f * u
+            strokePaint.alpha = ((0.35f + 0.30f * rhythm.beatPulse) * 255f).toInt().coerceIn(40, 210)
+            for (i in 0 until 18) {
+                val z = (i + scroll) / 18f
+                val y = hz + (hf - hz) * z * z
+                canvas.drawLine(0f, y, wf, y, strokePaint)
+            }
+            for (i in -12..12) {
+                canvas.drawLine(wf * 0.5f + i * wf * 0.02f, hz, wf * 0.5f + i * wf * 0.22f, hf, strokePaint)
+            }
+            strokePaint.alpha = 255
+        }
+
+        // Spectrum Bars (`sunset-retro`)
+        if (theme.visBars) {
+            val n = 24
+            val bw = wf / n
+            val maxH = hf * theme.visHeight
+            fillPaint.shader = LinearGradient(0f, hf, 0f, hf - maxH, theme.visColor, theme.visColor2, Shader.TileMode.CLAMP)
+            fillPaint.alpha = (theme.visOpacity * 255f).toInt().coerceIn(20, 220)
+            for (i in 0 until n) {
+                val v = spectrumBuf[i] * maxH
+                canvas.drawRect(i * bw + bw * 0.18f, hf - v, i * bw + bw * 0.82f, hf, fillPaint)
+            }
+            fillPaint.shader = null
+            fillPaint.alpha = 255
+        }
+
+        // Smooth mirrored audio wave (`midnight-neon`, `ocean-calm`)
+        if (theme.visWave) {
+            val base = hf * theme.visWaveY
+            val maxH = hf * theme.visHeight * 0.80f
+            val stepX = max(8f, 10f * u)
+            strokePaint.shader = null
+            strokePaint.strokeWidth = 3.0f * u
+            strokePaint.alpha = (theme.visOpacity * 255f).toInt().coerceIn(25, 220)
+
+            for (pass in 0..1) {
+                val dir = if (pass == 0) -1f else 1f
+                strokePaint.color = if (pass == 0) theme.visColor else theme.visColor2
+                wavePath.reset()
+                var x = 0f
+                var first = true
+                while (x <= wf + stepX) {
+                    val cx = min(x, wf)
+                    val f = (cx / wf) * 23f
+                    val i0 = f.toInt().coerceIn(0, 22)
+                    val fr = f - i0
+                    val interp = spectrumBuf[i0] + (spectrumBuf[i0 + 1] - spectrumBuf[i0]) * (0.5f - 0.5f * cos(PI * fr).toFloat())
+                    val y = base + dir * interp * maxH * (0.60f + 0.40f * sin(cx * 0.018f + tSec * 3.0f))
+                    if (first) {
+                        wavePath.moveTo(cx, y)
+                        first = false
+                    } else {
+                        wavePath.lineTo(cx, y)
+                    }
+                    x += stepX
+                }
+                canvas.drawPath(wavePath, strokePaint)
+            }
+            strokePaint.alpha = 255
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 3D Tilted IDE Editor Window (port of engine/editor.js + typography.js)
+    // -------------------------------------------------------------------------
+
+    private fun drawEditorWindow3D(
+        canvas: Canvas,
+        wf: Float,
+        hf: Float,
+        u: Float,
+        snap: CodingKineticEngine.FrameSnapshot,
+        theme: CodingThemeSpec,
+        coding: TypographyCodingConfig,
+        codeFace: Typeface,
+        codeItalic: Typeface,
+        sansBold: Typeface,
+        sansReg: Typeface,
+        monoBold: Typeface,
+    ) {
+        val cam = snap.camera
+        val script = snap.script
+        val lines = script.lines
+
+        // Virtual IDE layout dimensions scaled cleanly to both 9:16 portrait & 16:9 landscape
+        val isPortrait = hf >= wf
+        val winW = if (isPortrait) wf * 1.18f else wf * 0.78f
+        val winH = if (isPortrait) hf * 0.76f else hf * 0.82f
+
+        val titleH = 44f * u
+        val tabH = 38f * u
+        val breadH = 30f * u
+        val headerH = titleH + tabH + breadH
+        val actBarW = 48f * u
+        val gutterW = 54f * u
+        val codePadX = 18f * u
+        val codeStartX = actBarW + gutterW + codePadX
+
+        val codeFontSize = (31f * u * coding.fontSizeScale.coerceIn(0.70f, 1.45f)).coerceIn(14f, 64f)
+        val lineH = codeFontSize * coding.lineSpacing.coerceIn(1.20f, 1.65f)
+
         textPaint.typeface = codeFace
-        textPaint.textSize = baseFontPx
-        textPaint.letterSpacing = 0.01f
-        textPaint.clearShadowLayer()
+        textPaint.textSize = codeFontSize
+        val charW = textPaint.measureText("M").coerceAtLeast(codeFontSize * 0.58f)
 
-        var x = startX
-        for (i in line.segments.indices) {
-            val seg = line.segments[i]
-            if (liveTyping && songPosMs < seg.startMs) break
+        // Compute the active caret's local coordinates inside the IDE window
+        val activeIdx = snap.activeLineIdx.coerceIn(0, max(0, lines.lastIndex))
+        val viewportTop = headerH + 14f * u
+        val viewportH = (winH - viewportTop - 16f * u).coerceAtLeast(lineH * 3f)
+        val targetCaretLocalY = viewportTop + viewportH * 0.44f
+        val scrollOffsetY = cam.focusLineFloat * lineH - (targetCaretLocalY - viewportTop)
 
-            val isCurrentSeg = liveTyping && (i == line.segments.lastIndex || songPosMs < line.segments[i + 1].startMs)
-            val baseColor = resolveLightSyntaxColor(seg.role)
-            val segStartX = x
-            val len = seg.text.length
-            var visibleW = 0f
+        val caretLocalX = (codeStartX + cam.focusCol * charW).coerceIn(codeStartX, winW - 40f * u)
+        val caretLocalY = viewportTop + cam.focusLineFloat * lineH - scrollOffsetY
 
-            for (c in 0 until len) {
-                val g = kineticEngine.evaluateGlyphMotion(
-                    seg = seg,
-                    charIndex = c,
-                    totalChars = len,
-                    isCurrentSeg = isCurrentSeg,
-                    songPosMs = songPosMs,
-                    baseFontPx = baseFontPx,
-                    coding = coding,
-                    rhythm = rhythm,
-                    liveTyping = liveTyping,
-                )
-                val chW = textPaint.measureText(seg.text, c, c + 1)
-                if (g.alpha <= 0.01f) break
+        // Screen anchor point where the active caret sits
+        val focusScreenX = wf * (theme.camFocusX + coding.lyricsOffsetX) + cam.shakeX
+        val focusScreenY = hf * (theme.camFocusY + coding.lyricsOffsetY) + cam.shakeY
 
-                val glyphCol = blendRgb(baseColor, 0xFF3B5BDB.toInt(), g.highlightMix)
-                textPaint.color = Gfx.withAlpha(glyphCol, g.alpha)
+        // Apply 3D perspective camera transform pivoting on the active caret
+        canvas.save()
+        camera3D.save()
+        camera3D.setLocation(0f, 0f, -(theme.camPerspective / 72f).coerceIn(10f, 36f))
+        camera3D.rotateX(cam.rxDeg * 0.65f)
+        camera3D.rotateY(cam.ryDeg * 0.65f)
+        camera3D.rotateZ(-cam.rzDeg * 0.70f)
+        camera3D.getMatrix(matrix3D)
+        camera3D.restore()
 
-                val cy = baselineY + g.offsetY
-                if (abs(g.scale - 1f) > 0.004f) {
+        matrix3D.preTranslate(-caretLocalX, -caretLocalY)
+        matrix3D.preScale(cam.zoom * 0.72f, cam.zoom * 0.72f, caretLocalX, caretLocalY)
+        matrix3D.postTranslate(focusScreenX, focusScreenY)
+        canvas.concat(matrix3D)
+
+        val cornerR = 16f * u
+
+        // 1. Soft multi-layer window shadow
+        fillPaint.shader = null
+        fillPaint.color = theme.shadow
+        rectF.set(-10f * u, 10f * u, winW + 14f * u, winH + 22f * u)
+        canvas.drawRoundRect(rectF, cornerR + 4f * u, cornerR + 4f * u, fillPaint)
+        fillPaint.alpha = 255
+
+        // 2. Main IDE Window Surface + Clip
+        canvas.save()
+        path.reset()
+        rectF.set(0f, 0f, winW, winH)
+        path.addRoundRect(rectF, cornerR, cornerR, Path.Direction.CW)
+        canvas.clipPath(path)
+
+        fillPaint.color = theme.editorBg
+        canvas.drawRect(0f, 0f, winW, winH, fillPaint)
+
+        // 3. Title Bar (macOS traffic lights + filename)
+        fillPaint.color = theme.titleBg
+        canvas.drawRect(0f, 0f, winW, titleH, fillPaint)
+        val dotR = 6.5f * u
+        val dotY = titleH * 0.5f
+        val dotColors = intArrayOf(Color.parseColor("#FF5F56"), Color.parseColor("#FFBD2E"), Color.parseColor("#27C93F"))
+        for (i in 0..2) {
+            fillPaint.color = dotColors[i]
+            canvas.drawCircle(20f * u + i * 21f * u, dotY, dotR, fillPaint)
+        }
+        uiPaint.typeface = sansBold
+        uiPaint.textSize = 15.5f * u
+        uiPaint.color = theme.muted
+        uiPaint.textAlign = Paint.Align.CENTER
+        canvas.drawText("${script.fileName} — VALORA", winW * 0.5f, dotY + 5.5f * u, uiPaint)
+
+        // 4. Tab Bar (`JS <slug>.js ●` + `# style.css`)
+        fillPaint.color = theme.tabBg
+        canvas.drawRect(0f, titleH, winW, titleH + tabH, fillPaint)
+
+        val tab1W = max(175f * u, uiPaint.measureText(script.fileName) + 74f * u)
+        fillPaint.color = theme.tabActive
+        canvas.drawRect(actBarW, titleH, actBarW + tab1W, titleH + tabH, fillPaint)
+        // Top accent bar on active tab
+        fillPaint.color = theme.accent
+        canvas.drawRect(actBarW, titleH, actBarW + tab1W, titleH + 2.8f * u, fillPaint)
+
+        uiPaint.textAlign = Paint.Align.LEFT
+        uiPaint.typeface = monoBold
+        uiPaint.textSize = 13.5f * u
+        uiPaint.color = theme.synBrace
+        canvas.drawText("JS", actBarW + 14f * u, titleH + tabH * 0.63f, uiPaint)
+
+        uiPaint.typeface = sansBold
+        uiPaint.textSize = 14.5f * u
+        uiPaint.color = theme.text
+        canvas.drawText(script.fileName, actBarW + 40f * u, titleH + tabH * 0.63f, uiPaint)
+
+        fillPaint.color = theme.accent
+        canvas.drawCircle(actBarW + tab1W - 18f * u, titleH + tabH * 0.5f, 4.2f * u, fillPaint)
+
+        // Secondary tab (`# style.css`)
+        uiPaint.typeface = monoBold
+        uiPaint.textSize = 13.5f * u
+        uiPaint.color = theme.synProp
+        canvas.drawText("#", actBarW + tab1W + 16f * u, titleH + tabH * 0.63f, uiPaint)
+        uiPaint.typeface = sansReg
+        uiPaint.color = theme.muted
+        canvas.drawText("style.css", actBarW + tab1W + 32f * u, titleH + tabH * 0.63f, uiPaint)
+
+        // 5. Breadcrumbs Bar
+        fillPaint.color = theme.editorBg
+        canvas.drawRect(actBarW, titleH + tabH, winW, headerH, fillPaint)
+        uiPaint.typeface = sansReg
+        uiPaint.textSize = 13f * u
+        uiPaint.color = theme.muted
+        canvas.drawText("src  ›  ${script.fileName}  ›  ${snap.activeBreadcrumb}", actBarW + 16f * u, titleH + tabH + breadH * 0.65f, uiPaint)
+
+        // Thin divider under header
+        fillPaint.color = theme.guide
+        canvas.drawRect(actBarW, headerH - 1f, winW, headerH, fillPaint)
+
+        // 6. Left Activity Bar (minimal icons)
+        fillPaint.color = theme.tabBg
+        canvas.drawRect(0f, titleH, actBarW, winH, fillPaint)
+        fillPaint.color = theme.accent
+        canvas.drawRect(0f, titleH + 10f * u, 3f * u, titleH + 46f * u, fillPaint)
+        drawActivityIcons(canvas, actBarW, titleH + 18f * u, u, theme)
+
+        // 7. Code Viewport (clipped cleanly below header)
+        canvas.save()
+        clipRect.set(actBarW, headerH, winW, winH)
+        canvas.clipRect(clipRect)
+
+        // Vertical indent guides (2 levels)
+        strokePaint.color = theme.guide
+        strokePaint.strokeWidth = 1.2f * u
+        for (lvl in 1..2) {
+            val gx = codeStartX + lvl * 2 * charW
+            canvas.drawLine(gx, headerH, gx, winH, strokePaint)
+        }
+
+        // Render visible lines
+        val firstVisible = max(0, floor((scrollOffsetY - lineH * 2f) / lineH).toInt())
+        val lastVisible = min(lines.lastIndex, floor((scrollOffsetY + viewportH + lineH * 2f) / lineH).toInt())
+
+        var activeWordAnchorX = codeStartX
+        var activeLineBaseY = targetCaretLocalY
+        var activeLineRowTop = targetCaretLocalY - lineH * 0.72f
+        var caretDrawX = codeStartX
+
+        for (i in firstVisible..lastVisible) {
+            val L = lines[i]
+            val vis = kineticEngine.visibleCharCount(L, snap.tSec)
+            if (vis < 0) continue
+
+            val rowTop = viewportTop + i * lineH - scrollOffsetY
+            val baseY = rowTop + lineH * 0.72f
+            val isActive = i == activeIdx
+
+            // Active line highlight band + left accent stripe
+            if (isActive) {
+                fillPaint.color = theme.lineHighlight
+                canvas.drawRect(actBarW, rowTop, winW, rowTop + lineH, fillPaint)
+                fillPaint.color = theme.accent
+                canvas.drawRect(actBarW, rowTop, actBarW + 3.5f * u, rowTop + lineH, fillPaint)
+                activeLineBaseY = baseY
+                activeLineRowTop = rowTop
+            }
+
+            // Code-lens above closing brace (`▸ ✓ fn() ✓`)
+            if (L.codeLens != null && snap.tSec >= L.appearSec + 0.05f) {
+                uiPaint.typeface = sansReg
+                uiPaint.textSize = 12.5f * u
+                uiPaint.color = theme.lens
+                uiPaint.textAlign = Paint.Align.LEFT
+                canvas.drawText(L.codeLens, codeStartX + L.indent * 2 * charW, rowTop - 2f * u, uiPaint)
+            }
+
+            // Line number in gutter
+            uiPaint.typeface = monoBold
+            uiPaint.textSize = (codeFontSize * 0.62f).coerceAtLeast(11f)
+            uiPaint.color = if (isActive) theme.gutterActive else theme.muted
+            uiPaint.textAlign = Paint.Align.RIGHT
+            canvas.drawText(L.lineNum.toString(), actBarW + gutterW - 10f * u, baseY, uiPaint)
+
+            // Draw syntax-highlighted visible runs
+            val curWordIdx = if (isActive) snap.activeWordIdx else -1
+            val squigIdx = if (L.squiggleWord != null && snap.tSec > L.doneSec + 0.15f) {
+                L.words.indexOfFirst { it.text == L.squiggleWord }
+            } else -1
+
+            var runStart = 0
+            var cursorX = codeStartX
+            val safeVis = vis.coerceIn(0, L.code.length)
+
+            while (runStart < safeVis) {
+                val kind = L.kinds[runStart]
+                val wd = L.charWordIdx[runStart]
+                var runEnd = runStart + 1
+                while (runEnd < safeVis && L.kinds[runEnd] == kind && L.charWordIdx[runEnd] == wd) {
+                    runEnd++
+                }
+
+                val runText = L.code.substring(runStart, runEnd)
+                val useItalic = theme.italicKeywords && kind == CodingKineticEngine.SynKind.KW
+                textPaint.typeface = if (useItalic) codeItalic else codeFace
+                textPaint.textSize = codeFontSize
+                val runW = textPaint.measureText(runText)
+
+                // Track anchor X for autocomplete dropdown
+                if (isActive && wd >= 0 && wd == curWordIdx && runStart == L.words[wd].startCol) {
+                    activeWordAnchorX = cursorX
+                }
+
+                // Active word-box background + border
+                if (wd >= 0 && wd == curWordIdx && theme.wordBox) {
+                    val padH = 4.5f * u
+                    val padV = 3.5f * u
+                    rectF.set(cursorX - padH, rowTop + padV, cursorX + runW + padH, rowTop + lineH - padV)
+                    if (Color.alpha(theme.wordBoxBg) > 0) {
+                        fillPaint.color = theme.wordBoxBg
+                        canvas.drawRoundRect(rectF, 6f * u, 6f * u, fillPaint)
+                    }
+                    strokePaint.color = theme.wordBoxBorder
+                    strokePaint.strokeWidth = 1.6f * u
+                    canvas.drawRoundRect(rectF, 6f * u, 6f * u, strokePaint)
+                }
+
+                // Popping last typed character on active line
+                val isLastRun = isActive && runEnd == safeVis && safeVis > 0
+                val lastCharAge = if (isLastRun) snap.tSec - L.charTimesSec[safeVis - 1] else 99f
+                val shouldPop = isLastRun && lastCharAge in 0f..(theme.popTimeSec + 0.18f) && L.charTimesSec[safeVis - 1] > -1e5f
+
+                textPaint.color = syntaxColor(theme, kind)
+                if (theme.fxGlowStrength > 0.35f && coding.glowIntensity > 0.15f && (kind == CodingKineticEngine.SynKind.KW || kind == CodingKineticEngine.SynKind.FN || wd == curWordIdx)) {
+                    textPaint.setShadowLayer(10f * u * theme.fxGlowStrength * coding.glowIntensity, 0f, 0f, textPaint.color)
+                } else {
+                    textPaint.clearShadowLayer()
+                }
+
+                if (shouldPop && runText.isNotEmpty()) {
+                    val prefix = runText.dropLast(1)
+                    val lastCh = runText.takeLast(1)
+                    val preW = if (prefix.isNotEmpty()) textPaint.measureText(prefix) else 0f
+                    if (prefix.isNotEmpty()) {
+                        canvas.drawText(prefix, cursorX, baseY, textPaint)
+                    }
+                    val p = kineticEngine.evalPopEase(theme.popEase, lastCharAge / theme.popTimeSec.coerceAtLeast(0.06f))
+                    val scale = 1f + theme.popScale * (1f - p)
+                    val liftY = -theme.popLift * codeFontSize * (1f - p)
+                    val lastW = textPaint.measureText(lastCh)
                     canvas.save()
-                    canvas.scale(g.scale, g.scale, x + chW * 0.5f, cy - baseFontPx * 0.34f)
-                    canvas.drawText(seg.text, c, c + 1, x, cy, textPaint)
+                    canvas.translate(cursorX + preW + lastW * 0.5f, baseY + liftY)
+                    canvas.scale(scale, scale)
+                    canvas.drawText(lastCh, -lastW * 0.5f, 0f, textPaint)
                     canvas.restore()
                 } else {
-                    canvas.drawText(seg.text, c, c + 1, x, cy, textPaint)
+                    canvas.drawText(runText, cursorX, baseY, textPaint)
+                }
+                textPaint.clearShadowLayer()
+
+                // Wavy red error squiggle
+                if (wd >= 0 && wd == squigIdx) {
+                    drawSquiggle(canvas, cursorX, baseY + 5f * u, runW, u, theme.error)
                 }
 
-                x += chW
-                visibleW += chW
+                cursorX += runW
+                runStart = runEnd
             }
 
-            if (seg.isWarning && visibleW > 6f) {
-                drawWavyAmberSquiggle(canvas, segStartX, baselineY + baseFontPx * 0.14f, visibleW, baseFontPx)
+            if (isActive) {
+                caretDrawX = cursorX
+            }
+
+            // Inlay pill to the right of completed lines
+            if (L.inlay != null && snap.tSec > L.doneSec + 0.10f) {
+                drawInlayPill(canvas, cursorX + 12f * u, rowTop + lineH * 0.16f, lineH * 0.68f, L.inlay, u, theme, monoBold)
+            }
+
+            // Hover hint card above line (shown briefly after line finishes or near active)
+            if (L.hover != null && isActive && snap.tSec >= L.appearSec + 0.35f && snap.tSec <= L.doneSec + 1.2f) {
+                drawHoverCard(canvas, codeStartX + L.indent * 2 * charW, rowTop - 8f * u, L.hover, u, theme, sansBold, sansReg)
             }
         }
-        return x
-    }
 
-    private fun drawBlueTypingCaret(
-        canvas: Canvas,
-        cursorX: Float,
-        baselineY: Float,
-        baseFontPx: Float,
-        glowIntensity: Float,
-        rhythm: CodingRhythmAnalyzer.RhythmFrame,
-        tSec: Float,
-    ) {
-        val caretW = max(2.6f, baseFontPx * 0.095f)
-        val topY = baselineY - baseFontPx * 0.84f
-        val botY = baselineY + baseFontPx * 0.22f
-        val pulse = 0.82f + 0.18f * (sin(tSec * 7.2f) * 0.5f + 0.5f)
-        val glow = glowIntensity.coerceIn(0.15f, 1.15f)
-
-        // Soft lavender-blue caret aura
-        val haloR = baseFontPx * (0.68f + 0.12f * rhythm.beatPulse)
-        fillPaint.shader = RadialGradient(
-            cursorX + caretW * 0.5f, (topY + botY) * 0.5f, haloR,
-            intArrayOf(Gfx.withAlpha(0xFF4F46E5.toInt(), 0.34f * glow), Color.TRANSPARENT),
-            floatArrayOf(0f, 1f),
-            Shader.TileMode.CLAMP,
-        )
-        canvas.drawCircle(cursorX + caretW * 0.5f, (topY + botY) * 0.5f, haloR, fillPaint)
-        fillPaint.shader = null
-        fillPaint.alpha = 255
-
-        fillPaint.color = Gfx.withAlpha(0xFF3B5BDB.toInt(), pulse)
-        canvas.drawRoundRect(cursorX + 1.5f, topY, cursorX + 1.5f + caretW, botY, caretW * 0.45f, caretW * 0.45f, fillPaint)
-    }
-
-    private fun drawInlineIdeBadge(
-        canvas: Canvas,
-        kind: CodingKineticEngine.InlineBadgeKind,
-        text: String,
-        x: Float,
-        baselineY: Float,
-        baseFontPx: Float,
-        alpha: Float,
-        sansBold: Typeface,
-        monoReg: Typeface,
-    ) {
-        uiPaint.clearShadowLayer()
-        val fontSz = baseFontPx * 0.38f
-        uiPaint.textSize = fontSz
-
-        if (kind == CodingKineticEngine.InlineBadgeKind.GIT_BLAME) {
-            uiPaint.typeface = Typeface.create(monoReg, Typeface.ITALIC)
-            uiPaint.color = Gfx.withAlpha(0xFF94A3B8.toInt(), alpha * 0.88f)
-            canvas.drawText(text, x, baselineY - baseFontPx * 0.08f, uiPaint)
-            return
-        }
-
-        val (bgCol, fgCol) = when (kind) {
-            CodingKineticEngine.InlineBadgeKind.BEAT_DROP -> 0xFFFCE7F3.toInt() to 0xFFDB2777.toInt()
-            CodingKineticEngine.InlineBadgeKind.WARN_BASS -> 0xFFFEF3C7.toInt() to 0xFFB45309.toInt()
-            CodingKineticEngine.InlineBadgeKind.RESOLVED -> 0xFFD1FAE5.toInt() to 0xFF059669.toInt()
-            else -> 0xFFF1F5F9.toInt() to 0xFF64748B.toInt()
-        }
-
-        uiPaint.typeface = if (kind == CodingKineticEngine.InlineBadgeKind.TYPE_HINT) monoReg else sansBold
-        val tw = uiPaint.measureText(text)
-        val padX = baseFontPx * 0.36f
-        val pillH = baseFontPx * 0.78f
-        val pillT = baselineY - baseFontPx * 0.68f
-
-        fillPaint.shader = null
-        fillPaint.alpha = 255
-        fillPaint.color = Gfx.withAlpha(bgCol, alpha)
-        canvas.drawRoundRect(x, pillT, x + tw + padX * 2f, pillT + pillH, pillH * 0.45f, pillH * 0.45f, fillPaint)
-
-        uiPaint.color = Gfx.withAlpha(fgCol, alpha)
-        canvas.drawText(text, x + padX, pillT + pillH * 0.70f, uiPaint)
-    }
-
-    private fun drawIntelliSensePopup(
-        canvas: Canvas,
-        line: CodingKineticEngine.CodeLine,
-        anchorX: Float,
-        baselineY: Float,
-        baseFontPx: Float,
-        alpha: Float,
-        monoBold: Typeface,
-        monoReg: Typeface,
-        sansReg: Typeface,
-    ) {
-        val r = baseFontPx * 0.36f
-        uiPaint.clearShadowLayer()
-
-        if (line.popupKind == CodingKineticEngine.PopupKind.HOVER_SIGNATURE) {
-            // Floating Hover Signature Card above active method call (matches 0:08 of reference!)
-            uiPaint.typeface = monoBold
-            uiPaint.textSize = baseFontPx * 0.38f
-            val w1 = uiPaint.measureText(line.popupTitle)
-            uiPaint.typeface = sansReg
-            uiPaint.textSize = baseFontPx * 0.35f
-            val w2 = uiPaint.measureText(line.popupSub)
-            val cardW = max(w1, w2) + baseFontPx * 1.25f
-            val cardH = baseFontPx * 1.95f
-            val cardL = (anchorX - cardW * 0.25f).coerceAtLeast(baseFontPx * 0.4f)
-            val cardT = baselineY - baseFontPx * 3.15f
-
-            fillPaint.shader = null
-        fillPaint.alpha = 255
-            fillPaint.setShadowLayer(baseFontPx * 0.55f, 0f, baseFontPx * 0.20f, Gfx.withAlpha(0xFF3B4B78.toInt(), 0.22f * alpha))
-            fillPaint.color = Gfx.withAlpha(0xFAFFFFFF.toInt(), alpha)
-            canvas.drawRoundRect(cardL, cardT, cardL + cardW, cardT + cardH, r, r, fillPaint)
-            fillPaint.clearShadowLayer()
-
-            strokePaint.color = Gfx.withAlpha(0xFFCBD5E1.toInt(), alpha * 0.9f)
-            strokePaint.strokeWidth = 1.2f
-            canvas.drawRoundRect(cardL, cardT, cardL + cardW, cardT + cardH, r, r, strokePaint)
-
-            uiPaint.typeface = monoBold
-            uiPaint.textSize = baseFontPx * 0.38f
-            uiPaint.color = Gfx.withAlpha(0xFF2563EB.toInt(), alpha)
-            canvas.drawText(line.popupTitle, cardL + baseFontPx * 0.55f, cardT + baseFontPx * 0.78f, uiPaint)
-
-            uiPaint.typeface = sansReg
-            uiPaint.textSize = baseFontPx * 0.35f
-            uiPaint.color = Gfx.withAlpha(0xFF475569.toInt(), alpha)
-            canvas.drawText(line.popupSub, cardL + baseFontPx * 0.55f, cardT + baseFontPx * 1.45f, uiPaint)
-        } else {
-            // Floating Autocomplete Dropdown below cursor (matches 0:18 of reference!)
-            val items = line.popupItems.ifEmpty { listOf(line.popupTitle, "beatSync", "audioFlow") }
-            val rowH = baseFontPx * 0.92f
-            val cardW = baseFontPx * 11.2f
-            val cardH = rowH * items.size + baseFontPx * 0.45f
-            val cardL = anchorX
-            val cardT = baselineY + baseFontPx * 0.45f
-
-            fillPaint.shader = null
-        fillPaint.alpha = 255
-            fillPaint.setShadowLayer(baseFontPx * 0.60f, 0f, baseFontPx * 0.24f, Gfx.withAlpha(0xFF3B4B78.toInt(), 0.24f * alpha))
-            fillPaint.color = Gfx.withAlpha(0xFAFFFFFF.toInt(), alpha)
-            canvas.drawRoundRect(cardL, cardT, cardL + cardW, cardT + cardH, r, r, fillPaint)
-            fillPaint.clearShadowLayer()
-
-            strokePaint.color = Gfx.withAlpha(0xFFCBD5E1.toInt(), alpha * 0.9f)
-            strokePaint.strokeWidth = 1.2f
-            canvas.drawRoundRect(cardL, cardT, cardL + cardW, cardT + cardH, r, r, strokePaint)
-
-            items.forEachIndexed { idx, item ->
-                val ry = cardT + baseFontPx * 0.22f + idx * rowH
-                if (idx == 0) {
-                    fillPaint.color = Gfx.withAlpha(0xFFE0E7FF.toInt(), alpha)
-                    canvas.drawRoundRect(cardL + baseFontPx * 0.18f, ry, cardL + cardW - baseFontPx * 0.18f, ry + rowH, baseFontPx * 0.20f, baseFontPx * 0.20f, fillPaint)
-                }
-                // Small purple/blue symbol icon
-                fillPaint.color = Gfx.withAlpha(if (idx == 0) 0xFF7C3AED.toInt() else 0xFF3B82F6.toInt(), alpha * 0.22f)
-                val icSz = rowH * 0.56f
-                val icL = cardL + baseFontPx * 0.44f
-                val icT = ry + (rowH - icSz) * 0.5f
-                canvas.drawRoundRect(icL, icT, icL + icSz, icT + icSz, icSz * 0.25f, icSz * 0.25f, fillPaint)
-
-                uiPaint.typeface = if (idx == 0) monoBold else monoReg
-                uiPaint.textSize = baseFontPx * 0.36f
-                uiPaint.color = Gfx.withAlpha(if (idx == 0) 0xFF1E3A8A.toInt() else 0xFF475569.toInt(), alpha)
-                canvas.drawText(item, icL + icSz + baseFontPx * 0.36f, ry + rowH * 0.68f, uiPaint)
-
-                if (idx == 0 && line.popupSub.isNotEmpty()) {
-                    uiPaint.typeface = monoReg
-                    uiPaint.textSize = baseFontPx * 0.32f
-                    uiPaint.color = Gfx.withAlpha(0xFF64748B.toInt(), alpha)
-                    canvas.drawText(line.popupSub.take(18), cardL + cardW * 0.52f, ry + rowH * 0.68f, uiPaint)
+        // Draw typing caret on active line
+        val activeL = lines.getOrNull(activeIdx)
+        if (activeL != null) {
+            val idleBlink = if (snap.tSec > activeL.doneSec + 0.3f) {
+                (sin(snap.tSec * 7.5f) > -0.2f)
+            } else true
+            if (idleBlink) {
+                fillPaint.color = theme.caret
+                val cTop = activeLineRowTop + lineH * 0.14f
+                val cBot = activeLineRowTop + lineH * 0.88f
+                if (theme.caretStyle == CodingCaretStyle.BLOCK) {
+                    fillPaint.alpha = 215
+                    rectF.set(caretDrawX, cTop, caretDrawX + charW * 0.85f, cBot)
+                    canvas.drawRoundRect(rectF, 3f * u, 3f * u, fillPaint)
+                    fillPaint.alpha = 255
+                } else {
+                    rectF.set(caretDrawX, cTop, caretDrawX + 3.2f * u, cBot)
+                    canvas.drawRoundRect(rectF, 2f * u, 2f * u, fillPaint)
                 }
             }
         }
+
+        // Draw Autocomplete Dropdown directly under the active word
+        val ac = snap.autocomplete
+        if (ac != null && ac.items.isNotEmpty()) {
+            drawAutocompletePopup(
+                canvas = canvas,
+                anchorX = activeWordAnchorX.coerceIn(codeStartX, winW - 240f * u),
+                anchorY = activeLineRowTop + lineH + 4f * u,
+                popup = ac,
+                u = u,
+                theme = theme,
+                monoBold = monoBold,
+                sansReg = sansReg,
+            )
+        }
+
+        canvas.restore() // end code viewport clip
+        canvas.restore() // end window round-rect clip
+
+        // Crisp 1.5px IDE window border
+        strokePaint.color = theme.editorBorder
+        strokePaint.strokeWidth = 2.0f * u
+        rectF.set(0f, 0f, winW, winH)
+        canvas.drawRoundRect(rectF, cornerR, cornerR, strokePaint)
+
+        canvas.restore() // end 3D camera transform
     }
 
-    // =========================================================================
-    // 7. INTEGRATED BOTTOM TERMINAL PANEL (OUTRO) & FLOATING MACOS DOCK
-    // =========================================================================
-    private fun drawIntegratedTerminalPanel(
-        canvas: Canvas,
-        left: Float,
-        top: Float,
-        right: Float,
-        bottom: Float,
-        baseFontPx: Float,
-        slug: String,
-        title: String,
-        artist: String,
-        lyricCount: Int,
-        monoBold: Typeface,
-        monoReg: Typeface,
-        sansBold: Typeface,
-    ) {
-        canvas.save()
-        canvas.clipRect(left, top, right, bottom)
-        fillPaint.shader = null
-        fillPaint.alpha = 255
-        fillPaint.color = 0xFFF8FAFC.toInt()
-        canvas.drawRect(left, top, right, bottom, fillPaint)
-        fillPaint.color = 0xFFE2E8F0.toInt()
-        canvas.drawRect(left, top, right, top + 1.4f, fillPaint)
-
-        val x = left + baseFontPx * 0.85f
-        val tabY = top + baseFontPx * 0.88f
-        uiPaint.clearShadowLayer()
-        uiPaint.typeface = sansBold
-        uiPaint.textSize = baseFontPx * 0.32f
-        uiPaint.color = 0xFF1D4ED8.toInt()
-        canvas.drawText("TERMINAL", x, tabY, uiPaint)
-        fillPaint.color = 0xFF2563EB.toInt()
-        canvas.drawRect(x, tabY + baseFontPx * 0.16f, x + uiPaint.measureText("TERMINAL"), tabY + baseFontPx * 0.24f, fillPaint)
-
-        uiPaint.color = 0xFF94A3B8.toInt()
-        canvas.drawText("OUTPUT     DEBUG CONSOLE", x + baseFontPx * 2.65f, tabY, uiPaint)
-
-        uiPaint.textSize = baseFontPx * 0.38f
-        val line1Y = top + baseFontPx * 2.05f
-        val step = baseFontPx * 0.82f
-        uiPaint.typeface = monoBold
-        uiPaint.color = 0xFF1E293B.toInt()
-        canvas.drawText("❯ node $slug.js", x, line1Y, uiPaint)
-
-        uiPaint.typeface = monoReg
-        uiPaint.color = 0xFFDB2777.toInt()
-        canvas.drawText("› Now Playing: $title — $artist", x, line1Y + step, uiPaint)
-
-        uiPaint.typeface = monoBold
-        uiPaint.color = 0xFF059669.toInt()
-        canvas.drawText("✓ All $lyricCount lyric sequences executed cleanly (0 errors)", x, line1Y + step * 2f, uiPaint)
-        canvas.restore()
-    }
-
-    private fun drawMacDock(
-        canvas: Canvas,
-        left: Float,
-        top: Float,
-        width: Float,
-        height: Float,
-        baseFontPx: Float,
-        sansBold: Typeface,
-        monoBold: Typeface,
-    ) {
-        val r = height * 0.36f
-        fillPaint.shader = null
-        fillPaint.alpha = 255
-        fillPaint.setShadowLayer(baseFontPx * 0.75f, 0f, baseFontPx * 0.28f, 0x2B3B4B78)
-        fillPaint.color = 0xEBFFFFFF.toInt()
-        canvas.drawRoundRect(left, top, left + width, top + height, r, r, fillPaint)
-        fillPaint.clearShadowLayer()
-
-        strokePaint.color = 0x77FFFFFF
-        strokePaint.strokeWidth = 1.4f
-        canvas.drawRoundRect(left, top, left + width, top + height, r, r, strokePaint)
-
-        val iconSz = height * 0.64f
-        val gap = (width - iconSz * 5f) / 6f
-        val iy = top + (height - iconSz) * 0.44f
-        val ir = iconSz * 0.24f
-
-        for (i in 0 until 5) {
-            val ix = left + gap + i * (iconSz + gap)
+    private fun drawActivityIcons(canvas: Canvas, barW: Float, startY: Float, u: Float, theme: CodingThemeSpec) {
+        val cx = barW * 0.5f
+        val gap = 46f * u
+        strokePaint.strokeWidth = 2.0f * u
+        strokePaint.strokeCap = Paint.Cap.ROUND
+        for (i in 0..3) {
+            val cy = startY + i * gap + 14f * u
+            strokePaint.color = if (i == 0) theme.text else theme.muted
+            val s = 8.5f * u
             when (i) {
-                0 -> {
-                    // Finder (two-tone blue square)
-                    fillPaint.color = 0xFF3B82F6.toInt()
-                    canvas.drawRoundRect(ix, iy, ix + iconSz, iy + iconSz, ir, ir, fillPaint)
-                    fillPaint.color = 0xFFBFDBFE.toInt()
-                    canvas.drawRoundRect(ix + iconSz * 0.50f, iy, ix + iconSz, iy + iconSz, ir, ir, fillPaint)
-                    uiPaint.typeface = sansBold
-                    uiPaint.textSize = iconSz * 0.48f
-                    uiPaint.color = 0xFF1E3A8A.toInt()
-                    canvas.drawText(":)", ix + iconSz * 0.28f, iy + iconSz * 0.66f, uiPaint)
+                0 -> { // Files icon
+                    rectF.set(cx - s, cy - s, cx + s * 0.7f, cy + s)
+                    canvas.drawRoundRect(rectF, 2.5f * u, 2.5f * u, strokePaint)
                 }
-                1 -> {
-                    // VALORA / Antigravity (`Λ` indigo chevron on white)
-                    fillPaint.color = Color.WHITE
-                    canvas.drawRoundRect(ix, iy, ix + iconSz, iy + iconSz, ir, ir, fillPaint)
-                    uiPaint.typeface = sansBold
-                    uiPaint.textSize = iconSz * 0.56f
-                    uiPaint.color = 0xFF4F46E5.toInt()
-                    canvas.drawText("Λ", ix + iconSz * 0.30f, iy + iconSz * 0.70f, uiPaint)
-                    // Active dot
-                    fillPaint.color = 0xFF334155.toInt()
-                    canvas.drawCircle(ix + iconSz * 0.5f, top + height - baseFontPx * 0.18f, baseFontPx * 0.08f, fillPaint)
+                1 -> { // Search icon
+                    canvas.drawCircle(cx - 2f * u, cy - 2f * u, s * 0.72f, strokePaint)
+                    canvas.drawLine(cx + 3.5f * u, cy + 3.5f * u, cx + s, cy + s, strokePaint)
                 }
-                2 -> {
-                    // Terminal (`>_` dark charcoal)
-                    fillPaint.color = 0xFF1E293B.toInt()
-                    canvas.drawRoundRect(ix, iy, ix + iconSz, iy + iconSz, ir, ir, fillPaint)
-                    uiPaint.typeface = monoBold
-                    uiPaint.textSize = iconSz * 0.46f
-                    uiPaint.color = 0xFF38BDF8.toInt()
-                    canvas.drawText(">_", ix + iconSz * 0.18f, iy + iconSz * 0.66f, uiPaint)
+                2 -> { // Git branch icon
+                    canvas.drawLine(cx - 4f * u, cy - s, cx - 4f * u, cy + s, strokePaint)
+                    canvas.drawCircle(cx - 4f * u, cy - s * 0.65f, 2.5f * u, strokePaint)
+                    canvas.drawCircle(cx + 4f * u, cy + s * 0.35f, 2.5f * u, strokePaint)
                 }
-                3 -> {
-                    // Music (vibrant pink-red + white note)
-                    fillPaint.color = 0xFFF43F5E.toInt()
-                    canvas.drawRoundRect(ix, iy, ix + iconSz, iy + iconSz, ir, ir, fillPaint)
-                    uiPaint.typeface = sansBold
-                    uiPaint.textSize = iconSz * 0.54f
-                    uiPaint.color = Color.WHITE
-                    canvas.drawText("♫", ix + iconSz * 0.24f, iy + iconSz * 0.68f, uiPaint)
-                    // Active dot
-                    fillPaint.color = 0xFF334155.toInt()
-                    canvas.drawCircle(ix + iconSz * 0.5f, top + height - baseFontPx * 0.18f, baseFontPx * 0.08f, fillPaint)
-                }
-                else -> {
-                    // Safari (sky-blue compass circle)
-                    fillPaint.color = Color.WHITE
-                    canvas.drawRoundRect(ix, iy, ix + iconSz, iy + iconSz, ir, ir, fillPaint)
-                    fillPaint.color = 0xFF0EA5E9.toInt()
-                    canvas.drawCircle(ix + iconSz * 0.5f, iy + iconSz * 0.5f, iconSz * 0.36f, fillPaint)
-                    fillPaint.color = Color.WHITE
-                    canvas.drawCircle(ix + iconSz * 0.5f, iy + iconSz * 0.5f, iconSz * 0.09f, fillPaint)
+                else -> { // Play/debug triangle
+                    path.reset()
+                    path.moveTo(cx - s * 0.6f, cy - s * 0.8f)
+                    path.lineTo(cx + s * 0.8f, cy)
+                    path.lineTo(cx - s * 0.6f, cy + s * 0.8f)
+                    path.close()
+                    canvas.drawPath(path, strokePaint)
                 }
             }
         }
     }
 
-    private fun drawWavyAmberSquiggle(
+    private fun drawSquiggle(canvas: Canvas, x: Float, y: Float, w: Float, u: Float, color: Int) {
+        strokePaint.color = color
+        strokePaint.strokeWidth = 1.8f * u
+        path.reset()
+        val step = 5f * u
+        val amp = 2.2f * u
+        var cx = x
+        var up = true
+        path.moveTo(cx, y)
+        while (cx < x + w) {
+            val nx = min(x + w, cx + step)
+            path.lineTo((cx + nx) * 0.5f, if (up) y - amp else y + amp)
+            path.lineTo(nx, y)
+            cx = nx
+            up = !up
+        }
+        canvas.drawPath(path, strokePaint)
+    }
+
+    private fun drawInlayPill(
         canvas: Canvas,
         x: Float,
         y: Float,
-        width: Float,
-        baseFontPx: Float,
+        h: Float,
+        text: String,
+        u: Float,
+        theme: CodingThemeSpec,
+        monoBold: Typeface,
     ) {
-        strokePaint.shader = null
-        strokePaint.color = 0xFFD97706.toInt()
-        strokePaint.strokeWidth = max(1.6f, baseFontPx * 0.055f)
-        val step = max(4.2f, baseFontPx * 0.16f)
-        val amp = max(1.6f, baseFontPx * 0.062f)
-        wavyPath.reset()
-        wavyPath.moveTo(x, y)
-        var cx = x
-        var up = true
-        while (cx < x + width) {
-            val nx = min(cx + step, x + width)
-            wavyPath.lineTo(nx, if (up) y - amp else y + amp)
-            up = !up
-            cx = nx
-        }
-        canvas.drawPath(wavyPath, strokePaint)
+        uiPaint.typeface = monoBold
+        uiPaint.textSize = (h * 0.56f).coerceIn(10f, 22f)
+        uiPaint.textAlign = Paint.Align.LEFT
+        val tw = uiPaint.measureText(text)
+        val padX = 10f * u
+        rectF.set(x, y, x + tw + padX * 2f, y + h)
+        fillPaint.color = theme.inlayBg
+        canvas.drawRoundRect(rectF, h * 0.35f, h * 0.35f, fillPaint)
+        uiPaint.color = theme.inlayText
+        canvas.drawText(text, x + padX, y + h * 0.70f, uiPaint)
     }
 
-    private fun resolveLightSyntaxColor(role: Int): Int = when (role) {
-        CodingKineticEngine.ROLE_KEYWORD -> 0xFF7C3AED.toInt()   // Rich Violet-Purple (`export`, `const`, `let`, `await`, `return`)
-        CodingKineticEngine.ROLE_VARIABLE -> 0xFF0D9488.toInt()  // Deep Emerald-Teal (`vibe`, `aura`, `target`, `list`)
-        CodingKineticEngine.ROLE_FUNCTION -> 0xFF2563EB.toInt()  // Vivid Royal Blue (`bebas`, `rasa`, `dibayar`, `sakit`)
-        CodingKineticEngine.ROLE_STRING -> 0xFFC02669.toInt()    // Deep Crimson-Magenta (`"perawan"`, `"juta"`, `"lagi"`)
-        CodingKineticEngine.ROLE_OBJECT -> 0xFFC02669.toInt()    // Deep Crimson-Magenta (`janda`, `andri.fvnky`)
-        CodingKineticEngine.ROLE_BRACKET -> 0xFFD97706.toInt()   // Warm Amber-Orange (`(`, `)`, `{`, `}`, `);`)
-        else -> 0xFF475569.toInt()                               // Crisp Slate (`=`, `.`, `,`)
+    private fun drawHoverCard(
+        canvas: Canvas,
+        x: Float,
+        bottomY: Float,
+        hint: CodingKineticEngine.HoverHint,
+        u: Float,
+        theme: CodingThemeSpec,
+        sansBold: Typeface,
+        sansReg: Typeface,
+    ) {
+        val pad = 12f * u
+        uiPaint.typeface = sansBold
+        uiPaint.textSize = 14f * u
+        uiPaint.textAlign = Paint.Align.LEFT
+        val titleStr = "${hint.emoji} ${hint.title}"
+        val w1 = uiPaint.measureText(titleStr)
+        uiPaint.typeface = sansReg
+        uiPaint.textSize = 13f * u
+        val w2 = uiPaint.measureText(hint.body)
+        val cardW = max(w1, w2) + pad * 2f
+        val cardH = 48f * u
+        val topY = bottomY - cardH
+
+        rectF.set(x, topY, x + cardW, bottomY)
+        fillPaint.color = theme.popupBg
+        canvas.drawRoundRect(rectF, 10f * u, 10f * u, fillPaint)
+        strokePaint.color = theme.popupBorder
+        strokePaint.strokeWidth = 1.5f * u
+        canvas.drawRoundRect(rectF, 10f * u, 10f * u, strokePaint)
+
+        uiPaint.typeface = sansBold
+        uiPaint.textSize = 14f * u
+        uiPaint.color = theme.synFn
+        canvas.drawText(titleStr, x + pad, topY + 20f * u, uiPaint)
+
+        uiPaint.typeface = sansReg
+        uiPaint.textSize = 12.8f * u
+        uiPaint.color = theme.popupText
+        canvas.drawText(hint.body, x + pad, topY + 38f * u, uiPaint)
+    }
+
+    private fun drawAutocompletePopup(
+        canvas: Canvas,
+        anchorX: Float,
+        anchorY: Float,
+        popup: CodingKineticEngine.AutocompletePopup,
+        u: Float,
+        theme: CodingThemeSpec,
+        monoBold: Typeface,
+        sansReg: Typeface,
+    ) {
+        val rowH = 32f * u
+        val padX = 12f * u
+        val boxW = 225f * u
+        val boxH = popup.items.size * rowH + 10f * u
+
+        // Subtle shadow
+        fillPaint.color = theme.shadow
+        rectF.set(anchorX + 3f * u, anchorY + 5f * u, anchorX + boxW + 3f * u, anchorY + boxH + 5f * u)
+        canvas.drawRoundRect(rectF, 10f * u, 10f * u, fillPaint)
+
+        // Box surface + border
+        rectF.set(anchorX, anchorY, anchorX + boxW, anchorY + boxH)
+        fillPaint.color = theme.popupBg
+        canvas.drawRoundRect(rectF, 10f * u, 10f * u, fillPaint)
+        strokePaint.color = theme.popupBorder
+        strokePaint.strokeWidth = 1.6f * u
+        canvas.drawRoundRect(rectF, 10f * u, 10f * u, strokePaint)
+
+        popup.items.forEachIndexed { idx, item ->
+            val ry = anchorY + 5f * u + idx * rowH
+            if (idx == popup.selectedIndex) {
+                fillPaint.color = theme.popupSelected
+                rectF.set(anchorX + 5f * u, ry + 1f * u, anchorX + boxW - 5f * u, ry + rowH - 1f * u)
+                canvas.drawRoundRect(rectF, 6f * u, 6f * u, fillPaint)
+            }
+            // Diamond icon ◆
+            uiPaint.typeface = monoBold
+            uiPaint.textSize = 13f * u
+            uiPaint.textAlign = Paint.Align.LEFT
+            uiPaint.color = if (idx == popup.selectedIndex) theme.accent else theme.synProp
+            canvas.drawText("◆", anchorX + padX, ry + rowH * 0.68f, uiPaint)
+
+            // Matched prefix in bold accent + remainder in normal text
+            val textX = anchorX + padX + 18f * u
+            val pLen = popup.prefixLen.coerceIn(0, item.length)
+            if (idx == popup.selectedIndex && pLen > 0) {
+                val pre = item.substring(0, pLen)
+                val rem = item.substring(pLen)
+                uiPaint.typeface = monoBold
+                uiPaint.textSize = 15f * u
+                uiPaint.color = theme.accent
+                canvas.drawText(pre, textX, ry + rowH * 0.68f, uiPaint)
+                val pw = uiPaint.measureText(pre)
+                uiPaint.typeface = sansReg
+                uiPaint.color = theme.popupText
+                canvas.drawText(rem, textX + pw, ry + rowH * 0.68f, uiPaint)
+            } else {
+                uiPaint.typeface = sansReg
+                uiPaint.textSize = 15f * u
+                uiPaint.color = theme.popupText
+                canvas.drawText(item, textX, ry + rowH * 0.68f, uiPaint)
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Deterministic Seekable Particle System (port of engine/particles.js)
+    // -------------------------------------------------------------------------
+
+    private fun ensureParticles(
+        wf: Float,
+        hf: Float,
+        u: Float,
+        songDurationMs: Long,
+        bpm: Float,
+        script: CodingKineticEngine.CodeScript,
+        theme: CodingThemeSpec,
+    ) {
+        val key = 31 * (31 * (31 * theme.id.ordinal + wf.toInt()) + hf.toInt()) + script.lines.size + songDurationMs.toInt()
+        if (key == cachedParticleKey && cachedParticles.isNotEmpty()) return
+        cachedParticleKey = key
+
+        val durSec = (songDurationMs / 1000f).coerceIn(15f, 420f)
+        val rng = Random(key.toLong() xor 0x5A3C91L)
+        val out = ArrayList<Particle>(450)
+        val totalW = theme.particleTypes.sumOf { it.weight.toDouble() }.toFloat().coerceAtLeast(0.01f)
+
+        fun pickType(forceKind: CodingParticleKind? = null): CodingParticleTypeSpec {
+            if (forceKind != null) {
+                theme.particleTypes.firstOrNull { it.kind == forceKind }?.let { return it }
+            }
+            var r = rng.nextFloat() * totalW
+            for (ty in theme.particleTypes) {
+                r -= ty.weight
+                if (r <= 0f) return ty
+            }
+            return theme.particleTypes.first()
+        }
+
+        fun pickColor(ty: CodingParticleTypeSpec): Int {
+            val cs = ty.colors ?: theme.particleColors
+            return cs[rng.nextInt(cs.size)]
+        }
+
+        fun spawn(t0: Float, mode: CodingParticleMode, count: Int, forceKind: CodingParticleKind? = null, spread: Float = 0f, burstX: Float = wf * 0.5f, burstY: Float = hf * 0.56f, isBurst: Boolean = false) {
+            for (i in 0 until count) {
+                val ty = pickType(forceKind)
+                val color = pickColor(ty)
+                val glyph = ty.chars?.let { it[rng.nextInt(it.size)] }
+                val sizePx = ty.sizeScale * u * (10f + rng.nextFloat() * 14f)
+                val rot0 = rng.nextFloat() * 6.283f
+                val vrot = (rng.nextFloat() - 0.5f) * 11f
+                val phase = rng.nextFloat() * 6.283f
+                val flutter = 2f + rng.nextFloat() * 4f
+                val tSpawn = t0 + rng.nextFloat() * spread
+
+                val x0: Float
+                val y0: Float
+                val vx: Float
+                val vy: Float
+                val g: Float
+                val drag: Float
+                val life: Float
+
+                if (isBurst) {
+                    val a = rng.nextFloat() * 6.283f
+                    val sp = (420f + rng.nextFloat() * 980f) * u
+                    x0 = burstX
+                    y0 = burstY
+                    vx = cos(a) * sp
+                    vy = sin(a) * sp - 360f * u
+                    g = theme.particleGravity * u
+                    drag = 2.4f + rng.nextFloat() * 1.4f
+                    life = 1.6f + rng.nextFloat() * 1.5f
+                } else when (mode) {
+                    CodingParticleMode.RAIN -> {
+                        x0 = rng.nextFloat() * wf
+                        y0 = -36f * u - rng.nextFloat() * hf * 0.16f
+                        vx = (rng.nextFloat() - 0.5f) * 180f * u
+                        vy = (100f + rng.nextFloat() * 190f) * u
+                        g = theme.particleGravity * 0.25f * u
+                        drag = 1.2f + rng.nextFloat() * 1.3f
+                        life = 4.2f + rng.nextFloat() * 2.0f
+                    }
+                    CodingParticleMode.RISE -> {
+                        x0 = rng.nextFloat() * wf
+                        y0 = hf + 36f * u
+                        vx = (rng.nextFloat() - 0.5f) * 60f * u
+                        vy = -(120f + rng.nextFloat() * 150f) * u
+                        g = -10f * u
+                        drag = 0.15f
+                        life = 6.0f + rng.nextFloat() * 2.8f
+                    }
+                    CodingParticleMode.FLOAT -> {
+                        x0 = rng.nextFloat() * wf
+                        y0 = rng.nextFloat() * hf
+                        vx = (rng.nextFloat() - 0.5f) * 42f * u
+                        vy = (rng.nextFloat() - 0.5f) * 42f * u
+                        g = 0f
+                        drag = 0.10f
+                        life = 3.2f + rng.nextFloat() * 2.0f
+                    }
+                    CodingParticleMode.FALL -> {
+                        x0 = rng.nextFloat() * wf
+                        y0 = -28f * u
+                        vx = 0f
+                        vy = (280f + rng.nextFloat() * 440f) * u
+                        g = 0f
+                        drag = 0f
+                        life = (hf / (260f * u).coerceAtLeast(100f)) + 1.2f
+                    }
+                }
+                out.add(Particle(tSpawn, ty.kind, color, glyph, sizePx, x0, y0, vx, vy, g, drag, rot0, vrot, phase, flutter, life))
+            }
+        }
+
+        val d = theme.particleDensity
+        // Beat-driven rain / fall
+        if (theme.particleOnBeat && theme.particlesPerBeat > 0) {
+            val beatStep = (60f / bpm.coerceIn(72f, 150f))
+            var bt = 0.2f
+            var bi = 0
+            while (bt < durSec && out.size < 1800) {
+                val n = max(1, (theme.particlesPerBeat * d * (if (bi % 4 == 0) 1.5f else 0.7f)).roundToInt())
+                spawn(bt, theme.particleBeatMode, n, spread = 0.05f)
+                bt += beatStep
+                bi++
+            }
+        }
+
+        // Ambient stream (hearts, bubbles, matrix glyphs, sparkles, emoji)
+        if (theme.particleAmbientRate > 0f) {
+            val step = (1f / (theme.particleAmbientRate * d).coerceAtLeast(0.15f)).coerceAtLeast(0.22f)
+            var t = 0f
+            while (t < durSec && out.size < 2600) {
+                spawn(t, theme.particleAmbientMode, 1, forceKind = theme.particleAmbientKind)
+                t += step
+            }
+        }
+
+        // Per-line celebratory bursts around caret focus
+        val fxX = wf * theme.camFocusX
+        val fxY = hf * theme.camFocusY
+        for (L in script.lines) {
+            if (L.isPreShown || out.size > 3400) continue
+            if (L.fxTrigger == "burst") {
+                spawn(L.appearSec, theme.particleBeatMode, (28 * d).roundToInt().coerceAtLeast(6), burstX = fxX, burstY = fxY, isBurst = true)
+            } else if (theme.particlesPerLine > 0 && L.words.isNotEmpty()) {
+                val n = (theme.particlesPerLine * d * 0.65f).roundToInt().coerceAtLeast(2)
+                spawn(L.doneSec, theme.particleBeatMode, n, burstX = fxX + (rng.nextFloat() - 0.3f) * wf * 0.22f, burstY = fxY, isBurst = true)
+            }
+        }
+
+        out.sortBy { it.t0 }
+        cachedParticles = out
+        cachedMaxParticleLife = out.maxOfOrNull { it.life }?.coerceAtLeast(6f) ?: 8f
+    }
+
+    private fun drawParticles(
+        canvas: Canvas,
+        wf: Float,
+        hf: Float,
+        u: Float,
+        tSec: Float,
+        theme: CodingThemeSpec,
+        monoBold: Typeface,
+    ) {
+        val parts = cachedParticles
+        if (parts.isEmpty()) return
+
+        // Binary search first particle that could still be alive
+        val from = tSec - cachedMaxParticleLife
+        var lo = 0
+        var hi = parts.size
+        while (lo < hi) {
+            val m = (lo + hi) ushr 1
+            if (parts[m].t0 < from) lo = m + 1 else hi = m
+        }
+
+        fillPaint.shader = null
+        strokePaint.shader = null
+
+        for (i in lo until parts.size) {
+            val p = parts[i]
+            if (p.t0 > tSec) break
+            val a = tSec - p.t0
+            if (a > p.life) continue
+
+            val f = if (p.drag > 0f) (1f - exp(-p.drag * a)) / p.drag else a
+            val flutterAmp = if (p.kind == CodingParticleKind.CONFETTI) 18f * u else 11f * u
+            val x = p.x0 + p.vx * f + sin(a * p.flutter + p.phase) * flutterAmp
+            val y = p.y0 + p.vy * f + 0.5f * p.g * a * a * (if (p.kind == CodingParticleKind.CONFETTI) 0.35f else 0.20f)
+            if (x < -90f || x > wf + 90f || y > hf + 90f || y < -260f) continue
+
+            val fade = min(1f, a / 0.12f) * min(1f, (p.life - a) / 0.60f)
+            val alpha = (fade * theme.particleOpacity * 255f).toInt().coerceIn(0, 255)
+            if (alpha <= 4) continue
+
+            val rotDeg = (p.rot0 + p.vrot * a) * (180f / PI.toFloat())
+            canvas.save()
+            canvas.translate(x, y)
+
+            when (p.kind) {
+                CodingParticleKind.CONFETTI -> {
+                    canvas.rotate(rotDeg)
+                    canvas.scale(cos(a * p.flutter * 1.7f + p.phase), 1f)
+                    fillPaint.color = p.color
+                    fillPaint.alpha = alpha
+                    canvas.drawRect(-p.sizePx * 0.30f, -p.sizePx * 0.45f, p.sizePx * 0.30f, p.sizePx * 0.45f, fillPaint)
+                }
+                CodingParticleKind.STREAMER -> {
+                    canvas.rotate(rotDeg)
+                    strokePaint.color = p.color
+                    strokePaint.alpha = alpha
+                    strokePaint.strokeWidth = max(1.8f, p.sizePx * 0.18f)
+                    path.reset()
+                    path.moveTo(-p.sizePx, 0f)
+                    path.quadTo(0f, sin(a * 8f) * p.sizePx, p.sizePx, 0f)
+                    canvas.drawPath(path, strokePaint)
+                }
+                CodingParticleKind.HEART -> {
+                    canvas.rotate(sin(a * 2f + p.phase) * 18f)
+                    fillPaint.color = p.color
+                    fillPaint.alpha = alpha
+                    drawHeart(canvas, 0f, -p.sizePx * 0.45f, p.sizePx * 0.85f)
+                }
+                CodingParticleKind.ORB -> {
+                    fillPaint.color = p.color
+                    fillPaint.alpha = (alpha * 0.45f).toInt()
+                    canvas.drawCircle(0f, 0f, p.sizePx * 1.25f, fillPaint)
+                    fillPaint.alpha = alpha
+                    canvas.drawCircle(-p.sizePx * 0.18f, -p.sizePx * 0.18f, p.sizePx * 0.45f, fillPaint)
+                }
+                CodingParticleKind.SPARKLE -> {
+                    canvas.rotate(rotDeg * 0.3f)
+                    fillPaint.color = p.color
+                    fillPaint.alpha = alpha
+                    drawSparkle(canvas, p.sizePx * (0.70f + 0.30f * sin(a * 10f)))
+                }
+                CodingParticleKind.BUBBLE -> {
+                    strokePaint.color = p.color
+                    strokePaint.alpha = alpha
+                    strokePaint.strokeWidth = 2.0f * u
+                    canvas.drawCircle(0f, 0f, p.sizePx, strokePaint)
+                    fillPaint.color = p.color
+                    fillPaint.alpha = (alpha * 0.22f).toInt()
+                    canvas.drawCircle(0f, 0f, p.sizePx, fillPaint)
+                }
+                CodingParticleKind.GLYPH, CodingParticleKind.NOTE, CodingParticleKind.EMOJI -> {
+                    if (p.kind != CodingParticleKind.GLYPH) {
+                        canvas.rotate(sin(a * 2f + p.phase) * 22f)
+                    }
+                    uiPaint.typeface = monoBold
+                    uiPaint.textSize = p.sizePx * (if (p.kind == CodingParticleKind.EMOJI) 1.55f else 1.45f)
+                    uiPaint.textAlign = Paint.Align.CENTER
+                    uiPaint.color = p.color
+                    uiPaint.alpha = alpha
+                    val ch = p.glyph ?: if (p.kind == CodingParticleKind.NOTE) "♪" else "✨"
+                    canvas.drawText(ch, 0f, uiPaint.textSize * 0.35f, uiPaint)
+                    uiPaint.alpha = 255
+                }
+                CodingParticleKind.PIXEL -> {
+                    fillPaint.color = p.color
+                    fillPaint.alpha = alpha
+                    canvas.drawRect(-p.sizePx * 0.35f, -p.sizePx * 0.35f, p.sizePx * 0.35f, p.sizePx * 0.35f, fillPaint)
+                }
+            }
+            canvas.restore()
+        }
+        fillPaint.alpha = 255
+        strokePaint.alpha = 255
+    }
+
+    private fun drawHeart(canvas: Canvas, x: Float, y: Float, s: Float) {
+        heartPath.reset()
+        heartPath.moveTo(x, y + s * 0.3f)
+        heartPath.cubicTo(x, y - s * 0.2f, x - s, y - s * 0.2f, x - s, y + s * 0.25f)
+        heartPath.cubicTo(x - s, y + s * 0.7f, x, y + s, x, y + s * 1.2f)
+        heartPath.cubicTo(x, y + s, x + s, y + s * 0.7f, x + s, y + s * 0.25f)
+        heartPath.cubicTo(x + s, y - s * 0.2f, x, y - s * 0.2f, x, y + s * 0.3f)
+        canvas.drawPath(heartPath, fillPaint)
+    }
+
+    private fun drawSparkle(canvas: Canvas, s: Float) {
+        sparklePath.reset()
+        for (i in 0 until 8) {
+            val r = if (i % 2 == 1) s * 0.25f else s
+            val a = (i / 8.0) * 2.0 * PI
+            val px = (cos(a) * r).toFloat()
+            val py = (sin(a) * r).toFloat()
+            if (i == 0) sparklePath.moveTo(px, py) else sparklePath.lineTo(px, py)
+        }
+        sparklePath.close()
+        canvas.drawPath(sparklePath, fillPaint)
+    }
+
+    // -------------------------------------------------------------------------
+    // Front-Layer HUD Visualizers (port of engine/visualizer.js: drawFront)
+    // -------------------------------------------------------------------------
+
+    private fun drawFrontHudVisualizers(
+        canvas: Canvas,
+        wf: Float,
+        hf: Float,
+        u: Float,
+        tSec: Float,
+        snap: CodingKineticEngine.FrameSnapshot,
+        rhythm: CodingRhythmAnalyzer.RhythmFrame,
+        theme: CodingThemeSpec,
+        monoBold: Typeface,
+    ) {
+        // 1. Full-width bottom IDE status bar (`⑂ main  ♪ 00:12` | EQ bars | `Ln X, Col Y  BPM`)
+        if (theme.visStatusBar) {
+            val h = 48f * u
+            val y = hf - h
+            fillPaint.shader = null
+            fillPaint.color = theme.statusBg
+            fillPaint.alpha = 236
+            canvas.drawRect(0f, y, wf, hf, fillPaint)
+            fillPaint.alpha = 255
+
+            uiPaint.typeface = monoBold
+            uiPaint.textSize = 18.5f * u
+            uiPaint.color = theme.statusText
+            val cy = y + h * 0.64f
+
+            uiPaint.textAlign = Paint.Align.LEFT
+            canvas.drawText("⎇ main  ♪ ${formatTime(tSec)}", 18f * u, cy, uiPaint)
+
+            val lnNum = snap.script.lines.getOrNull(snap.activeLineIdx)?.lineNum ?: 1
+            uiPaint.textAlign = Paint.Align.RIGHT
+            canvas.drawText("Ln $lnNum, Col ${snap.caretCol + 1}   ${rhythm.estimatedBpm.roundToInt()} BPM", wf - 18f * u, cy, uiPaint)
+
+            // Center 24-bar live spectrum
+            val bw = 7.2f * u
+            val x0 = wf * 0.5f - 12f * bw
+            fillPaint.color = theme.statusText
+            for (i in 0 until 24) {
+                val barH = max(2.5f * u, spectrumBuf[i] * h * 0.72f)
+                canvas.drawRect(x0 + i * bw, y + h * 0.86f - barH, x0 + i * bw + bw * 0.60f, y + h * 0.86f, fillPaint)
+            }
+        }
+
+        // 2. Top-right live `♪ energy` oscilloscope meter (`matrix-terminal`)
+        if (theme.visMeter) {
+            val mw = wf * 0.34f
+            val mh = hf * 0.055f
+            val x0 = wf - mw - 24f * u
+            val y0 = 28f * u + mh
+
+            uiPaint.typeface = monoBold
+            uiPaint.textSize = 15.5f * u
+            uiPaint.textAlign = Paint.Align.LEFT
+            uiPaint.color = theme.visColor
+            canvas.drawText("♪ energy", x0, y0 - mh - 6f * u, uiPaint)
+
+            strokePaint.shader = null
+            strokePaint.color = theme.visColor
+            strokePaint.strokeWidth = 2.6f * u
+            wavePath.reset()
+            val bpmRad = (rhythm.estimatedBpm / 60f) * 2f * PI.toFloat()
+            for (i in 0..56) {
+                val frac = i / 56f
+                val tt = (tSec - 4f + frac * 4f).coerceAtLeast(0f)
+                val env = (0.35f + 0.45f * rhythm.phraseEnergy + 0.25f * rhythm.vocalIntensity).coerceIn(0.15f, 1f)
+                val v = (env * (0.50f + 0.28f * sin(tt * bpmRad) + 0.14f * cos(tt * bpmRad * 2.1f) + 0.08f * sin(tt * 17.3f))).coerceIn(0.05f, 1f)
+                val px = x0 + frac * mw
+                val py = y0 - v * mh
+                if (i == 0) wavePath.moveTo(px, py) else wavePath.lineTo(px, py)
+            }
+            canvas.drawPath(wavePath, strokePaint)
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Post-FX (CRT Scanlines & Vignette)
+    // -------------------------------------------------------------------------
+
+    private fun drawPostFx(
+        canvas: Canvas,
+        wf: Float,
+        hf: Float,
+        u: Float,
+        theme: CodingThemeSpec,
+        coding: TypographyCodingConfig,
+    ) {
+        if (theme.fxScanlines) {
+            fillPaint.shader = null
+            fillPaint.color = Color.BLACK
+            fillPaint.alpha = 42
+            val step = max(4f, 5f * u)
+            var y = 0f
+            while (y < hf) {
+                canvas.drawRect(0f, y, wf, y + step * 0.42f, fillPaint)
+                y += step
+            }
+            fillPaint.alpha = 255
+        }
+
+        if (theme.fxVignette > 0.02f) {
+            val edgeAlpha = (theme.fxVignette * 0.65f * coding.lightingIntensity.coerceIn(0.4f, 1.2f) * 255f).toInt().coerceIn(0, 210)
+            fillPaint.shader = RadialGradient(
+                wf * 0.5f,
+                hf * 0.5f,
+                max(wf, hf) * 0.72f,
+                intArrayOf(Color.TRANSPARENT, Color.TRANSPARENT, Color.argb(edgeAlpha, 0, 0, 0)),
+                floatArrayOf(0f, 0.52f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+            fillPaint.alpha = 255
+            canvas.drawRect(0f, 0f, wf, hf, fillPaint)
+            fillPaint.shader = null
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Helpers
+    // -------------------------------------------------------------------------
+
+    private fun syntaxColor(theme: CodingThemeSpec, kind: CodingKineticEngine.SynKind): Int = when (kind) {
+        CodingKineticEngine.SynKind.KW -> theme.synKw
+        CodingKineticEngine.SynKind.VAR -> theme.synVar
+        CodingKineticEngine.SynKind.FN -> theme.synFn
+        CodingKineticEngine.SynKind.PROP -> theme.synProp
+        CodingKineticEngine.SynKind.STR -> theme.synStr
+        CodingKineticEngine.SynKind.NUM -> theme.synNum
+        CodingKineticEngine.SynKind.OP -> theme.synOp
+        CodingKineticEngine.SynKind.P -> theme.synP
+        CodingKineticEngine.SynKind.BRACE -> theme.synBrace
+        CodingKineticEngine.SynKind.CM -> theme.synCm
+        CodingKineticEngine.SynKind.TYPE -> theme.synType
+        CodingKineticEngine.SynKind.BOOL -> theme.synBool
+        CodingKineticEngine.SynKind.WS -> theme.text
+    }
+
+    private fun computeSpectrum(tSec: Float, rhythm: CodingRhythmAnalyzer.RhythmFrame, out: FloatArray) {
+        val baseEnergy = (0.28f + 0.42f * rhythm.vocalIntensity + 0.30f * rhythm.beatPulse).coerceIn(0.12f, 1f)
+        for (i in out.indices) {
+            val norm = i / 23f
+            val bell = 1f - abs(norm - 0.42f) * 0.85f
+            val w1 = 0.5f + 0.5f * sin(tSec * (5.5f + i * 0.42f) + i * 0.7f)
+            val w2 = 0.5f + 0.5f * cos(tSec * (9.2f - i * 0.21f) + i * 1.3f)
+            out[i] = (baseEnergy * bell * (0.45f + 0.38f * w1 + 0.22f * w2)).coerceIn(0.06f, 1.0f)
+        }
+    }
+
+    private fun findActiveSyncedLyricIdx(lines: List<SyncedLyricLine>, songPosMs: Long): Int {
+        var idx = -1
+        for (i in lines.indices) {
+            if (lines[i].startMs <= songPosMs) idx = i else break
+        }
+        return idx
+    }
+
+    private fun formatTime(sec: Float): String {
+        val s = max(0, sec.toInt())
+        val m = s / 60
+        val r = s % 60
+        return "%02d:%02d".format(m, r)
     }
 
     private fun ensureTypefaces(context: Context, font: StudioFont, weight: Int) {
         if (cachedFont == font && cachedFontWeight == weight && cachedCodeFace != null) return
         cachedFont = font
         cachedFontWeight = weight
-        cachedCodeFace = runCatching {
-            val base = when {
-                font == StudioFont.MONO -> Typeface.MONOSPACE
-                font.resName.isNotEmpty() -> {
-                    val id = context.resources.getIdentifier(font.resName, "font", context.packageName)
-                    if (id != 0) androidx.core.content.res.ResourcesCompat.getFont(context, id) else null
-                }
-                else -> null
-            } ?: Typeface.MONOSPACE
-            if (android.os.Build.VERSION.SDK_INT >= 28) {
-                Typeface.create(base, weight.coerceIn(300, 900), font.italic)
-            } else {
-                val style = when {
-                    weight >= 600 && font.italic -> Typeface.BOLD_ITALIC
-                    weight >= 600 -> Typeface.BOLD
-                    font.italic -> Typeface.ITALIC
-                    else -> Typeface.NORMAL
-                }
-                Typeface.create(base, style)
-            }
-        }.getOrElse { Typeface.MONOSPACE }
-
-        cachedSansBold = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        cachedSansReg = Typeface.SANS_SERIF
-        cachedMonoBold = if (android.os.Build.VERSION.SDK_INT >= 28) {
-            Typeface.create(Typeface.MONOSPACE, 700, false)
-        } else {
-            Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-        }
-        cachedMonoReg = Typeface.MONOSPACE
-    }
-
-    private fun formatMmSs(ms: Long): String {
-        val totalSec = (ms / 1000L).coerceAtLeast(0L)
-        val m = totalSec / 60L
-        val s = totalSec % 60L
-        return "$m:${String.format("%02d", s)}"
-    }
-
-    private fun buildSlug(title: String): String =
-        title.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_').ifBlank { "valora_track" }.take(20)
-
-    private fun buildCamelIdent(raw: String): String {
-        val parts = raw.split(Regex("[^a-zA-Z0-9]+")).filter { it.isNotBlank() }
-        if (parts.isEmpty()) return "valoraTrack"
-        return parts.take(4).mapIndexed { i, p ->
-            val low = p.lowercase()
-            if (i == 0) low else low.replaceFirstChar { it.uppercaseChar() }
-        }.joinToString("")
-    }
-
-    private fun blendRgb(from: Int, to: Int, t: Float): Int {
-        val f = t.coerceIn(0f, 1f)
-        val r = (Color.red(from) + (Color.red(to) - Color.red(from)) * f).roundToInt().coerceIn(0, 255)
-        val g = (Color.green(from) + (Color.green(to) - Color.green(from)) * f).roundToInt().coerceIn(0, 255)
-        val b = (Color.blue(from) + (Color.blue(to) - Color.blue(from)) * f).roundToInt().coerceIn(0, 255)
-        return Color.rgb(r, g, b)
+        val codeFace = Gfx.font(context, font.resName, weight, font.italic)
+        cachedCodeFace = codeFace
+        cachedCodeItalic = Gfx.font(context, font.resName, weight, true)
+        cachedSansBold = Gfx.font(context, StudioFont.JAKARTA.resName, 700, false)
+        cachedSansReg = Gfx.font(context, StudioFont.JAKARTA.resName, 500, false)
+        cachedMonoBold = Gfx.font(context, StudioFont.MONO.resName, 700, false)
     }
 }

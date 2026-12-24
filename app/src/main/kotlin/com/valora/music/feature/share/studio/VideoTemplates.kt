@@ -42,7 +42,7 @@ enum class VideoTemplatePreset(
     TYPOGRAPHY_CODING(
         number = 3,
         label = "Typography Coding",
-        shortDesc = "Desktop macOS Light IDE sinematik dengan widget musik, terminal runtime, syntax highlighting JavaScript, IntelliSense popup & kamera 3D.",
+        shortDesc = "Lyrics-to-Code Engine dengan 7 tema (Sakura, Midnight Neon, Matrix, Sunset Retro, Ocean, Mono, Candy), kamera 3D ikut beat, partikel & visualizer.",
         thumbTop = 0xFFC5D5FB.toInt(),
         thumbMid = 0xFFD5D4FA.toInt(),
         thumbBot = 0xFFE2CFF1.toInt(),
