@@ -350,8 +350,10 @@ enum class VinylStyle(
  */
 data class TypographyCodingConfig(
     val themeId: CodingThemeId = CodingThemeId.SAKURA_LIGHT,
-    val cameraIntensity: CodingCameraIntensity = CodingCameraIntensity.LOW,
-    val particlesEnabled: Boolean = true,
+    val customThemePrompt: String = "",
+    val cameraIntensity: CodingCameraIntensity = CodingCameraIntensity.MEDIUM,
+    val particleLevel: CodingParticleLevel = CodingParticleLevel.MODERATE,
+    val renderMode: CodingRenderMode = CodingRenderMode.FINAL,
     val lyricOffsetMs: Long = 0L,
     val fontSizeScale: Float = 1.0f,
     val font: StudioFont = StudioFont.MONO,
@@ -372,7 +374,9 @@ data class TypographyCodingConfig(
     val panelOffsetY: Float = 0.0f,
     val panelAlpha: Float = 0.92f,
     val lightingIntensity: Float = 0.76f,
-)
+) {
+    val particlesEnabled: Boolean get() = particleLevel != CodingParticleLevel.NONE
+}
 
 data class SyncedLyricWord(
     val charStart: Int,
@@ -478,16 +482,30 @@ data class MusicVideoConfig(
 
     fun previewHeight(): Int = effectiveAspectRatio().previewH
 
-    fun exportWidth(): Int = when (effectiveAspectRatio()) {
-        VideoAspectRatio.LANDSCAPE_16_9 -> exportQuality.longSide
-        VideoAspectRatio.PORTRAIT_9_16 -> exportQuality.shortSide
-        VideoAspectRatio.SQUARE_1_1 -> exportQuality.shortSide
+    private fun isCodingDraft(): Boolean =
+        visualStyle == VideoVisualStyle.TYPOGRAPHY_CODING && codingConfig.renderMode == CodingRenderMode.DRAFT
+
+    fun effectiveExportFps(): Int =
+        if (isCodingDraft()) CodingRenderMode.DRAFT.fps else exportFps
+
+    fun exportWidth(): Int {
+        val longSide = if (isCodingDraft()) CodingRenderMode.DRAFT.longSide else exportQuality.longSide
+        val shortSide = if (isCodingDraft()) CodingRenderMode.DRAFT.shortSide else exportQuality.shortSide
+        return when (effectiveAspectRatio()) {
+            VideoAspectRatio.LANDSCAPE_16_9 -> longSide
+            VideoAspectRatio.PORTRAIT_9_16 -> shortSide
+            VideoAspectRatio.SQUARE_1_1 -> shortSide
+        }
     }
 
-    fun exportHeight(): Int = when (effectiveAspectRatio()) {
-        VideoAspectRatio.LANDSCAPE_16_9 -> exportQuality.shortSide
-        VideoAspectRatio.PORTRAIT_9_16 -> exportQuality.longSide
-        VideoAspectRatio.SQUARE_1_1 -> exportQuality.shortSide
+    fun exportHeight(): Int {
+        val longSide = if (isCodingDraft()) CodingRenderMode.DRAFT.longSide else exportQuality.longSide
+        val shortSide = if (isCodingDraft()) CodingRenderMode.DRAFT.shortSide else exportQuality.shortSide
+        return when (effectiveAspectRatio()) {
+            VideoAspectRatio.LANDSCAPE_16_9 -> shortSide
+            VideoAspectRatio.PORTRAIT_9_16 -> longSide
+            VideoAspectRatio.SQUARE_1_1 -> shortSide
+        }
     }
 
     fun clipEndMs(songDurationMs: Long): Long {

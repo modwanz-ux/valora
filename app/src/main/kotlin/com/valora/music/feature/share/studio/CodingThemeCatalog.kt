@@ -1,9 +1,11 @@
 package com.valora.music.feature.share.studio
 
 import android.graphics.Color
+import kotlin.math.abs
 
 /**
- * 7 built-in themes ported 1-to-1 from the `lyrics-to-code-music-video` engine (theme JSON presets).
+ * 7 built-in themes ported from the `lyrics-to-code-music-video` engine plus a dynamic
+ * free-text custom theme parser (e.g. "dark neon purple", "pink pastel cute", "#ff8800 retro").
  */
 enum class CodingThemeId(
     val id: String,
@@ -69,9 +71,30 @@ enum class CodingCameraIntensity(
     val punchMult: Float,
     val angleMult: Float,
 ) {
-    LOW("Kalem", 0.25f, 0.22f, 0.30f),
-    NORMAL("Normal", 0.55f, 0.48f, 0.52f),
-    HIGH("Heboh", 0.95f, 0.85f, 0.82f),
+    LOW("Low", 0.36f, 0.32f, 0.42f),
+    MEDIUM("Medium", 0.75f, 0.70f, 0.75f),
+    HIGH("High", 1.15f, 1.10f, 1.05f),
+}
+
+enum class CodingParticleLevel(
+    val label: String,
+    val densityMult: Float,
+) {
+    NONE("None", 0f),
+    SUBTLE("Subtle", 0.45f),
+    MODERATE("Moderate", 0.90f),
+    HIGH("High", 1.40f),
+}
+
+enum class CodingRenderMode(
+    val label: String,
+    val subtitle: String,
+    val shortSide: Int,
+    val longSide: Int,
+    val fps: Int,
+) {
+    DRAFT("Draft", "Cepat 720p · 24fps", 720, 1280, 24),
+    FINAL("Final", "Penuh 1080p · 30fps", 1080, 1920, 30),
 }
 
 enum class CodingBgKind { SOLID, LINEAR_VERTICAL, LINEAR_DIAGONAL, RADIAL_TOP }
@@ -90,6 +113,7 @@ internal data class CodingParticleTypeSpec(
 
 internal data class CodingThemeSpec(
     val id: CodingThemeId,
+    val customKey: String = "",
     val isDark: Boolean,
     val bgKind: CodingBgKind,
     val bgColors: IntArray,
@@ -182,7 +206,8 @@ internal data class CodingThemeSpec(
     val visColor: Int,
     val visColor2: Int,
     val visWaveY: Float,
-    // Post FX
+    // Post FX & Shallow Depth-of-Field
+    val fxDof: Float,
     val fxVignette: Float,
     val fxScanlines: Boolean,
     val fxGrid: Boolean,
@@ -198,8 +223,17 @@ internal object CodingThemeCatalog {
     private fun rgba(r: Int, g: Int, b: Int, a: Float): Int =
         Color.argb((a.coerceIn(0f, 1f) * 255f).toInt(), r, g, b)
 
+    private fun withAlpha(color: Int, a: Float): Int =
+        Color.argb((a.coerceIn(0f, 1f) * 255f).toInt(), Color.red(color), Color.green(color), Color.blue(color))
+
+    private fun hsv(h: Float, s: Float, v: Float): Int {
+        val hh = ((h % 360f) + 360f) % 360f
+        return Color.HSVToColor(floatArrayOf(hh, s.coerceIn(0f, 1f), v.coerceIn(0f, 1f)))
+    }
+
     private val matrixGlyphs = arrayOf("0", "1", "{", "}", ";", "λ", "ア", "カ", "サ", "ﾊ", "ﾐ", "$", "#")
     private val candyEmojis = arrayOf("🎉", "✨", "💖", "🔥", "🍬", "⭐")
+    private val hexColorRegex = Regex("#([0-9a-fA-F]{6})")
 
     private val specs: Map<CodingThemeId, CodingThemeSpec> = mapOf(
         CodingThemeId.SAKURA_LIGHT to CodingThemeSpec(
@@ -294,6 +328,7 @@ internal object CodingThemeCatalog {
             visColor = hex("#E0218A"),
             visColor2 = hex("#7B3FE4"),
             visWaveY = 0.86f,
+            fxDof = 3.0f,
             fxVignette = 0f,
             fxScanlines = false,
             fxGrid = false,
@@ -395,6 +430,7 @@ internal object CodingThemeCatalog {
             visColor = hex("#00F0FF"),
             visColor2 = hex("#FF2BD6"),
             visWaveY = 0.82f,
+            fxDof = 4.0f,
             fxVignette = 0.55f,
             fxScanlines = false,
             fxGrid = false,
@@ -495,6 +531,7 @@ internal object CodingThemeCatalog {
             visColor = hex("#00FF5A"),
             visColor2 = hex("#6DFF9C"),
             visWaveY = 0.86f,
+            fxDof = 2.0f,
             fxVignette = 0.70f,
             fxScanlines = true,
             fxGrid = false,
@@ -596,6 +633,7 @@ internal object CodingThemeCatalog {
             visColor = hex("#FF6AC1"),
             visColor2 = hex("#FFD36E"),
             visWaveY = 0.86f,
+            fxDof = 2.0f,
             fxVignette = 0.35f,
             fxScanlines = false,
             fxGrid = true,
@@ -696,6 +734,7 @@ internal object CodingThemeCatalog {
             visColor = hex("#3C96DC"),
             visColor2 = hex("#8ECAE6"),
             visWaveY = 0.90f,
+            fxDof = 4.0f,
             fxVignette = 0f,
             fxScanlines = false,
             fxGrid = false,
@@ -793,6 +832,7 @@ internal object CodingThemeCatalog {
             visColor = hex("#D7263D"),
             visColor2 = hex("#1A1A1A"),
             visWaveY = 0.86f,
+            fxDof = 0f,
             fxVignette = 0.15f,
             fxScanlines = false,
             fxGrid = false,
@@ -894,6 +934,7 @@ internal object CodingThemeCatalog {
             visColor = hex("#FF3D9A"),
             visColor2 = hex("#6C3CFF"),
             visWaveY = 0.86f,
+            fxDof = 0f,
             fxVignette = 0f,
             fxScanlines = false,
             fxGrid = false,
@@ -904,5 +945,259 @@ internal object CodingThemeCatalog {
         ),
     )
 
+    @Volatile
+    private var cachedPromptKey: String = ""
+    @Volatile
+    private var cachedPromptSpec: CodingThemeSpec? = null
+
     fun specFor(id: CodingThemeId): CodingThemeSpec = specs[id] ?: specs.getValue(CodingThemeId.SAKURA_LIGHT)
+
+    /**
+     * Resolves either a built-in preset or a dynamically generated custom theme from free-text prompt.
+     * Examples: "dark neon purple", "pink pastel cute", "#ff8800 retro", "blue futuristic coding",
+     * "minimal white editor", "black cinematic neon".
+     */
+    fun resolveTheme(themeId: CodingThemeId, customPrompt: String): CodingThemeSpec {
+        val trimmed = customPrompt.trim()
+        if (trimmed.isEmpty()) return specFor(themeId)
+        val cacheKey = "${themeId.id}|${trimmed.lowercase()}"
+        cachedPromptSpec?.let { if (cachedPromptKey == cacheKey) return it }
+        val built = buildCustomTheme(themeId, trimmed)
+        cachedPromptKey = cacheKey
+        cachedPromptSpec = built
+        return built
+    }
+
+    private fun buildCustomTheme(fallbackId: CodingThemeId, rawPrompt: String): CodingThemeSpec {
+        val p = rawPrompt.lowercase()
+        // Direct preset alias if prompt is just a preset name without extra modifiers
+        val directMatch = specs.values.firstOrNull { p == it.id.id || p == it.id.label.lowercase() }
+        if (directMatch != null) return directMatch
+
+        val hexColors = hexColorRegex.findAll(rawPrompt).mapNotNull { m ->
+            runCatching { Color.parseColor(m.value) }.getOrNull()
+        }.toList()
+
+        val wantsDark = listOf("dark", "gelap", "black", "hitam", "night", "malam", "midnight", "cyber", "hacker", "matrix", "neon", "cinematic", "obsidian", "noir").any { it in p }
+        val wantsLight = listOf("light", "terang", "white", "putih", "pastel", "cute", "paper", "sakura", "cream", "soft", "clean").any { it in p }
+        val isDark = when {
+            wantsLight && !wantsDark -> false
+            wantsDark -> true
+            "retro" in p || "synth" in p || "futuristic" in p -> true
+            hexColors.isNotEmpty() -> {
+                val hsvArr = FloatArray(3)
+                Color.colorToHSV(hexColors.first(), hsvArr)
+                hsvArr[2] < 0.72f
+            }
+            else -> specFor(fallbackId).isDark
+        }
+
+        val isNeon = listOf("neon", "cyber", "futuristic", "glow", "edm", "laser").any { it in p }
+        val isRetro = listOf("retro", "80", "synth", "vapor", "sunset", "arcade").any { it in p }
+        val isHacker = listOf("hacker", "matrix", "terminal", "crt", "cli").any { it in p }
+        val isCute = listOf("cute", "pastel", "pink", "sakura", "kawaii", "romantic", "romantis", "love", "candy").any { it in p }
+        val isMinimal = listOf("minimal", "clean", "paper", "mono", "editorial", "simple").any { it in p }
+        val isCinematic = listOf("cinematic", "movie", "film", "macro", "bokeh").any { it in p }
+
+        // Resolve primary hue from hex or color keywords
+        val baseHue: Float = when {
+            hexColors.isNotEmpty() -> {
+                val arr = FloatArray(3)
+                Color.colorToHSV(hexColors.first(), arr)
+                arr[0]
+            }
+            listOf("purple", "ungu", "violet", "lavender").any { it in p } -> 274f
+            listOf("pink", "magenta", "rose", "sakura", "fuchsia").any { it in p } -> 332f
+            listOf("cyan", "aqua", "teal", "tosca").any { it in p } -> 188f
+            listOf("blue", "biru", "ocean", "sky", "futuristic", "sapphire").any { it in p } -> 212f
+            listOf("green", "hijau", "matrix", "emerald", "mint", "hacker").any { it in p } -> 142f
+            listOf("orange", "jingga", "amber", "sunset", "coral").any { it in p } -> 24f
+            listOf("yellow", "kuning", "gold", "emas").any { it in p } -> 46f
+            listOf("red", "merah", "crimson", "ruby").any { it in p } -> 352f
+            else -> (abs(p.hashCode()) % 360).toFloat()
+        }
+
+        val primaryAccent = hexColors.firstOrNull() ?: if (isDark) {
+            hsv(baseHue, if (isNeon) 0.92f else 0.78f, if (isNeon) 1.0f else 0.94f)
+        } else {
+            hsv(baseHue, if (isCute) 0.72f else 0.78f, if (isMinimal) 0.76f else 0.84f)
+        }
+        val secondaryAccent = hexColors.getOrNull(1) ?: if (isDark) {
+            hsv(baseHue + 52f, 0.85f, 0.98f)
+        } else {
+            hsv(baseHue + 45f, 0.70f, 0.78f)
+        }
+        val tertiaryAccent = hsv(baseHue + 145f, if (isDark) 0.76f else 0.68f, if (isDark) 0.96f else 0.66f)
+        val warmAccent = hsv(baseHue + 215f, if (isDark) 0.72f else 0.70f, if (isDark) 0.96f else 0.74f)
+
+        val bgKind = when {
+            isMinimal -> CodingBgKind.SOLID
+            isRetro -> CodingBgKind.LINEAR_VERTICAL
+            isNeon || isCinematic -> CodingBgKind.RADIAL_TOP
+            isCute -> CodingBgKind.LINEAR_DIAGONAL
+            else -> CodingBgKind.LINEAR_VERTICAL
+        }
+
+        val bgColors = if (isDark) {
+            when (bgKind) {
+                CodingBgKind.SOLID -> intArrayOf(hsv(baseHue, 0.35f, 0.06f), hsv(baseHue, 0.35f, 0.06f))
+                CodingBgKind.RADIAL_TOP -> intArrayOf(
+                    hsv(baseHue, 0.62f, 0.24f),
+                    hsv(baseHue, 0.45f, 0.09f),
+                    hsv(baseHue, 0.40f, 0.04f),
+                )
+                else -> intArrayOf(
+                    hsv(baseHue, 0.58f, 0.16f),
+                    hsv(baseHue + 28f, 0.52f, 0.10f),
+                    hsv(baseHue, 0.45f, 0.05f),
+                )
+            }
+        } else {
+            when (bgKind) {
+                CodingBgKind.SOLID -> intArrayOf(hsv(baseHue, 0.08f, 0.96f), hsv(baseHue, 0.08f, 0.96f))
+                else -> intArrayOf(
+                    hsv(baseHue, if (isMinimal) 0.05f else 0.14f, 0.98f),
+                    hsv(baseHue + 20f, if (isMinimal) 0.08f else 0.18f, 0.93f),
+                )
+            }
+        }
+        val bgStops = if (bgColors.size == 3) floatArrayOf(0f, 0.55f, 1f) else floatArrayOf(0f, 1f)
+
+        val editorBg = if (isDark) withAlpha(hsv(baseHue, 0.44f, 0.11f), 0.93f) else hsv(baseHue, 0.03f, 0.995f)
+        val editorBorder = if (isDark) withAlpha(primaryAccent, 0.45f) else if (isMinimal) hex("#222222") else hsv(baseHue, 0.18f, 0.88f)
+        val titleBg = if (isDark) hsv(baseHue, 0.46f, 0.14f) else hsv(baseHue, 0.08f, 0.95f)
+        val tabBg = if (isDark) hsv(baseHue, 0.46f, 0.10f) else hsv(baseHue, 0.10f, 0.92f)
+        val textCol = if (isDark) hsv(baseHue, 0.12f, 0.95f) else hsv(baseHue, 0.28f, 0.18f)
+        val mutedCol = if (isDark) hsv(baseHue, 0.28f, 0.54f) else hsv(baseHue, 0.14f, 0.64f)
+        val popupBg = if (isDark) hsv(baseHue, 0.48f, 0.15f) else hex("#FFFFFF")
+
+        val particleKind = when {
+            isHacker -> CodingParticleKind.GLYPH
+            isCute -> CodingParticleKind.HEART
+            isRetro -> CodingParticleKind.NOTE
+            isNeon -> CodingParticleKind.SPARKLE
+            else -> CodingParticleKind.ORB
+        }
+        val particleTypes = when {
+            isMinimal -> emptyList()
+            isHacker -> listOf(
+                CodingParticleTypeSpec(CodingParticleKind.GLYPH, 5.0f, chars = matrixGlyphs),
+                CodingParticleTypeSpec(CodingParticleKind.PIXEL, 1.0f),
+            )
+            isCute -> listOf(
+                CodingParticleTypeSpec(CodingParticleKind.CONFETTI, 4.5f),
+                CodingParticleTypeSpec(CodingParticleKind.HEART, 1.8f, intArrayOf(primaryAccent, secondaryAccent)),
+                CodingParticleTypeSpec(CodingParticleKind.SPARKLE, 1.0f),
+            )
+            isRetro -> listOf(
+                CodingParticleTypeSpec(CodingParticleKind.SPARKLE, 3.0f),
+                CodingParticleTypeSpec(CodingParticleKind.NOTE, 1.5f),
+                CodingParticleTypeSpec(CodingParticleKind.CONFETTI, 1.5f),
+            )
+            else -> listOf(
+                CodingParticleTypeSpec(CodingParticleKind.SPARKLE, 3.0f),
+                CodingParticleTypeSpec(CodingParticleKind.ORB, 1.6f),
+                CodingParticleTypeSpec(CodingParticleKind.STREAMER, 0.9f),
+            )
+        }
+
+        return CodingThemeSpec(
+            id = fallbackId,
+            customKey = rawPrompt.trim().lowercase(),
+            isDark = isDark,
+            bgKind = bgKind,
+            bgColors = bgColors,
+            bgStops = bgStops,
+            editorBg = editorBg,
+            editorBorder = editorBorder,
+            titleBg = titleBg,
+            tabBg = tabBg,
+            tabActive = editorBg,
+            text = textCol,
+            muted = mutedCol,
+            gutterActive = if (isDark) hex("#FFFFFF") else textCol,
+            lineHighlight = withAlpha(primaryAccent, if (isDark) 0.11f else 0.09f),
+            accent = primaryAccent,
+            guide = if (isDark) rgba(255, 255, 255, 0.06f) else rgba(0, 0, 0, 0.06f),
+            caret = primaryAccent,
+            wordBoxBg = withAlpha(primaryAccent, if (isDark) 0.18f else 0.14f),
+            wordBoxBorder = withAlpha(primaryAccent, 0.72f),
+            popupBg = popupBg,
+            popupBorder = editorBorder,
+            popupText = textCol,
+            popupSelected = withAlpha(primaryAccent, 0.16f),
+            inlayBg = withAlpha(secondaryAccent, 0.12f),
+            inlayText = secondaryAccent,
+            lens = tertiaryAccent,
+            error = if (isDark) hex("#FF4D6D") else hex("#D93848"),
+            ok = tertiaryAccent,
+            shadow = if (isDark) withAlpha(primaryAccent, 0.24f) else rgba(25, 20, 45, 0.16f),
+            statusBg = primaryAccent,
+            statusText = if (isDark) hex("#08080F") else hex("#FFFFFF"),
+            synKw = primaryAccent,
+            synVar = textCol,
+            synFn = secondaryAccent,
+            synProp = tertiaryAccent,
+            synStr = if (isDark) hsv(baseHue + 120f, 0.62f, 0.96f) else hsv(baseHue + 125f, 0.68f, 0.56f),
+            synNum = warmAccent,
+            synOp = primaryAccent,
+            synP = mutedCol,
+            synBrace = warmAccent,
+            synCm = mutedCol,
+            synType = secondaryAccent,
+            synBool = warmAccent,
+            italicKeywords = isCute || isMinimal,
+            camZoom = if (isCinematic) 1.56f else 1.50f,
+            camRx = if (isMinimal) 10f else if (isHacker) 24f else 18f,
+            camRy = if (isMinimal) -7f else if (isDark) 13f else -14f,
+            camRz = if (isMinimal) -2f else if (isDark) 5f else -6f,
+            camPerspective = if (isMinimal) 2000f else 1250f,
+            camFocusX = 0.50f,
+            camFocusY = 0.56f,
+            camPunch = if (isMinimal) 0.015f else if (isNeon) 0.055f else 0.038f,
+            camDownPunch = if (isMinimal) 0.030f else if (isNeon) 0.095f else 0.065f,
+            camSway = if (isMinimal) 0.8f else 1.8f,
+            camWhip = if (isMinimal) 2.0f else 6.5f,
+            camShake = if (isHacker || isNeon) 0.8f else 0f,
+            camAheadX = 0.12f,
+            caretStyle = if (isHacker || isMinimal) CodingCaretStyle.BLOCK else CodingCaretStyle.BAR,
+            popScale = if (isCute) 0.65f else if (isMinimal) 0.25f else 0.48f,
+            popLift = 0.12f,
+            popTimeSec = 0.16f,
+            popEase = if (isCute) CodingPopEase.BACK_OUT_STRONG else if (isHacker) CodingPopEase.EXPO_OUT else CodingPopEase.EASE_OUT,
+            wordBox = true,
+            cps = 30f,
+            wordFill = 0.82f,
+            particlesDefaultEnabled = !isMinimal,
+            particleDensity = if (isMinimal) 0f else if (isNeon || isCute) 1.0f else 0.8f,
+            particlesPerBeat = if (isMinimal) 0 else 2,
+            particlesPerLine = if (isMinimal) 0 else 8,
+            particleAmbientRate = if (isMinimal) 0f else if (isHacker) 2.4f else 0.8f,
+            particleGravity = 900f,
+            particleOnBeat = !isMinimal,
+            particleBeatMode = if (isHacker) CodingParticleMode.FALL else CodingParticleMode.RAIN,
+            particleAmbientMode = if (isHacker) CodingParticleMode.FALL else if (isNeon) CodingParticleMode.FLOAT else CodingParticleMode.RISE,
+            particleAmbientKind = particleKind,
+            particleOpacity = if (isHacker) 0.72f else 0.95f,
+            particleColors = intArrayOf(primaryAccent, secondaryAccent, tertiaryAccent, warmAccent),
+            particleTypes = particleTypes,
+            visStatusBar = isDark || isNeon || isHacker,
+            visWave = isNeon || !isDark && !isMinimal,
+            visBars = isRetro,
+            visMeter = isHacker,
+            visOpacity = if (isNeon) 0.50f else 0.35f,
+            visHeight = if (isRetro) 0.24f else 0.16f,
+            visColor = primaryAccent,
+            visColor2 = secondaryAccent,
+            visWaveY = 0.84f,
+            fxDof = if (isMinimal) 0f else if (isCinematic || isNeon) 4.5f else 3.0f,
+            fxVignette = if (isDark) (if (isCinematic || isHacker) 0.60f else 0.45f) else (if (isMinimal) 0.12f else 0f),
+            fxScanlines = isHacker,
+            fxGrid = isRetro,
+            fxGridColor = primaryAccent,
+            fxFlash = if (isNeon) 0.10f else if (isHacker) 0.06f else 0f,
+            fxFlashColor = secondaryAccent,
+            fxGlowStrength = if (isNeon) 0.90f else if (isDark) 0.65f else 0.22f,
+        )
+    }
 }

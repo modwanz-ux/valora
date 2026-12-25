@@ -35,6 +35,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
@@ -466,7 +469,7 @@ fun MusicToVideoDialog(
             lengthMs = clipLenMs,
             painter = exportPainter,
             sound = VideoMaker.Sound.Song(activeItem.mediaId, clipStartMs, clipEndMs),
-            fps = config.exportFps,
+            fps = config.effectiveExportFps(),
         )
         exporting = true
         exportProgress = 0f
@@ -1994,7 +1997,7 @@ fun MusicToVideoDialog(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    "Merender video ${config.exportQuality.label} ${config.exportFps}fps… ${(exportProgress * 100).roundToInt()}%",
+                                    "Merender video ${config.exportWidth()}×${config.exportHeight()} ${config.effectiveExportFps()}fps… ${(exportProgress * 100).roundToInt()}%",
                                     color = Color.White,
                                     fontSize = 13.sp,
                                 )
@@ -2137,7 +2140,7 @@ fun MusicToVideoDialog(
 
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                "Ekspor ${config.exportQuality.label} · ${config.exportFps} FPS (${config.exportWidth()}×${config.exportHeight()}) tanpa watermark paksa · otomatis tersimpan ke Galeri (DCIM/Valora).",
+                                "Ekspor ${config.exportWidth()}×${config.exportHeight()} · ${config.effectiveExportFps()} FPS tanpa watermark paksa · otomatis tersimpan ke Galeri (DCIM/Valora).",
                                 color = Color(0x70FFFFFF),
                                 fontSize = 11.sp,
                             )
@@ -2504,8 +2507,58 @@ private fun TypographyCodingGenerativeSettingsCard(
             )
         }
 
-        // 7 Tema Built-in (langsung ganti tanpa ulang import lagu)
-        Text("Tema Coding (7 Gaya)", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        // Tema Bebas (Free-Text Custom Theme Parser)
+        Text("Tema Bebas (Ketik Gaya / Hex)", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color(0x16FFFFFF))
+                .border(
+                    width = if (coding.customThemePrompt.isNotBlank()) 1.2.dp else 0.8.dp,
+                    color = if (coding.customThemePrompt.isNotBlank()) Color.White else Color(0x2AFFFFFF),
+                    shape = RoundedCornerShape(10.dp),
+                )
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(modifier = Modifier.weight(1f)) {
+                if (coding.customThemePrompt.isEmpty()) {
+                    Text(
+                        text = "Misal: dark neon purple, #ff8800 retro, pink pastel cute",
+                        color = Color(0x66FFFFFF),
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                BasicTextField(
+                    value = coding.customThemePrompt,
+                    onValueChange = { onChange(coding.copy(customThemePrompt = it)) },
+                    singleLine = true,
+                    textStyle = TextStyle(color = Color.White, fontSize = 12.sp),
+                    cursorBrush = SolidColor(Color.White),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (coding.customThemePrompt.isNotEmpty()) {
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "Hapus",
+                    color = Color(0xCCFFFFFF),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0x28FFFFFF))
+                        .clickable { onChange(coding.copy(customThemePrompt = "")) }
+                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                )
+            }
+        }
+
+        // 7 Tema Built-in (langsung ganti tanpa ulang analisis lagu)
+        Text("Atau Pilih 7 Preset Tema", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             themes.chunked(2).forEach { pair ->
                 Row(
@@ -2513,7 +2566,7 @@ private fun TypographyCodingGenerativeSettingsCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     pair.forEach { theme ->
-                        val selected = coding.themeId == theme
+                        val selected = coding.customThemePrompt.isBlank() && coding.themeId == theme
                         Row(
                             modifier = Modifier
                                 .weight(1f)
@@ -2524,7 +2577,7 @@ private fun TypographyCodingGenerativeSettingsCard(
                                     color = if (selected) Color.White else Color(0x22FFFFFF),
                                     shape = RoundedCornerShape(10.dp),
                                 )
-                                .clickable { onChange(coding.copy(themeId = theme)) }
+                                .clickable { onChange(coding.copy(themeId = theme, customThemePrompt = "")) }
                                 .padding(horizontal = 9.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2562,8 +2615,8 @@ private fun TypographyCodingGenerativeSettingsCard(
             }
         }
 
-        // Intensitas Gerakan Kamera (Kalem / Normal / Heboh)
-        Text("Gerakan Kamera", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        // Intensitas Gerakan Kamera (Low / Medium / High)
+        Text("Intensitas Kamera", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             CodingCameraIntensity.entries.forEach { inten ->
                 StudioPillButton(
@@ -2575,26 +2628,30 @@ private fun TypographyCodingGenerativeSettingsCard(
             }
         }
 
-        // Partikel & Konfeti toggle
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Partikel & Konfeti", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                Text("Konfeti, hati, gelembung, kilau & katakana sesuai tema", color = Color(0x88FFFFFF), fontSize = 10.sp)
+        // Partikel & Konfeti (4 Level: None / Subtle / Moderate / High)
+        Text("Partikel & Konfeti", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            CodingParticleLevel.entries.forEach { lvl ->
+                StudioPillButton(
+                    text = lvl.label,
+                    selected = coding.particleLevel == lvl,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onChange(coding.copy(particleLevel = lvl)) },
+                )
             }
-            Switch(
-                checked = coding.particlesEnabled,
-                onCheckedChange = { onChange(coding.copy(particlesEnabled = it)) },
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color(0xFF0E0F12),
-                    checkedTrackColor = Color.White,
-                    uncheckedThumbColor = Color(0xAAFFFFFF),
-                    uncheckedTrackColor = Color(0x28FFFFFF),
-                ),
-            )
+        }
+
+        // Mode Render (Draft cepat vs Final 1080p)
+        Text("Mode Render", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            CodingRenderMode.entries.forEach { mode ->
+                StudioPillButton(
+                    text = "${mode.label} (${mode.shortSide}p)",
+                    selected = coding.renderMode == mode,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onChange(coding.copy(renderMode = mode)) },
+                )
+            }
         }
 
         // Sinkronisasi Beat
