@@ -124,7 +124,10 @@ object FloatingLyricsController {
     private var lyricsJob: Job? = null
     private var lyricsJobKey: String? = null
     private var coverBmp: Bitmap? = null
-    private var glassTintColor: Int = Color.rgb(94, 104, 120)
+    private var targetBubbleColor: Int = Color.rgb(86, 94, 126)
+    private var curColorR = 86f
+    private var curColorG = 94f
+    private var curColorB = 126f
     private var coverJob: Job? = null
 
     // Lyric display & smooth transition scalars
@@ -134,7 +137,6 @@ object FloatingLyricsController {
     private var currentFillChars = 0f
     private var lineSlide = 0f
     private var smoothScrollX = 0f
-    private var smoothBoxW = 0f
 
     // Interactive state
     private var dragging = false
@@ -326,7 +328,7 @@ object FloatingLyricsController {
         val uri = item?.mediaMetadata?.artworkUri
         if (uri == null) {
             coverBmp = null
-            glassTintColor = Color.rgb(94, 104, 120)
+            targetBubbleColor = Color.rgb(86, 94, 126)
             bubbleView?.invalidate()
             return
         }
@@ -343,21 +345,27 @@ object FloatingLyricsController {
                 withContext(Dispatchers.Default) {
                     runCatching {
                         val pal = CoverPalette.of(b)
-                        blendFrostedSlate(pal.muted)
-                    }.getOrDefault(Color.rgb(94, 104, 120))
+                        pickBubbleColor(pal)
+                    }.getOrDefault(Color.rgb(86, 94, 126))
                 }
-            } ?: Color.rgb(94, 104, 120)
+            } ?: Color.rgb(86, 94, 126)
             coverBmp = bmp
-            glassTintColor = tinted
+            targetBubbleColor = tinted
             bubbleView?.invalidate()
         }
     }
 
-    private fun blendFrostedSlate(color: Int): Int {
-        val r = (Color.red(color) * 0.22f + 96f * 0.78f).toInt().coerceIn(68, 128)
-        val g = (Color.green(color) * 0.22f + 106f * 0.78f).toInt().coerceIn(76, 136)
-        val b = (Color.blue(color) * 0.26f + 122f * 0.74f).toInt().coerceIn(90, 154)
-        return Color.rgb(r, g, b)
+    private fun pickBubbleColor(pal: CoverPalette): Int {
+        val hsv = FloatArray(3)
+        // Prefer muted/dominant softened with vibrant hint so bright covers yield airy pastel-blue
+        // (e.g. Wide Awake) and dark/rich covers yield refined slate-indigo (e.g. Harleys in Hawaii).
+        val dom = pal.dominant
+        Color.colorToHSV(dom, hsv)
+        val base: Int = if (hsv[1] < 0.14f && hsv[2] > 0.75f) (pal.lightVibrant ?: pal.vibrant ?: pal.muted) else if (hsv[2] < 0.22f) pal.muted else dom
+        Color.colorToHSV(base, hsv)
+        hsv[1] = hsv[1].coerceIn(0.18f, 0.56f)
+        hsv[2] = hsv[2].coerceIn(0.46f, 0.78f)
+        return Color.HSVToColor(hsv)
     }
 
     private fun shouldShow(): Boolean {
@@ -413,11 +421,11 @@ object FloatingLyricsController {
     private fun dp(v: Float): Float = v * density
 
     private fun maxWindowWidthPx(): Int =
-        min((screenW * 0.78f).toInt(), dp(306f).toInt()).coerceAtLeast(dp(240f).toInt())
+        min((screenW * 0.92f).toInt(), dp(336f).toInt()).coerceAtLeast(dp(272f).toInt())
 
-    private fun fullWindowHeightPx(): Int = dp(104f).toInt()
+    private fun fullWindowHeightPx(): Int = dp(112f).toInt()
 
-    private fun edgeMarginPx(): Float = dp(6f)
+    private fun edgeMarginPx(): Float = dp(8f)
 
     private fun computeDockedX(winW: Int): Float =
         if (dockRight) (screenW - winW - edgeMarginPx()).coerceAtLeast(0f) else edgeMarginPx()
@@ -443,7 +451,6 @@ object FloatingLyricsController {
         entryAlpha = 0f
         expandProgress = 0f
         closingOut = false
-        smoothBoxW = w * 0.74f
         titleIntroUntil = SystemClock.uptimeMillis() + TITLE_INTRO_MS
 
         val params = WindowManager.LayoutParams(
@@ -626,6 +633,12 @@ object FloatingLyricsController {
             lineSlide *= exp(-13f * dt)
             if (lineSlide < 0.002f) lineSlide = 0f
         }
+
+        // Smooth bubble color cross-fade on track changes
+        val kCol = 1f - exp(-7.5f * dt)
+        curColorR += (Color.red(targetBubbleColor) - curColorR) * kCol
+        curColorG += (Color.green(targetBubbleColor) - curColorG) * kCol
+        curColorB += (Color.blue(targetBubbleColor) - curColorB) * kCol
 
         if (!dragging) {
             val kPos = 1f - exp(-16f * dt)
@@ -864,7 +877,7 @@ object FloatingLyricsController {
         return String.format("%d:%02d", m, s)
     }
 
-    // ---- Custom 60fps Canvas View: Adaptive Frosted Bubble + Protruding Circular Cover -----------
+    // ---- Custom 60fps Canvas View: Speech Bubble + Play/Pause Wing + Circular Ring Cover ---------
 
     private class FloatingBubbleView(ctx: Context) : View(ctx) {
         val avatarHitRect = RectF()
@@ -874,6 +887,17 @@ object FloatingLyricsController {
         private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         private val boxPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         private val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        private val ringTrackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+        }
+        private val ringProgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+        }
+        private val avatarRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+        }
         private val fadeMaskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
         }
@@ -894,15 +918,19 @@ object FloatingLyricsController {
             isSubpixelText = true
         }
         private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
             style = Paint.Style.FILL
         }
 
         private val boxRect = RectF()
+        private val wingRect = RectF()
         private val avatarRect = RectF()
+        private val ringRect = RectF()
         private val barTrackRect = RectF()
         private val barFillRect = RectF()
         private val avatarPath = Path()
+        private val bubbleRectPath = Path()
+        private val bubbleTailPath = Path()
+        private val bubbleUnionPath = Path()
         private val triPath = Path()
         private val srcRect = Rect()
 
@@ -919,117 +947,175 @@ object FloatingLyricsController {
             if (masterAlpha < 0.01f) return
 
             val now = SystemClock.uptimeMillis()
-            val avatarD = dp(55f)
+            val posMs = currentInterpolatedPosMs(now)
+            val progressFrac = if (durationMs > 0L) (posMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+
+            // Exact reference geometry (matched to 1000920450.mp4)
+            val avatarD = dp(56f)
             val avatarR = avatarD * 0.5f
-            val boxH = dp(48f)
-            val cornerR = dp(14f)
+            val boxH = dp(54f)
+            val cornerR = dp(24f)
             val padSide = dp(4f)
-            val avatarCy = dp(34f)
+            val avatarCy = dp(32f)
             val boxTop = avatarCy - boxH * 0.5f
+            val boxBottom = boxTop + boxH
+            val wingMax = dp(44f)
+            val gap = dp(11f)
+            val tailProtrude = dp(7.5f)
 
             val exp = expandProgress.coerceIn(0f, 1f)
             val ctrl = controlsProgress.coerceIn(0f, 1f)
+            val wingExtra = wingMax * ctrl
             val avatarCx = if (dockRight) wf - padSide - avatarR else padSide + avatarR
 
-            activeUnsungPaint.textSize = dp(13.2f)
-            activeSungPaint.textSize = dp(13.2f)
-            nextPaint.textSize = dp(11.3f)
+            // Current dynamic album-art color + adaptive dark/light ink contrast
+            val rCol = curColorR.roundToInt().coerceIn(0, 255)
+            val gCol = curColorG.roundToInt().coerceIn(0, 255)
+            val bCol = curColorB.roundToInt().coerceIn(0, 255)
+            val lum = (0.299f * rCol + 0.587f * gCol + 0.114f * bCol) / 255f
+            val useDarkInk = lum > 0.53f
+            val inkR = if (useDarkInk) 16 else 255
+            val inkG = if (useDarkInk) 23 else 255
+            val inkB = if (useDarkInk) 32 else 255
 
-            // Compute adaptive target bubble width smoothly based on lyric length (matches Reference Video)
-            val maxAvailBoxW = wf - padSide * 2f - avatarR
-            val minBoxW = min(maxAvailBoxW, dp(164f))
-            val l1W = activeSungPaint.measureText(currentLineText)
-            val l2W = nextPaint.measureText(nextLineText)
-            val contentTargetW = max(l1W, l2W) + avatarR + dp(34f) + dp(36f) * ctrl
-            val desiredBoxW = if (controlsVisible) maxAvailBoxW else contentTargetW.coerceIn(minBoxW, maxAvailBoxW)
-            smoothBoxW += (desiredBoxW - smoothBoxW) * 0.14f
-
-            // 1. Draw Adaptive Frosted Translucent Slate-Glass Rounded Rectangle
-            if (exp > 0.03f) {
-                val curBoxW = dp(20f) + (smoothBoxW - dp(20f)) * exp
-                val leftX: Float
-                val rightX: Float
+            // 1. Expandable Play/Pause Wing Capsule extending from behind the circular album art
+            if (ctrl > 0.02f && exp > 0.20f) {
+                val wingA = (ctrl * exp * masterAlpha).coerceIn(0f, 1f)
+                val wingL: Float
+                val wingR: Float
                 if (dockRight) {
-                    rightX = avatarCx
-                    leftX = (rightX - curBoxW).coerceAtLeast(padSide)
+                    wingR = avatarCx + avatarR
+                    wingL = avatarCx - avatarR - wingExtra
                 } else {
-                    leftX = avatarCx
-                    rightX = (leftX + curBoxW).coerceAtMost(wf - padSide)
+                    wingL = avatarCx - avatarR
+                    wingR = avatarCx + avatarR + wingExtra
                 }
-                boxRect.set(leftX, boxTop, rightX, boxTop + boxH)
+                wingRect.set(wingL, avatarCy - avatarR, wingR, avatarCy + avatarR)
+                val wingCorner = dp(22f)
 
-                val effA = exp * masterAlpha
-
-                // Subtle soft elevation shadow
-                shadowPaint.color = Color.argb((46 * effA).toInt(), 0, 0, 0)
+                shadowPaint.color = Color.argb((42 * wingA).toInt(), 0, 0, 0)
                 canvas.drawRoundRect(
-                    boxRect.left,
-                    boxRect.top + dp(2f),
-                    boxRect.right,
-                    boxRect.bottom + dp(4f),
-                    cornerR,
-                    cornerR,
+                    wingRect.left,
+                    wingRect.top + dp(2f),
+                    wingRect.right,
+                    wingRect.bottom + dp(3.5f),
+                    wingCorner,
+                    wingCorner,
                     shadowPaint,
                 )
 
-                // Translucent frosted slate-gray glass body
-                boxPaint.color = Color.argb(
-                    (192 * effA).toInt().coerceIn(0, 198),
-                    Color.red(glassTintColor),
-                    Color.green(glassTintColor),
-                    Color.blue(glassTintColor),
-                )
-                canvas.drawRoundRect(boxRect, cornerR, cornerR, boxPaint)
+                boxPaint.color = Color.argb((232 * wingA).toInt().coerceIn(0, 238), rCol, gCol, bCol)
+                canvas.drawRoundRect(wingRect, wingCorner, wingCorner, boxPaint)
 
-                // Play/Pause inline control slot
-                val ctrlSlotW = dp(36f) * ctrl
-                val textLeft: Float
-                val textRight: Float
+                // Play/Pause icon centered in the extended wing
+                val btnCx = if (dockRight) {
+                    avatarCx - avatarR - wingExtra * 0.5f
+                } else {
+                    avatarCx + avatarR + wingExtra * 0.5f
+                }
+                val hitHalf = dp(24f)
+                playPauseHitRect.set(btnCx - hitHalf, boxTop - dp(4f), btnCx + hitHalf, boxBottom + dp(4f))
+
+                iconPaint.color = Color.argb((245 * wingA).toInt().coerceIn(0, 255), inkR, inkG, inkB)
+                if (isPlaying) {
+                    val bw = dp(3.8f)
+                    val bh = dp(13.5f)
+                    val barGap = dp(2.2f)
+                    canvas.drawRoundRect(btnCx - barGap - bw, avatarCy - bh * 0.5f, btnCx - barGap, avatarCy + bh * 0.5f, dp(1.8f), dp(1.8f), iconPaint)
+                    canvas.drawRoundRect(btnCx + barGap, avatarCy - bh * 0.5f, btnCx + barGap + bw, avatarCy + bh * 0.5f, dp(1.8f), dp(1.8f), iconPaint)
+                } else {
+                    val sz = dp(7.6f)
+                    triPath.reset()
+                    triPath.moveTo(btnCx - sz * 0.6f, avatarCy - sz)
+                    triPath.lineTo(btnCx + sz * 1.05f, avatarCy)
+                    triPath.lineTo(btnCx - sz * 0.6f, avatarCy + sz)
+                    triPath.close()
+                    canvas.drawPath(triPath, iconPaint)
+                }
+            } else {
+                playPauseHitRect.setEmpty()
+            }
+
+            // 2. Separate Speech Bubble with Smooth Curved Pointer Tail (constant width, slides smoothly with wing)
+            var bubbleLeftX = avatarCx - avatarR
+            var bubbleRightX = avatarCx + avatarR
+            if (exp > 0.03f) {
+                val fullBubbleW = (wf - padSide * 2f - avatarD - wingMax - gap).coerceAtLeast(dp(156f))
+                val curBubbleW = dp(38f) + (fullBubbleW - dp(38f)) * exp
+                val leftX: Float
+                val rightX: Float
                 if (dockRight) {
-                    textLeft = leftX + dp(13f)
-                    textRight = rightX - avatarR - dp(6f) - ctrlSlotW
+                    rightX = avatarCx - avatarR - wingExtra - gap
+                    leftX = (rightX - curBubbleW).coerceAtLeast(padSide)
                 } else {
-                    textLeft = leftX + avatarR + dp(6f) + ctrlSlotW
-                    textRight = rightX - dp(13f)
+                    leftX = avatarCx + avatarR + wingExtra + gap
+                    rightX = (leftX + curBubbleW).coerceAtMost(wf - padSide)
+                }
+                bubbleLeftX = leftX
+                bubbleRightX = rightX
+                boxRect.set(leftX, boxTop, rightX, boxBottom)
+
+                val effA = exp * masterAlpha
+
+                // Fuse rounded rectangle + smooth curved speech-bubble pointer tail into one seamless Path
+                bubbleRectPath.reset()
+                bubbleRectPath.addRoundRect(boxRect, cornerR, cornerR, Path.Direction.CW)
+
+                val tailCy = boxTop + boxH * 0.56f
+                val tailScale = ((exp - 0.15f) / 0.85f).coerceIn(0f, 1f)
+                val tipDist = tailProtrude * tailScale
+                bubbleTailPath.reset()
+                if (tipDist > 0.5f) {
+                    if (dockRight) {
+                        // Pointer tail points RIGHT toward avatar/wing
+                        bubbleTailPath.moveTo(rightX - dp(4f), tailCy - dp(8.5f))
+                        bubbleTailPath.quadTo(rightX + dp(1.5f), tailCy - dp(3f), rightX + tipDist, tailCy + dp(1.5f))
+                        bubbleTailPath.quadTo(rightX + dp(1.5f), tailCy + dp(5.5f), rightX - dp(6f), tailCy + dp(9.5f))
+                        bubbleTailPath.close()
+                    } else {
+                        // Pointer tail points LEFT toward avatar/wing
+                        bubbleTailPath.moveTo(leftX + dp(4f), tailCy - dp(8.5f))
+                        bubbleTailPath.quadTo(leftX - dp(1.5f), tailCy - dp(3f), leftX - tipDist, tailCy + dp(1.5f))
+                        bubbleTailPath.quadTo(leftX - dp(1.5f), tailCy + dp(5.5f), leftX + dp(6f), tailCy + dp(9.5f))
+                        bubbleTailPath.close()
+                    }
+                    bubbleUnionPath.reset()
+                    bubbleUnionPath.op(bubbleRectPath, bubbleTailPath, Path.Op.UNION)
+                } else {
+                    bubbleUnionPath.set(bubbleRectPath)
                 }
 
-                if (ctrl > 0.08f) {
-                    val btnCx = if (dockRight) {
-                        rightX - avatarR - dp(2f) - ctrlSlotW * 0.5f
-                    } else {
-                        leftX + avatarR + dp(2f) + ctrlSlotW * 0.5f
-                    }
-                    val hitHalf = dp(22f)
-                    playPauseHitRect.set(btnCx - hitHalf, boxTop - dp(4f), btnCx + hitHalf, boxTop + boxH + dp(4f))
-                    iconPaint.alpha = (245 * ctrl * effA).toInt().coerceIn(0, 255)
-                    if (isPlaying) {
-                        val bw = dp(3.4f)
-                        val bh = dp(12.5f)
-                        val gap = dp(4.2f)
-                        canvas.drawRoundRect(btnCx - gap - bw, avatarCy - bh * 0.5f, btnCx - gap, avatarCy + bh * 0.5f, dp(1.4f), dp(1.4f), iconPaint)
-                        canvas.drawRoundRect(btnCx + gap, avatarCy - bh * 0.5f, btnCx + gap + bw, avatarCy + bh * 0.5f, dp(1.4f), dp(1.4f), iconPaint)
-                    } else {
-                        val sz = dp(7.2f)
-                        triPath.reset()
-                        triPath.moveTo(btnCx - sz * 0.65f, avatarCy - sz)
-                        triPath.lineTo(btnCx + sz * 1.05f, avatarCy)
-                        triPath.lineTo(btnCx - sz * 0.65f, avatarCy + sz)
-                        triPath.close()
-                        canvas.drawPath(triPath, iconPaint)
-                    }
-                } else {
-                    playPauseHitRect.setEmpty()
-                }
+                // Subtle soft drop shadow matching the speech bubble + tail silhouette
+                canvas.save()
+                canvas.translate(0f, dp(2.5f))
+                shadowPaint.color = Color.argb((42 * effA).toInt(), 0, 0, 0)
+                canvas.drawPath(bubbleUnionPath, shadowPaint)
+                canvas.restore()
 
-                // 2. Draw 2-Line Lyrics with Bold/Regular Karaoke Highlight + Soft Edge Fade Mask
+                // Dynamic album-art frosted/matte speech bubble fill
+                boxPaint.color = Color.argb((232 * effA).toInt().coerceIn(0, 238), rCol, gCol, bCol)
+                canvas.drawPath(bubbleUnionPath, boxPaint)
+
+                // 3. Draw 2-Line Lyrics with Bold/Regular Karaoke Sweep + Soft Edge Fade Mask
+                val textLeft = leftX + dp(15f)
+                val textRight = rightX - dp(13f)
                 val textW = (textRight - textLeft).coerceAtLeast(0f)
+
+                activeUnsungPaint.textSize = dp(13.6f)
+                activeSungPaint.textSize = dp(13.6f)
+                nextPaint.textSize = dp(11.8f)
+
                 if (textW > dp(28f) && exp > 0.25f) {
                     val textAlpha = (((exp - 0.25f) / 0.75f) * masterAlpha).coerceIn(0f, 1f)
-                    val layer = canvas.saveLayer(textLeft, boxTop, textRight, boxTop + boxH, null)
+                    val layer = canvas.saveLayer(textLeft, boxTop, textRight, boxBottom, null)
 
                     val slideOffset = lineSlide * dp(13f)
-                    val line1Y = boxTop + dp(20.5f) + slideOffset
-                    val line2Y = boxTop + dp(37.5f) + slideOffset
+                    val line1Y = boxTop + dp(23f) + slideOffset
+                    val line2Y = boxTop + dp(41f) + slideOffset
+
+                    val sungAlpha = ((if (useDarkInk) 248 else 255) * textAlpha).toInt().coerceIn(0, 255)
+                    val unsungAlpha = ((if (useDarkInk) 128 else 158) * textAlpha).toInt().coerceIn(0, 255)
+                    val nextAlpha = ((if (useDarkInk) 122 else 154) * textAlpha).toInt().coerceIn(0, 255)
 
                     val line1 = currentLineText
                     if (line1.isNotEmpty()) {
@@ -1045,27 +1131,27 @@ object FloatingLyricsController {
                         smoothScrollX += (targetScroll - smoothScrollX) * 0.16f
                         val drawX = textLeft - smoothScrollX
 
-                        // Unsung upcoming words: Regular soft translucent white
-                        activeUnsungPaint.color = Color.argb((192 * textAlpha).toInt(), 245, 248, 255)
+                        // Unsung upcoming words: Regular muted adaptive ink
+                        activeUnsungPaint.color = Color.argb(unsungAlpha, inkR, inkG, inkB)
                         canvas.save()
-                        canvas.clipRect((drawX + fillPx).coerceAtLeast(textLeft), boxTop, textRight, boxTop + boxH)
+                        canvas.clipRect((drawX + fillPx).coerceAtLeast(textLeft), boxTop, textRight, boxBottom)
                         canvas.drawText(line1, drawX, line1Y, activeUnsungPaint)
                         canvas.restore()
 
-                        // Sung active words: Bold crisp pure white
+                        // Sung active words: Bold crisp adaptive ink
                         if (fillPx > 0.5f) {
-                            activeSungPaint.color = Color.argb((255 * textAlpha).toInt(), 255, 255, 255)
+                            activeSungPaint.color = Color.argb(sungAlpha, inkR, inkG, inkB)
                             canvas.save()
-                            canvas.clipRect(textLeft, boxTop, (drawX + fillPx).coerceAtMost(textRight), boxTop + boxH)
+                            canvas.clipRect(textLeft, boxTop, (drawX + fillPx).coerceAtMost(textRight), boxBottom)
                             canvas.drawText(line1, drawX, line1Y, activeSungPaint)
                             canvas.restore()
                         }
                     }
 
-                    // Line 2: Upcoming next lyric preview (soft edge fade, no harsh `...`)
+                    // Line 2: Upcoming lyric preview (soft edge fade, no harsh `...`)
                     val line2 = nextLineText
                     if (line2.isNotEmpty()) {
-                        nextPaint.color = Color.argb((178 * textAlpha).toInt(), 234, 240, 248)
+                        nextPaint.color = Color.argb(nextAlpha, inkR, inkG, inkB)
                         canvas.drawText(line2, textLeft, line2Y, nextPaint)
                     }
 
@@ -1079,21 +1165,21 @@ object FloatingLyricsController {
                             textRight,
                             0f,
                             intArrayOf(Color.TRANSPARENT, Color.BLACK, Color.BLACK, Color.TRANSPARENT),
-                            floatArrayOf(0f, fadeFrac * 0.55f, 1f - fadeFrac, 1f),
+                            floatArrayOf(0f, fadeFrac * 0.45f, 1f - fadeFrac, 1f),
                             Shader.TileMode.CLAMP,
                         )
                     }
                     fadeMaskPaint.shader = cachedMaskShader
-                    canvas.drawRect(textLeft, boxTop, textRight, boxTop + boxH, fadeMaskPaint)
+                    canvas.drawRect(textLeft, boxTop, textRight, boxBottom, fadeMaskPaint)
                     fadeMaskPaint.shader = null
                     canvas.restoreToCount(layer)
                 }
             }
 
-            // 3. Draw Protruding Circular Album Art Head (tap opens VALORA)
+            // 4. Circular Album Art Head + Inset White Circular Progress Ring (tap opens VALORA)
             avatarRect.set(avatarCx - avatarR, avatarCy - avatarR, avatarCx + avatarR, avatarCy + avatarR)
             avatarHitRect.set(avatarRect)
-            shadowPaint.color = Color.argb((95 * masterAlpha).toInt(), 0, 0, 0)
+            shadowPaint.color = Color.argb((88 * masterAlpha).toInt(), 0, 0, 0)
             canvas.drawCircle(avatarCx, avatarCy + dp(2f), avatarR + dp(0.5f), shadowPaint)
 
             canvas.save()
@@ -1106,43 +1192,68 @@ object FloatingLyricsController {
                 srcRect.set(0, 0, bmp.width, bmp.height)
                 canvas.drawBitmap(bmp, srcRect, avatarRect, bmpPaint)
             } else {
-                boxPaint.color = Color.argb((255 * masterAlpha).toInt(), 54, 62, 78)
+                boxPaint.color = Color.argb((255 * masterAlpha).toInt(), rCol, gCol, bCol)
                 canvas.drawCircle(avatarCx, avatarCy, avatarR, boxPaint)
                 activeSungPaint.textSize = dp(18f)
-                activeSungPaint.color = Color.argb((255 * masterAlpha).toInt(), 255, 255, 255)
+                activeSungPaint.color = Color.argb((255 * masterAlpha).toInt(), inkR, inkG, inkB)
                 val noteW = activeSungPaint.measureText("♪")
                 canvas.drawText("♪", avatarCx - noteW * 0.5f, avatarCy + dp(6f), activeSungPaint)
             }
             canvas.restore()
 
-            // 4. Interactive Seekable Progress Bar & Timestamps when tapped
-            if (ctrl > 0.05f && exp > 0.5f) {
-                val barY = avatarCy + avatarR + dp(8f)
-                val barLeft = padSide + dp(10f)
-                val barRight = wf - padSide - dp(10f)
-                val barH = dp(3f)
+            // Subtle outer rim so bright covers stay crisp on bright wallpapers
+            avatarRimPaint.strokeWidth = dp(0.9f)
+            avatarRimPaint.color = Color.argb((54 * masterAlpha).toInt(), 0, 0, 0)
+            canvas.drawCircle(avatarCx, avatarCy, avatarR - dp(0.45f), avatarRimPaint)
+
+            // Inset crisp white circular progress ring (visible when collapsed & while dragging, unwinds on expand)
+            val ringAlpha = ((1f - ctrl) * masterAlpha).coerceIn(0f, 1f)
+            if (ringAlpha > 0.02f) {
+                val ringInset = dp(4.2f)
+                ringRect.set(
+                    avatarCx - avatarR + ringInset,
+                    avatarCy - avatarR + ringInset,
+                    avatarCx + avatarR - ringInset,
+                    avatarCy + avatarR - ringInset,
+                )
+                ringTrackPaint.strokeWidth = dp(2.3f)
+                ringTrackPaint.color = Color.argb((74 * ringAlpha).toInt(), 255, 255, 255)
+                canvas.drawArc(ringRect, 0f, 360f, false, ringTrackPaint)
+
+                ringProgPaint.strokeWidth = dp(2.5f)
+                ringProgPaint.color = Color.argb((248 * ringAlpha).toInt(), 255, 255, 255)
+                canvas.drawArc(ringRect, -90f, 360f * progressFrac, false, ringProgPaint)
+            }
+
+            // 5. Full-Width Sleek Horizontal Seekbar & Timestamps Underneath (matches frame_01.png)
+            if (ctrl > 0.04f && exp > 0.45f) {
                 val a = (ctrl * exp * masterAlpha).coerceIn(0f, 1f)
-                val posMs = currentInterpolatedPosMs(now)
-                val frac = if (durationMs > 0L) (posMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+                val barLeft = min(avatarCx - avatarR, bubbleLeftX)
+                val barRight = max(avatarCx + avatarR, bubbleRightX)
+                val barY = boxBottom + dp(14f)
+                val barH = dp(4.5f)
+                val barR = barH * 0.5f
 
-                seekHitRect.set(barLeft - dp(8f), barY - dp(12f), barRight + dp(8f), barY + dp(22f))
+                seekHitRect.set(barLeft - dp(8f), barY - dp(12f), barRight + dp(8f), barY + dp(24f))
 
-                boxPaint.color = Color.argb((125 * a).toInt(), 255, 255, 255)
+                // Translucent track + pure white filled bar (sleek pill, no bulky knob)
+                boxPaint.color = Color.argb((105 * a).toInt(), 255, 255, 255)
                 barTrackRect.set(barLeft, barY, barRight, barY + barH)
-                canvas.drawRoundRect(barTrackRect, barH, barH, boxPaint)
+                canvas.drawRoundRect(barTrackRect, barR, barR, boxPaint)
 
-                val fillX = barLeft + (barRight - barLeft) * frac
-                boxPaint.color = Color.argb((245 * a).toInt(), 255, 255, 255)
-                barFillRect.set(barLeft, barY, fillX, barY + barH)
-                canvas.drawRoundRect(barFillRect, barH, barH, boxPaint)
-                canvas.drawCircle(fillX, barY + barH * 0.5f, dp(4.2f) * a, boxPaint)
+                val fillX = barLeft + (barRight - barLeft) * progressFrac
+                if (fillX > barLeft + barH) {
+                    boxPaint.color = Color.argb((252 * a).toInt(), 255, 255, 255)
+                    barFillRect.set(barLeft, barY, fillX, barY + barH)
+                    canvas.drawRoundRect(barFillRect, barR, barR, boxPaint)
+                }
 
-                timePaint.textSize = dp(10.5f)
-                timePaint.color = Color.argb((230 * a).toInt(), 255, 255, 255)
-                timePaint.setShadowLayer(dp(2f), 0f, dp(1f), Color.argb((155 * a).toInt(), 0, 0, 0))
+                timePaint.textSize = dp(12f)
+                timePaint.color = Color.argb((242 * a).toInt(), 255, 255, 255)
+                timePaint.setShadowLayer(dp(2.5f), 0f, dp(1f), Color.argb((165 * a).toInt(), 0, 0, 0))
                 val curStr = formatTime(posMs)
                 val totStr = formatTime(durationMs)
-                val textY = barY + barH + dp(13f)
+                val textY = barY + barH + dp(17f)
                 canvas.drawText(curStr, barLeft, textY, timePaint)
                 val totW = timePaint.measureText(totStr)
                 canvas.drawText(totStr, barRight - totW, textY, timePaint)
