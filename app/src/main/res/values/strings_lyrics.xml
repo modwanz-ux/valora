@@ -134,4 +134,12 @@
     <string name="lyrics_enable_binilyrics">BiniLyrics</string>
     <string name="lyrics_enable_lrcred">lrc.red</string>
     <string name="lyrics_enable_unison">Unison</string>
+    <string name="lyrics_floating_title">Floating Lyrics</string>
+    <string name="lyrics_floating_on">Aktif</string>
+    <string name="lyrics_floating_off">Nonaktif</string>
+    <string name="lyrics_floating_close">Tutup</string>
+    <string name="lyrics_floating_dont_show">Jangan tampilkan lagi</string>
+    <string name="lyrics_floating_enabled_toast">Floating Lyrics aktif saat keluar dari VALORA</string>
+    <string name="lyrics_floating_disabled_toast">Floating Lyrics dimatikan. Kamu bisa mengaktifkannya kembali di menu pemutar.</string>
+    <string name="lyrics_floating_permission_toast">Izinkan VALORA tampil di atas aplikasi lain untuk Floating Lyrics</string>
 </resources>

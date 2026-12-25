@@ -398,6 +398,8 @@ data class MusicVideoConfig(
     val username: String = "",
     val showVerifiedBadge: Boolean = true,
     val showAppleLyrics: Boolean = true,
+    val showFloatingLyrics: Boolean = false,
+    val floatingLyricsDockRight: Boolean = false,
     val textSide: VideoTextSide = VideoTextSide.RIGHT,
     val font: StudioFont = StudioFont.JAKARTA,
     val lyricAnimationId: String = LyricAnimations.default.id,

@@ -37,7 +37,7 @@ class PlayerMenuModelTest {
             PlayerMenuState.SONG_ROWS,
         )
         assertEquals(
-            listOf(PlayerMenuEntry.EQUALIZER, PlayerMenuEntry.STYLE, PlayerMenuEntry.TEMPO, PlayerMenuEntry.AMBIENT, PlayerMenuEntry.SYSTEM_EQ),
+            listOf(PlayerMenuEntry.EQUALIZER, PlayerMenuEntry.STYLE, PlayerMenuEntry.TEMPO, PlayerMenuEntry.AMBIENT, PlayerMenuEntry.FLOATING_LYRICS),
             PlayerMenuState.SOUND_ROWS,
         )
         assertEquals(listOf(PlayerMenuEntry.MORE), PlayerMenuState.LAST_ROW)
@@ -45,7 +45,7 @@ class PlayerMenuModelTest {
 
     @Test
     fun everyActionIdTheOldGridPlacedItselfIsStillKnown() {
-        for (id in listOf("sleep_timer", "tempo", "equalizer", "sound_style", "system_equalizer", "ambient", "poster", "share_song_card", "share_video")) {
+        for (id in listOf("sleep_timer", "tempo", "equalizer", "sound_style", "floating_lyrics", "ambient", "poster", "share_song_card", "share_video")) {
             assertTrue(id, id in PlayerMenuKnownActions)
         }
     }

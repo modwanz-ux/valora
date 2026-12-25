@@ -23,6 +23,7 @@ object LyricsFeature : Feature {
     override fun onAppStart(context: Context, graph: AppGraph) {
         PlayerSlots.lyrics = { player, modifier -> LyricsPanel(player, modifier) }
         PlayerSlots.lyricLine = { player, onOpen, modifier -> SmallLyricLine(player, onOpen, modifier) }
+        FloatingLyricsController.start(context, graph)
     }
 
     /** Gives the lock screen and the Dynamic Island the service's player inside the app process. */

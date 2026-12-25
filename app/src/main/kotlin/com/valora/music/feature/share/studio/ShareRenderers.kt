@@ -448,6 +448,7 @@ object ShareRenderers {
         // Lightweight bounded StaticLayout cache (eliminates per-frame text layout allocation jank)
         private val lyricsEngine = StudioLyricsEngine()
         private val codingRenderer = TypographyCodingRenderer()
+        private val floatingLyricsRenderer = FloatingLyricsVideoRenderer()
         private val lyricLayoutCache = object : LinkedHashMap<String, StaticLayout>(32, 0.75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, StaticLayout>?): Boolean = size > 24
         }
@@ -576,6 +577,22 @@ object ShareRenderers {
                         syncedLines = syncedLines,
                         coverBmp = coverBmp,
                     )
+                    if (config.showFloatingLyrics) {
+                        floatingLyricsRenderer.draw(
+                            canvas = canvas,
+                            w = w,
+                            h = h,
+                            tMs = tMs,
+                            config = config,
+                            title = title,
+                            artist = artist,
+                            songDurationMs = songDurationMs,
+                            syncedLines = syncedLines,
+                            coverBmp = coverBmp,
+                            uiBold = uiBold,
+                            uiMed = uiMed,
+                        )
+                    }
                     return
                 }
 
@@ -594,6 +611,22 @@ object ShareRenderers {
                     vfxRenderer.applyLayers(canvas, buf, w, h, tSec, config.vfxLayers)
                     // Pass 2: Render razor-sharp foreground title, artist & lyrics above visual effects
                     drawForegroundTypography(canvas, w, h, tMs)
+                }
+                if (config.showFloatingLyrics) {
+                    floatingLyricsRenderer.draw(
+                        canvas = canvas,
+                        w = w,
+                        h = h,
+                        tMs = tMs,
+                        config = config,
+                        title = title,
+                        artist = artist,
+                        songDurationMs = songDurationMs,
+                        syncedLines = syncedLines,
+                        coverBmp = coverBmp,
+                        uiBold = uiBold,
+                        uiMed = uiMed,
+                    )
                 }
             }
         }

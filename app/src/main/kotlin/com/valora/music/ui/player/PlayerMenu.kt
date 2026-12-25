@@ -36,7 +36,11 @@ import com.valora.music.feature.menus.MenuHeader
 import com.valora.music.feature.menus.MenuHeart
 import com.valora.music.feature.playback.PlaybackDialogs
 import com.valora.music.feature.playlists.AddToPlaylistDialog
+import com.valora.music.feature.lockscreen.OverlayPermission
+import com.valora.music.feature.lyrics.FloatingLyricsController
+import com.valora.music.feature.lyrics.LyricsPrefs
 import com.valora.music.feature.sound.SoundPrefs
+import kotlinx.coroutines.launch
 import com.valora.music.feature.sound.eq.EqActive
 import com.valora.music.feature.sound.eq.EqStore
 import com.valora.music.playback.PlaybackHub
@@ -250,12 +254,32 @@ private fun PlayerMenu(
                 }
                 PlayerMenuEntry.AMBIENT ->
                     action("ambient")?.let { a -> ActionRow(a, menuIcon(PlayerMenuEntry.AMBIENT), ctx, onDismiss) }
-                else ->
-                    AuMenuItem(stringResource(R.string.sound_action_system_eq), onClick = {
-                        onDismiss()
-                        val a = action("system_equalizer")
-                        if (a != null) runCatching { a.onClick(ctx) } else openSystemEqualizerPanel(context, player)
-                    }, icon = menuIcon(PlayerMenuEntry.SYSTEM_EQ))
+                else -> {
+                    val floatingOn by ctx.graph.prefs.state(LyricsPrefs.FloatingLyrics)
+                    val statusText = stringResource(if (floatingOn) R.string.lyrics_floating_on else R.string.lyrics_floating_off)
+                    AuMenuItem(
+                        stringResource(R.string.lyrics_floating_title),
+                        onClick = {
+                            onDismiss()
+                            val next = !floatingOn
+                            if (next && !OverlayPermission.granted(context)) {
+                                scope.launch { ctx.graph.prefs.set(LyricsPrefs.FloatingLyrics, true) }
+                                Toasts.show(context.getString(R.string.lyrics_floating_permission_toast))
+                                OverlayPermission.open(context)
+                            } else {
+                                scope.launch { ctx.graph.prefs.set(LyricsPrefs.FloatingLyrics, next) }
+                                if (next) {
+                                    FloatingLyricsController.onUserEnabled()
+                                    Toasts.show(context.getString(R.string.lyrics_floating_enabled_toast))
+                                } else {
+                                    FloatingLyricsController.onUserDisabled()
+                                }
+                            }
+                        },
+                        icon = menuIcon(PlayerMenuEntry.FLOATING_LYRICS),
+                        trailing = { MenuValue(statusText) },
+                    )
+                }
             }
         }
 
@@ -332,14 +356,3 @@ private fun rememberTimerLeft(): String? {
     }
 }
 
-/** Opens the phone's own equalizer panel for the app's audio session; does nothing when the phone has none. */
-internal fun openSystemEqualizerPanel(context: android.content.Context, player: PlayerConnection) {
-    val session = player.controller?.sessionExtras?.getInt("audio_session_id", 0) ?: 0
-    val intent =
-        Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL)
-            .putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
-            .putExtra(AudioEffect.EXTRA_AUDIO_SESSION, session)
-            .putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    runCatching { if (intent.resolveActivity(context.packageManager) != null) context.startActivity(intent) }
-}

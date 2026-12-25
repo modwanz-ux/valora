@@ -61,14 +61,5 @@ object SoundFeature : Feature {
                 },
                 onClick = { PlaybackDialogs.open = PlaybackDialogs.Kind.STYLE },
             ),
-            PlayerAction(
-                id = "system_equalizer",
-                icon = PlaybackIcons.SystemEq,
-                label = R.string.sound_action_system_eq,
-                onClick = { ctx ->
-                    // does nothing harmful when there is no panel; says so
-                    if (!ctx.player.openSystemEqualizer(ctx.context)) PlaybackHub.message(ctx.context.getString(R.string.playback_msg_no_system_eq))
-                },
-            ),
         )
 }

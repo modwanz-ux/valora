@@ -1769,6 +1769,39 @@ fun MusicToVideoDialog(
                         }
                     }
 
+                    // FLOATING LYRICS OVERLAY (terintegrasi di preview & export MP4)
+                    StudioSectionCard("FLOATING LYRICS") {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            StudioPillButton("Aktif", config.showFloatingLyrics, Modifier.weight(1f)) {
+                                config = config.copy(showFloatingLyrics = true)
+                            }
+                            StudioPillButton("Nonaktif", !config.showFloatingLyrics, Modifier.weight(1f)) {
+                                config = config.copy(showFloatingLyrics = false)
+                            }
+                        }
+                        if (config.showFloatingLyrics) {
+                            Spacer(Modifier.height(8.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                StudioPillButton("Kapsul Kiri", !config.floatingLyricsDockRight, Modifier.weight(1f)) {
+                                    config = config.copy(floatingLyricsDockRight = false)
+                                }
+                                StudioPillButton("Kapsul Kanan", config.floatingLyricsDockRight, Modifier.weight(1f)) {
+                                    config = config.copy(floatingLyricsDockRight = true)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            if (config.showFloatingLyrics) {
+                                "Menampilkan kapsul Floating Lyrics melayang dengan sampul bulat, highlight karaoke, dan progress bar di preview & hasil MP4."
+                            } else {
+                                "Aktifkan untuk menambahkan kapsul Floating Lyrics melayang yang sinkron dengan audio ke dalam video."
+                            },
+                            color = Color(0x80FFFFFF),
+                            fontSize = 12.sp,
+                        )
+                    }
+
                     // BADGE ARTIS (CENTANG BIRU)
                     StudioSectionCard("BADGE CENTANG BIRU") {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

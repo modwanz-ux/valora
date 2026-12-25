@@ -35,6 +35,11 @@ object LyricsPrefs {
     /** "Lyrics on lock screen". */
     val LockScreen = Pref.bool("lyrics_lock_screen", false)
 
+    /** System-wide Floating Lyrics overlay bubble. */
+    val FloatingLyrics = Pref.bool("lyrics_floating_enabled", false)
+    val FloatingLyricsDockRight = Pref.bool("lyrics_floating_dock_right", false)
+    val FloatingLyricsYFrac = Pref.float("lyrics_floating_y_frac", 0.30f)
+
     // romanization (16.14)
     val RomanMain = Pref.bool("lyrics_roman_as_main", false)
     val RomanPerLine = Pref.bool("lyrics_roman_line_by_line", false)
