@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.Application
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -31,7 +32,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
-import android.widget.Toast
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import coil3.SingletonImageLoader
@@ -40,6 +40,7 @@ import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
 import com.valora.music.AppGraph
+import com.valora.music.MainActivity
 import com.valora.music.R
 import com.valora.music.feature.island.CoverPalette
 import com.valora.music.feature.lockscreen.LockScreenActivity
@@ -59,26 +60,31 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * System-wide Floating Lyrics overlay for VALORA (Reference-accurate v3).
+ * Full System Rebuild — Floating Lyrics Engine for VALORA (v4).
  *
- * Visual & behavioral fidelity matching Reference Video 2:
- * - Compact translucent frosted slate-glass rounded rectangle (`cornerR = 12dp`, ~72% screen width)
- *   with soft shadow and NO harsh outer border.
- * - Circular album art head (`56dp`) taller than the lyrics box (`48dp`), protruding cleanly
- *   above/below and overlapping the docked edge (LEFT or RIGHT).
- * - Dual-weight karaoke highlight: sung words render in **Bold Pure White (`#FFFFFFFF`)**,
- *   upcoming words in **Regular Soft White (`#B8FFFFFF`)**, with smooth horizontal marquee
- *   and soft left/right alpha edge-fade masks (zero abrupt clipping or `...`).
- * - Smooth vertical slide + fade transition when advancing to the next lyric line.
- * - Tap capsule to toggle inline Play/Pause control + interactive seekable progress bar
- *   (`0:18 ━━━●── 3:05`, auto-hides after 3.8s).
- * - Dragging collapses the box into the circular album art avatar and reveals two bottom
- *   dismiss chips ("Tutup" & "Jangan tampilkan lagi") with red hover highlight & haptics.
+ * Replicates the reference Floating Lyrics experience end-to-end:
+ * - Smooth reveal animation when leaving VALORA: circular album art appears, then the frosted
+ *   slate-glass horizontal bubble smoothly expands outward from it.
+ * - Brief Title + Artist intro (~1.3s) on initial appear or track change, then transitions
+ *   smoothly into live 2-line synced lyrics.
+ * - Adaptive bubble width (`smoothBoxW`) that smoothly expands/contracts with lyric length
+ *   (no abrupt jumps, no clipping, no `...` truncation).
+ * - Dual-weight karaoke highlight (**Bold Pure White** sung vs **Regular Soft White** unsung)
+ *   with smooth horizontal marquee and soft left/right edge-fade alpha mask.
+ * - Tap circular album art -> returns directly to VALORA Now Playing.
+ * - Tap lyrics bubble -> reveals inline Play/Pause + interactive seekable progress bar
+ *   (`0:18 ━━●── 3:05`, auto-hides after 3.8s).
+ * - Drag anywhere -> collapses bubble into the circular avatar, reveals bottom dismiss pills
+ *   (`✕ Tutup` & `✕ Jangan tampilkan lagi`) with crisp white hover highlight & haptics;
+ *   dropping on `Jangan tampilkan lagi` disables the pref and shows a sleek bottom notice banner.
+ * - Zero memory leaks, single-instance lifecycle, 60fps Choreographer loop only while visible.
  */
 @SuppressLint("StaticFieldLeak")
 object FloatingLyricsController {
     private const val TAG = "ValoraFloatingLyrics"
     private const val CONTROLS_AUTO_HIDE_MS = 3800L
+    private const val TITLE_INTRO_MS = 1350L
+    private const val NOTICE_BANNER_MS = 3200L
 
     private lateinit var app: Context
     private lateinit var graph: AppGraph
@@ -94,16 +100,15 @@ object FloatingLyricsController {
     private var navBarH = 96
     private var touchSlop = 24f
 
-    // App foreground tracking (hide inside VALORA, show over Home/other apps)
     private var foregroundCount = 0
 
-    // Feature preferences & session state
+    // Persistent preferences & session state
     private var enabledPref = false
     private var dockRight = true
     private var yFrac = 0.34f
     private var dismissedForMediaId: String? = null
 
-    // Live player & lyrics state
+    // Live Media3 Player & Lyrics state
     private var player: Player? = null
     private var currentMediaId: String? = null
     private var trackTitle = ""
@@ -113,32 +118,35 @@ object FloatingLyricsController {
     private var basePosUptime = 0L
     private var durationMs = 0L
     private var playbackSpeed = 1f
+    private var titleIntroUntil = 0L
 
     private var lyrics: SongLyrics? = null
     private var lyricsJob: Job? = null
     private var lyricsJobKey: String? = null
     private var coverBmp: Bitmap? = null
-    // Frosted translucent slate-glass base (matching Reference Video 2)
-    private var glassTintColor: Int = Color.rgb(92, 102, 118)
+    private var glassTintColor: Int = Color.rgb(94, 104, 120)
     private var coverJob: Job? = null
 
-    // Lyric display & transition state
+    // Lyric display & smooth transition scalars
     private var currentLineIdx = -1
     private var currentLineText = ""
     private var nextLineText = ""
     private var currentFillChars = 0f
-    private var lineSlide = 0f // 1f -> 0f smooth spring on line change
+    private var lineSlide = 0f
     private var smoothScrollX = 0f
+    private var smoothBoxW = 0f
 
-    // Interactive states
+    // Interactive state
     private var dragging = false
     private var seekingBar = false
     private var controlsVisible = false
     private var controlsHideAt = 0L
     private var hoverDismissMode = 0 // 0 = none, 1 = close, 2 = dont_show_again
 
-    // Smooth animation scalars (60fps Choreographer)
-    private var expandProgress = 1f
+    // Smooth entry/exit & expand animations (60fps Choreographer)
+    private var entryAlpha = 0f
+    private var closingOut = false
+    private var expandProgress = 0f
     private var controlsProgress = 0f
     private var lastFrameUptime = 0L
     private var animRunning = false
@@ -148,14 +156,16 @@ object FloatingLyricsController {
     private var bubbleParams: WindowManager.LayoutParams? = null
     private var dismissView: DismissZoneView? = null
     private var dismissParams: WindowManager.LayoutParams? = null
+    private var noticeView: NoticeBannerView? = null
+    private var noticeHideRunnable: Runnable? = null
 
-    // Window geometry in px
+    // Window position in px
     private var winX = 0f
     private var winY = 0f
     private var targetWinX = 0f
     private var targetWinY = 0f
 
-    // Touch drag tracking
+    // Touch drag state
     private var downRawX = 0f
     private var downRawY = 0f
     private var dragMoved = false
@@ -193,7 +203,7 @@ object FloatingLyricsController {
                         val wasEnabled = enabledPref
                         enabledPref = tuple.first
                         dockRight = tuple.second
-                        yFrac = tuple.third.coerceIn(0.10f, 0.78f)
+                        yFrac = tuple.third.coerceIn(0.08f, 0.78f)
                         if (enabledPref && !wasEnabled) {
                             dismissedForMediaId = null
                         }
@@ -214,7 +224,7 @@ object FloatingLyricsController {
 
     fun onUserDisabled() {
         main.post {
-            safe { removeAllWindows() }
+            safe { beginSmoothClose() }
         }
     }
 
@@ -222,14 +232,14 @@ object FloatingLyricsController {
         override fun onActivityStarted(activity: Activity) {
             if (activity is LockScreenActivity) return
             foregroundCount++
-            safe { removeAllWindows() }
+            safe { removeAllWindowsImmediate() }
         }
 
         override fun onActivityStopped(activity: Activity) {
             if (activity is LockScreenActivity) return
             foregroundCount = (foregroundCount - 1).coerceAtLeast(0)
             if (foregroundCount == 0) {
-                main.postDelayed({ safe { evaluateVisibility() } }, 220L)
+                main.postDelayed({ safe { evaluateVisibility() } }, 180L)
             }
         }
 
@@ -251,7 +261,7 @@ object FloatingLyricsController {
         player = p
         p?.addListener(playerListener)
         if (p == null) {
-            removeAllWindows()
+            removeAllWindowsImmediate()
         } else {
             onPlayerUpdated(p)
         }
@@ -273,6 +283,7 @@ object FloatingLyricsController {
             currentFillChars = 0f
             lineSlide = 0f
             smoothScrollX = 0f
+            titleIntroUntil = SystemClock.uptimeMillis() + TITLE_INTRO_MS
             loadCover(item)
             observeLyrics(item)
         }
@@ -315,7 +326,7 @@ object FloatingLyricsController {
         val uri = item?.mediaMetadata?.artworkUri
         if (uri == null) {
             coverBmp = null
-            glassTintColor = Color.rgb(92, 102, 118)
+            glassTintColor = Color.rgb(94, 104, 120)
             bubbleView?.invalidate()
             return
         }
@@ -333,20 +344,19 @@ object FloatingLyricsController {
                     runCatching {
                         val pal = CoverPalette.of(b)
                         blendFrostedSlate(pal.muted)
-                    }.getOrDefault(Color.rgb(92, 102, 118))
+                    }.getOrDefault(Color.rgb(94, 104, 120))
                 }
-            } ?: Color.rgb(92, 102, 118)
+            } ?: Color.rgb(94, 104, 120)
             coverBmp = bmp
             glassTintColor = tinted
             bubbleView?.invalidate()
         }
     }
 
-    /** Soft translucent frosted slate-gray/blue glass matching Reference Video 2. */
     private fun blendFrostedSlate(color: Int): Int {
-        val r = (Color.red(color) * 0.24f + 92f * 0.76f).toInt().coerceIn(66, 126)
-        val g = (Color.green(color) * 0.24f + 102f * 0.76f).toInt().coerceIn(74, 134)
-        val b = (Color.blue(color) * 0.28f + 118f * 0.72f).toInt().coerceIn(88, 152)
+        val r = (Color.red(color) * 0.22f + 96f * 0.78f).toInt().coerceIn(68, 128)
+        val g = (Color.green(color) * 0.22f + 106f * 0.78f).toInt().coerceIn(76, 136)
+        val b = (Color.blue(color) * 0.26f + 122f * 0.74f).toInt().coerceIn(90, 154)
         return Color.rgb(r, g, b)
     }
 
@@ -361,11 +371,21 @@ object FloatingLyricsController {
 
     private fun evaluateVisibility() {
         if (shouldShow()) {
+            closingOut = false
             ensureBubbleWindow()
             startChoreographer()
-        } else {
-            removeAllWindows()
+        } else if (bubbleView != null) {
+            beginSmoothClose()
         }
+    }
+
+    private fun beginSmoothClose() {
+        if (bubbleView == null) return
+        closingOut = true
+        dragging = false
+        controlsVisible = false
+        removeDismissWindow()
+        startChoreographer()
     }
 
     private fun measureScreen() {
@@ -392,9 +412,8 @@ object FloatingLyricsController {
 
     private fun dp(v: Float): Float = v * density
 
-    /** Compact width matching Reference Video 2 (~74% of portrait screen, max 292dp). */
-    private fun fullWindowWidthPx(): Int =
-        min((screenW * 0.76f).toInt(), dp(296f).toInt()).coerceAtLeast(dp(236f).toInt())
+    private fun maxWindowWidthPx(): Int =
+        min((screenW * 0.78f).toInt(), dp(306f).toInt()).coerceAtLeast(dp(240f).toInt())
 
     private fun fullWindowHeightPx(): Int = dp(104f).toInt()
 
@@ -413,12 +432,19 @@ object FloatingLyricsController {
         val wManager = wm ?: return
         if (bubbleView != null) return
         measureScreen()
-        val w = fullWindowWidthPx()
+        val w = maxWindowWidthPx()
         val h = fullWindowHeightPx()
         winX = computeDockedX(w)
         winY = computeDockedY(h)
         targetWinX = winX
         targetWinY = winY
+
+        // Start collapsed & transparent for the signature Reference Video smooth reveal!
+        entryAlpha = 0f
+        expandProgress = 0f
+        closingOut = false
+        smoothBoxW = w * 0.74f
+        titleIntroUntil = SystemClock.uptimeMillis() + TITLE_INTRO_MS
 
         val params = WindowManager.LayoutParams(
             w,
@@ -455,7 +481,7 @@ object FloatingLyricsController {
         val wManager = wm ?: return
         if (dismissView != null) return
         val w = screenW
-        val h = dp(86f).toInt()
+        val h = dp(88f).toInt()
         val params = WindowManager.LayoutParams(
             w,
             h,
@@ -488,7 +514,45 @@ object FloatingLyricsController {
         runCatching { wm?.removeViewImmediate(v) }
     }
 
-    private fun removeAllWindows() {
+    private fun showDisabledNoticeBanner() {
+        val wManager = wm ?: return
+        removeNoticeBanner()
+        val w = min((screenW * 0.84f).toInt(), dp(330f).toInt())
+        val h = dp(58f).toInt()
+        val params = WindowManager.LayoutParams(
+            w,
+            h,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            y = navBarH + dp(20f).toInt()
+            windowAnimations = android.R.style.Animation_Toast
+            title = "VALORA Floating Lyrics Notice"
+        }
+        val view = NoticeBannerView(app)
+        runCatching {
+            wManager.addView(view, params)
+            noticeView = view
+            val hide = Runnable { safe { removeNoticeBanner() } }
+            noticeHideRunnable = hide
+            main.postDelayed(hide, NOTICE_BANNER_MS)
+        }
+    }
+
+    private fun removeNoticeBanner() {
+        noticeHideRunnable?.let { main.removeCallbacks(it) }
+        noticeHideRunnable = null
+        val v = noticeView ?: return
+        noticeView = null
+        runCatching { wm?.removeViewImmediate(v) }
+    }
+
+    private fun removeAllWindowsImmediate() {
         stopChoreographer()
         removeDismissWindow()
         val v = bubbleView
@@ -496,8 +560,11 @@ object FloatingLyricsController {
         bubbleParams = null
         dragging = false
         seekingBar = false
+        closingOut = false
         controlsVisible = false
         controlsProgress = 0f
+        entryAlpha = 0f
+        expandProgress = 0f
         if (v != null) {
             runCatching { wm?.removeViewImmediate(v) }
         }
@@ -509,7 +576,9 @@ object FloatingLyricsController {
         override fun doFrame(frameTimeNanos: Long) {
             if (!animRunning || bubbleView == null) return
             safe { stepFrame() }
-            Choreographer.getInstance().postFrameCallback(this)
+            if (animRunning && bubbleView != null) {
+                Choreographer.getInstance().postFrameCallback(this)
+            }
         }
     }
 
@@ -531,17 +600,27 @@ object FloatingLyricsController {
         val dt = ((now - lastFrameUptime) / 1000f).coerceIn(0.001f, 0.05f)
         lastFrameUptime = now
 
+        if (closingOut) {
+            val kOut = 1f - exp(-18f * dt)
+            expandProgress += (0f - expandProgress) * kOut
+            entryAlpha += (0f - entryAlpha) * kOut
+            bubbleView?.invalidate()
+            if (entryAlpha < 0.03f) {
+                removeAllWindowsImmediate()
+            }
+            return
+        }
+
+        // Smooth entry fade + expand
+        entryAlpha += (1f - entryAlpha) * (1f - exp(-14f * dt))
+        val targetExpand = if (dragging) 0f else if (entryAlpha > 0.35f) 1f else 0f
+        expandProgress += (targetExpand - expandProgress) * (1f - exp(-13f * dt))
+
         if (controlsVisible && !dragging && !seekingBar && now >= controlsHideAt) {
             controlsVisible = false
         }
-
-        val kExpand = 1f - exp(-16f * dt)
-        val targetExpand = if (dragging) 0f else 1f
-        expandProgress += (targetExpand - expandProgress) * kExpand
-
-        val kCtrl = 1f - exp(-15f * dt)
         val targetCtrl = if (controlsVisible && !dragging) 1f else 0f
-        controlsProgress += (targetCtrl - controlsProgress) * kCtrl
+        controlsProgress += (targetCtrl - controlsProgress) * (1f - exp(-15f * dt))
 
         if (lineSlide > 0.002f) {
             lineSlide *= exp(-13f * dt)
@@ -559,13 +638,20 @@ object FloatingLyricsController {
             }
         }
 
-        updateLyricsAt(currentInterpolatedPosMs(now))
+        updateLyricsAt(currentInterpolatedPosMs(now), now)
 
         bubbleView?.invalidate()
         if (dismissView != null) dismissView?.invalidate()
     }
 
-    private fun updateLyricsAt(posMs: Long) {
+    private fun updateLyricsAt(posMs: Long, nowUptime: Long) {
+        // Brief Title + Artist intro on initial reveal or track switch (matches Reference Video 00:29)
+        if (nowUptime < titleIntroUntil && trackTitle.isNotBlank()) {
+            currentLineText = trackTitle
+            nextLineText = trackArtist
+            currentFillChars = currentLineText.length.toFloat()
+            return
+        }
         val l = lyrics
         if (l == null || !l.synced) {
             currentLineIdx = -1
@@ -624,7 +710,7 @@ object FloatingLyricsController {
         runCatching { wm?.updateViewLayout(v, p) }
     }
 
-    // ---- Touch, Drag & Interactive Seek Handling -------------------------------------------------
+    // ---- Touch, Drag, Tap-to-Open-App & Interactive Seek Handling --------------------------------
 
     private fun handleTouch(view: FloatingBubbleView, event: MotionEvent): Boolean {
         when (event.actionMasked) {
@@ -653,7 +739,7 @@ object FloatingLyricsController {
                     ensureDismissWindow()
                 }
                 if (dragMoved) {
-                    val w = bubbleParams?.width ?: fullWindowWidthPx()
+                    val w = bubbleParams?.width ?: maxWindowWidthPx()
                     val avatarCenterXInWin = if (dockRight) w - dp(32f) else dp(32f)
                     val avatarCenterYInWin = dp(34f)
                     winX = (event.rawX - avatarCenterXInWin).coerceIn(-dp(20f), screenW - dp(34f))
@@ -689,18 +775,18 @@ object FloatingLyricsController {
                     removeDismissWindow()
                     if (mode == 1) {
                         dismissedForMediaId = currentMediaId
-                        removeAllWindows()
+                        beginSmoothClose()
                         return true
                     } else if (mode == 2) {
                         scope.launch {
                             graph.prefs.set(LyricsPrefs.FloatingLyrics, false)
                         }
-                        removeAllWindows()
-                        Toast.makeText(app, app.getString(R.string.lyrics_floating_disabled_toast), Toast.LENGTH_LONG).show()
+                        beginSmoothClose()
+                        showDisabledNoticeBanner()
                         return true
                     }
 
-                    val w = bubbleParams?.width ?: fullWindowWidthPx()
+                    val w = bubbleParams?.width ?: maxWindowWidthPx()
                     val h = bubbleParams?.height ?: fullWindowHeightPx()
                     val avatarCenterX = winX + (if (dockRight) w - dp(32f) else dp(32f))
                     dockRight = avatarCenterX > screenW * 0.5f
@@ -737,6 +823,7 @@ object FloatingLyricsController {
 
     private fun handleTap(view: FloatingBubbleView, localX: Float, localY: Float) {
         val now = SystemClock.uptimeMillis()
+        // 1. Tap Play/Pause button when inline controls are visible
         if (controlsVisible && view.playPauseHitRect.contains(localX, localY)) {
             val p = player ?: return
             if (p.isPlaying) p.pause() else p.play()
@@ -745,6 +832,16 @@ object FloatingLyricsController {
             view.invalidate()
             return
         }
+        // 2. Tap circular album art -> open VALORA app directly (matches Reference Video 00:26 -> 00:27)
+        if (view.avatarHitRect.contains(localX, localY)) {
+            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            val intent = Intent(app, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            }
+            runCatching { app.startActivity(intent) }
+            return
+        }
+        // 3. Tap lyrics bubble -> toggle inline Play/Pause + seekable progress bar
         controlsVisible = !controlsVisible
         if (controlsVisible) {
             controlsHideAt = now + CONTROLS_AUTO_HIDE_MS
@@ -767,9 +864,10 @@ object FloatingLyricsController {
         return String.format("%d:%02d", m, s)
     }
 
-    // ---- Custom 60fps Canvas View matching Reference Video 2 -------------------------------------
+    // ---- Custom 60fps Canvas View: Adaptive Frosted Bubble + Protruding Circular Cover -----------
 
     private class FloatingBubbleView(ctx: Context) : View(ctx) {
+        val avatarHitRect = RectF()
         val playPauseHitRect = RectF()
         val seekHitRect = RectF()
 
@@ -817,25 +915,38 @@ object FloatingLyricsController {
         override fun onDraw(canvas: Canvas) {
             val wf = width.toFloat()
             if (wf <= 0f) return
+            val masterAlpha = entryAlpha.coerceIn(0f, 1f)
+            if (masterAlpha < 0.01f) return
 
             val now = SystemClock.uptimeMillis()
-            val avatarD = dp(56f)
+            val avatarD = dp(55f)
             val avatarR = avatarD * 0.5f
             val boxH = dp(48f)
-            val cornerR = dp(12f)
+            val cornerR = dp(14f)
             val padSide = dp(4f)
             val avatarCy = dp(34f)
             val boxTop = avatarCy - boxH * 0.5f
 
             val exp = expandProgress.coerceIn(0f, 1f)
             val ctrl = controlsProgress.coerceIn(0f, 1f)
-
             val avatarCx = if (dockRight) wf - padSide - avatarR else padSide + avatarR
 
-            // 1. Draw Frosted Translucent Slate-Glass Rounded Rectangle (tucked behind circular album art)
+            activeUnsungPaint.textSize = dp(13.2f)
+            activeSungPaint.textSize = dp(13.2f)
+            nextPaint.textSize = dp(11.3f)
+
+            // Compute adaptive target bubble width smoothly based on lyric length (matches Reference Video)
+            val maxAvailBoxW = wf - padSide * 2f - avatarR
+            val minBoxW = min(maxAvailBoxW, dp(164f))
+            val l1W = activeSungPaint.measureText(currentLineText)
+            val l2W = nextPaint.measureText(nextLineText)
+            val contentTargetW = max(l1W, l2W) + avatarR + dp(34f) + dp(36f) * ctrl
+            val desiredBoxW = if (controlsVisible) maxAvailBoxW else contentTargetW.coerceIn(minBoxW, maxAvailBoxW)
+            smoothBoxW += (desiredBoxW - smoothBoxW) * 0.14f
+
+            // 1. Draw Adaptive Frosted Translucent Slate-Glass Rounded Rectangle
             if (exp > 0.03f) {
-                val maxBoxW = wf - padSide * 2f - dp(12f)
-                val curBoxW = dp(24f) + (maxBoxW - dp(24f)) * exp
+                val curBoxW = dp(20f) + (smoothBoxW - dp(20f)) * exp
                 val leftX: Float
                 val rightX: Float
                 if (dockRight) {
@@ -847,8 +958,10 @@ object FloatingLyricsController {
                 }
                 boxRect.set(leftX, boxTop, rightX, boxTop + boxH)
 
-                // Soft subtle shadow under box (no harsh border)
-                shadowPaint.color = Color.argb((48 * exp).toInt(), 0, 0, 0)
+                val effA = exp * masterAlpha
+
+                // Subtle soft elevation shadow
+                shadowPaint.color = Color.argb((46 * effA).toInt(), 0, 0, 0)
                 canvas.drawRoundRect(
                     boxRect.left,
                     boxRect.top + dp(2f),
@@ -859,25 +972,25 @@ object FloatingLyricsController {
                     shadowPaint,
                 )
 
-                // Translucent frosted slate-blue/gray glass matching Reference Video 2 (`alpha ~ 188`)
+                // Translucent frosted slate-gray glass body
                 boxPaint.color = Color.argb(
-                    (188 * exp).toInt().coerceIn(0, 196),
+                    (192 * effA).toInt().coerceIn(0, 198),
                     Color.red(glassTintColor),
                     Color.green(glassTintColor),
                     Color.blue(glassTintColor),
                 )
                 canvas.drawRoundRect(boxRect, cornerR, cornerR, boxPaint)
 
-                // Play/Pause inline control slot when tapped
+                // Play/Pause inline control slot
                 val ctrlSlotW = dp(36f) * ctrl
                 val textLeft: Float
                 val textRight: Float
                 if (dockRight) {
-                    textLeft = leftX + dp(12f)
+                    textLeft = leftX + dp(13f)
                     textRight = rightX - avatarR - dp(6f) - ctrlSlotW
                 } else {
                     textLeft = leftX + avatarR + dp(6f) + ctrlSlotW
-                    textRight = rightX - dp(12f)
+                    textRight = rightX - dp(13f)
                 }
 
                 if (ctrl > 0.08f) {
@@ -888,7 +1001,7 @@ object FloatingLyricsController {
                     }
                     val hitHalf = dp(22f)
                     playPauseHitRect.set(btnCx - hitHalf, boxTop - dp(4f), btnCx + hitHalf, boxTop + boxH + dp(4f))
-                    iconPaint.alpha = (245 * ctrl * exp).toInt().coerceIn(0, 255)
+                    iconPaint.alpha = (245 * ctrl * effA).toInt().coerceIn(0, 255)
                     if (isPlaying) {
                         val bw = dp(3.4f)
                         val bh = dp(12.5f)
@@ -908,21 +1021,16 @@ object FloatingLyricsController {
                     playPauseHitRect.setEmpty()
                 }
 
-                // 2. Draw 2-Line Lyrics with Bold/Regular Karaoke Contrast + Soft Edge Fade Mask
+                // 2. Draw 2-Line Lyrics with Bold/Regular Karaoke Highlight + Soft Edge Fade Mask
                 val textW = (textRight - textLeft).coerceAtLeast(0f)
                 if (textW > dp(28f) && exp > 0.25f) {
-                    val textAlpha = ((exp - 0.25f) / 0.75f).coerceIn(0f, 1f)
+                    val textAlpha = (((exp - 0.25f) / 0.75f) * masterAlpha).coerceIn(0f, 1f)
                     val layer = canvas.saveLayer(textLeft, boxTop, textRight, boxTop + boxH, null)
-
-                    activeUnsungPaint.textSize = dp(13.2f)
-                    activeSungPaint.textSize = dp(13.2f)
-                    nextPaint.textSize = dp(11.3f)
 
                     val slideOffset = lineSlide * dp(13f)
                     val line1Y = boxTop + dp(20.5f) + slideOffset
                     val line2Y = boxTop + dp(37.5f) + slideOffset
 
-                    // Line 1: Active lyric — sung part in BOLD pure white, unsung part in REGULAR soft white
                     val line1 = currentLineText
                     if (line1.isNotEmpty()) {
                         val fillLen = currentFillChars.coerceIn(0f, line1.length.toFloat())
@@ -937,14 +1045,14 @@ object FloatingLyricsController {
                         smoothScrollX += (targetScroll - smoothScrollX) * 0.16f
                         val drawX = textLeft - smoothScrollX
 
-                        // Draw unsung upcoming part in Regular soft white (`#B8FFFFFF`)
+                        // Unsung upcoming words: Regular soft translucent white
                         activeUnsungPaint.color = Color.argb((192 * textAlpha).toInt(), 245, 248, 255)
                         canvas.save()
                         canvas.clipRect((drawX + fillPx).coerceAtLeast(textLeft), boxTop, textRight, boxTop + boxH)
                         canvas.drawText(line1, drawX, line1Y, activeUnsungPaint)
                         canvas.restore()
 
-                        // Draw sung active part in BOLD pure white (`#FFFFFFFF`)
+                        // Sung active words: Bold crisp pure white
                         if (fillPx > 0.5f) {
                             activeSungPaint.color = Color.argb((255 * textAlpha).toInt(), 255, 255, 255)
                             canvas.save()
@@ -954,14 +1062,13 @@ object FloatingLyricsController {
                         }
                     }
 
-                    // Line 2: Upcoming next lyric preview (fades softly at right edge instead of `...`)
+                    // Line 2: Upcoming next lyric preview (soft edge fade, no harsh `...`)
                     val line2 = nextLineText
                     if (line2.isNotEmpty()) {
                         nextPaint.color = Color.argb((178 * textAlpha).toInt(), 234, 240, 248)
                         canvas.drawText(line2, textLeft, line2Y, nextPaint)
                     }
 
-                    // Apply soft horizontal left/right edge fade gradient mask
                     if (abs(cachedMaskL - textLeft) > 0.5f || abs(cachedMaskR - textRight) > 0.5f || cachedMaskShader == null) {
                         cachedMaskL = textLeft
                         cachedMaskR = textRight
@@ -983,9 +1090,10 @@ object FloatingLyricsController {
                 }
             }
 
-            // 3. Draw Protruding Circular Album Art Head (taller than box, NO white border ring)
+            // 3. Draw Protruding Circular Album Art Head (tap opens VALORA)
             avatarRect.set(avatarCx - avatarR, avatarCy - avatarR, avatarCx + avatarR, avatarCy + avatarR)
-            shadowPaint.color = Color.argb(95, 0, 0, 0)
+            avatarHitRect.set(avatarRect)
+            shadowPaint.color = Color.argb((95 * masterAlpha).toInt(), 0, 0, 0)
             canvas.drawCircle(avatarCx, avatarCy + dp(2f), avatarR + dp(0.5f), shadowPaint)
 
             canvas.save()
@@ -994,25 +1102,26 @@ object FloatingLyricsController {
             canvas.clipPath(avatarPath)
             val bmp = coverBmp
             if (bmp != null && !bmp.isRecycled) {
+                bmpPaint.alpha = (255 * masterAlpha).toInt()
                 srcRect.set(0, 0, bmp.width, bmp.height)
                 canvas.drawBitmap(bmp, srcRect, avatarRect, bmpPaint)
             } else {
-                boxPaint.color = Color.rgb(54, 62, 78)
+                boxPaint.color = Color.argb((255 * masterAlpha).toInt(), 54, 62, 78)
                 canvas.drawCircle(avatarCx, avatarCy, avatarR, boxPaint)
                 activeSungPaint.textSize = dp(18f)
-                activeSungPaint.color = Color.WHITE
+                activeSungPaint.color = Color.argb((255 * masterAlpha).toInt(), 255, 255, 255)
                 val noteW = activeSungPaint.measureText("♪")
                 canvas.drawText("♪", avatarCx - noteW * 0.5f, avatarCy + dp(6f), activeSungPaint)
             }
             canvas.restore()
 
-            // 4. Interactive Seekable Progress Bar & Timestamps when tapped (matches Reference Video 2)
+            // 4. Interactive Seekable Progress Bar & Timestamps when tapped
             if (ctrl > 0.05f && exp > 0.5f) {
                 val barY = avatarCy + avatarR + dp(8f)
                 val barLeft = padSide + dp(10f)
                 val barRight = wf - padSide - dp(10f)
                 val barH = dp(3f)
-                val a = (ctrl * exp).coerceIn(0f, 1f)
+                val a = (ctrl * exp * masterAlpha).coerceIn(0f, 1f)
                 val posMs = currentInterpolatedPosMs(now)
                 val frac = if (durationMs > 0L) (posMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
 
@@ -1026,8 +1135,6 @@ object FloatingLyricsController {
                 boxPaint.color = Color.argb((245 * a).toInt(), 255, 255, 255)
                 barFillRect.set(barLeft, barY, fillX, barY + barH)
                 canvas.drawRoundRect(barFillRect, barH, barH, boxPaint)
-
-                // Small seek thumb dot
                 canvas.drawCircle(fillX, barY + barH * 0.5f, dp(4.2f) * a, boxPaint)
 
                 timePaint.textSize = dp(10.5f)
@@ -1056,7 +1163,7 @@ object FloatingLyricsController {
         }
     }
 
-    // ---- Bottom Drag-to-Dismiss Bar ("Tutup" & "Jangan tampilkan lagi") --------------------------
+    // ---- Bottom Drag-to-Dismiss Bar ("Tutup" & "Jangan tampilkan lagi", matches 00:39) -----------
 
     private class DismissZoneView(ctx: Context) : View(ctx) {
         private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -1067,7 +1174,6 @@ object FloatingLyricsController {
         private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             textSize = dp(13f)
-            color = Color.WHITE
             isSubpixelText = true
         }
         private val rect = RectF()
@@ -1102,15 +1208,89 @@ object FloatingLyricsController {
             label: String,
             highlighted: Boolean,
         ) {
+            val cx = x + w * 0.5f
+            val cy = y + h * 0.5f
+            canvas.save()
+            if (highlighted) canvas.scale(1.06f, 1.06f, cx, cy)
             rect.set(x, y, x + w, y + h)
             val r = h * 0.5f
-            bgPaint.color = if (highlighted) Color.argb(242, 229, 57, 53) else Color.argb(220, 20, 24, 32)
+            // Matches Reference Video 00:39: crisp bright white highlight with dark ink on hover!
+            bgPaint.color = if (highlighted) Color.argb(246, 250, 252, 255) else Color.argb(226, 20, 24, 32)
             canvas.drawRoundRect(rect, r, r, bgPaint)
-            rimPaint.color = if (highlighted) Color.argb(160, 255, 255, 255) else Color.argb(46, 255, 255, 255)
+            rimPaint.color = if (highlighted) Color.argb(220, 255, 255, 255) else Color.argb(46, 255, 255, 255)
             canvas.drawRoundRect(rect, r, r, rimPaint)
+            textPaint.color = if (highlighted) Color.rgb(22, 26, 34) else Color.WHITE
             val tw = textPaint.measureText(label)
-            val ty = y + h * 0.5f - (textPaint.descent() + textPaint.ascent()) * 0.5f
-            canvas.drawText(label, x + (w - tw) * 0.5f, ty, textPaint)
+            val ty = cy - (textPaint.descent() + textPaint.ascent()) * 0.5f
+            canvas.drawText(label, cx - tw * 0.5f, ty, textPaint)
+            canvas.restore()
+        }
+    }
+
+    // ---- Sleek Bottom Disabled Notice Banner (matches Reference Video 00:41) ---------------------
+
+    private class NoticeBannerView(ctx: Context) : View(ctx) {
+        private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = Color.argb(236, 20, 22, 28)
+        }
+        private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            textSize = dp(12.2f)
+            color = Color.WHITE
+            isSubpixelText = true
+        }
+        private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            style = Paint.Style.FILL
+        }
+        private val rect = RectF()
+        private val tri = Path()
+
+        override fun onDraw(canvas: Canvas) {
+            val wf = width.toFloat()
+            val hf = height.toFloat()
+            if (wf <= 0f) return
+            rect.set(dp(4f), dp(4f), wf - dp(4f), hf - dp(4f))
+            canvas.drawRoundRect(rect, dp(12f), dp(12f), bgPaint)
+
+            // Small play-triangle icon on left (matching Reference Video 00:41)
+            val icx = dp(24f)
+            val icy = hf * 0.5f
+            val sz = dp(5.5f)
+            tri.reset()
+            tri.moveTo(icx - sz * 0.6f, icy - sz)
+            tri.lineTo(icx + sz, icy)
+            tri.lineTo(icx - sz * 0.6f, icy + sz)
+            tri.close()
+            canvas.drawPath(tri, iconPaint)
+
+            val msg = app.getString(R.string.lyrics_floating_disabled_toast)
+            val textX = dp(42f)
+            val maxW = (wf - textX - dp(14f)).coerceAtLeast(dp(80f))
+            // Split cleanly across 2 lines if needed
+            val words = msg.split(' ')
+            val line1 = StringBuilder()
+            val line2 = StringBuilder()
+            var onSecond = false
+            for (word in words) {
+                val cand = if (line1.isEmpty()) word else "$line1 $word"
+                if (!onSecond && textPaint.measureText(cand) <= maxW) {
+                    if (line1.isNotEmpty()) line1.append(' ')
+                    line1.append(word)
+                } else {
+                    onSecond = true
+                    if (line2.isNotEmpty()) line2.append(' ')
+                    line2.append(word)
+                }
+            }
+            if (line2.isEmpty()) {
+                val ty = icy - (textPaint.descent() + textPaint.ascent()) * 0.5f
+                canvas.drawText(line1.toString(), textX, ty, textPaint)
+            } else {
+                canvas.drawText(line1.toString(), textX, icy - dp(3f), textPaint)
+                canvas.drawText(line2.toString(), textX, icy + dp(13f), textPaint)
+            }
         }
     }
 }

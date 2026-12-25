@@ -46,6 +46,7 @@ import com.valora.music.feature.sound.eq.EqStore
 import com.valora.music.playback.PlaybackHub
 import com.valora.music.playback.PlayerConnection
 import com.valora.music.playback.SleepState
+import com.valora.music.ui.components.AuSwitch
 import com.valora.music.ui.components.Toasts
 import com.valora.music.ui.icons.CustomIcons
 import com.valora.music.ui.icons.IconFamily
@@ -255,30 +256,32 @@ private fun PlayerMenu(
                 PlayerMenuEntry.AMBIENT ->
                     action("ambient")?.let { a -> ActionRow(a, menuIcon(PlayerMenuEntry.AMBIENT), ctx, onDismiss) }
                 else -> {
-                    val floatingScope = rememberCoroutineScope()
                     val floatingOn by ctx.graph.prefs.state(LyricsPrefs.FloatingLyrics)
-                    val statusText = stringResource(if (floatingOn) R.string.lyrics_floating_on else R.string.lyrics_floating_off)
+                    val toggleFloating: (Boolean) -> Unit = { next ->
+                        if (next && !OverlayPermission.granted(context)) {
+                            onDismiss()
+                            ctx.graph.prefs.put(LyricsPrefs.FloatingLyrics, true)
+                            Toasts.show(context.getString(R.string.lyrics_floating_permission_toast))
+                            OverlayPermission.open(context)
+                        } else {
+                            ctx.graph.prefs.put(LyricsPrefs.FloatingLyrics, next)
+                            if (next) {
+                                FloatingLyricsController.onUserEnabled()
+                            } else {
+                                FloatingLyricsController.onUserDisabled()
+                            }
+                        }
+                    }
                     AuMenuItem(
                         stringResource(R.string.lyrics_floating_title),
-                        onClick = {
-                            onDismiss()
-                            val next = !floatingOn
-                            if (next && !OverlayPermission.granted(context)) {
-                                floatingScope.launch { ctx.graph.prefs.set(LyricsPrefs.FloatingLyrics, true) }
-                                Toasts.show(context.getString(R.string.lyrics_floating_permission_toast))
-                                OverlayPermission.open(context)
-                            } else {
-                                floatingScope.launch { ctx.graph.prefs.set(LyricsPrefs.FloatingLyrics, next) }
-                                if (next) {
-                                    FloatingLyricsController.onUserEnabled()
-                                    Toasts.show(context.getString(R.string.lyrics_floating_enabled_toast))
-                                } else {
-                                    FloatingLyricsController.onUserDisabled()
-                                }
-                            }
-                        },
+                        onClick = { toggleFloating(!floatingOn) },
                         icon = menuIcon(PlayerMenuEntry.FLOATING_LYRICS),
-                        trailing = { MenuValue(statusText) },
+                        trailing = {
+                            AuSwitch(
+                                checked = floatingOn,
+                                onCheckedChange = toggleFloating,
+                            )
+                        },
                     )
                 }
             }

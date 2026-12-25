@@ -116,6 +116,7 @@ object LyricsSettings {
             SettingsSection(R.string.settings_sec_lyrics_look) { LookRows() }
             SettingsSection(R.string.settings_sec_lyrics_where) {
                 SmallLineRow()
+                FloatingLyricsRows()
                 LockScreenRows()
             }
             SettingsSection(R.string.settings_sec_lyrics_more) {
@@ -165,6 +166,29 @@ object LyricsSettings {
     }
 
     /** "Lirik di layar kunci" and, while it is on, the "Izin layar kunci" row. */
+    @Composable
+    private fun FloatingLyricsRows() {
+        val context = LocalContext.current
+        val prefs = context.graph.prefs
+        SwitchRow(
+            prefs,
+            LyricsPrefs.FloatingLyrics,
+            R.string.lyrics_floating_title,
+            subtitle = R.string.lyrics_floating_enabled_toast,
+            icon = AuIcons.Lyrics,
+            onChange = { next ->
+                prefs.put(LyricsPrefs.FloatingLyrics, next)
+                if (next && !OverlayPermission.granted(context)) {
+                    OverlayPermission.open(context)
+                } else if (next) {
+                    FloatingLyricsController.onUserEnabled()
+                } else {
+                    FloatingLyricsController.onUserDisabled()
+                }
+            },
+        )
+    }
+
     @Composable
     private fun LockScreenRows() {
         val context = LocalContext.current
