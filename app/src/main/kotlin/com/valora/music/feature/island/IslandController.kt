@@ -923,18 +923,24 @@ object IslandController {
                 if (!moved && (abs(dx) > slop() || abs(dy) > slop())) {
                     moved = true
                     if (!longPressed) main.removeCallbacks(longPress)
-                    if (longPressed && config.longPress == LongPressAction.DRAG) {
-                        dragging = true
-                        dragStartX = pillParams?.x ?: 0
-                        dragStartY = pillParams?.y ?: 0
-                    }
+                    // Direct free drag anywhere on screen (no long-press gate required)
+                    dragging = true
+                    dragStartX = pillParams?.x ?: 0
+                    dragStartY = pillParams?.y ?: 0
+                    haptic(v, HapticFeedbackConstants.CLOCK_TICK)
                 }
                 if (dragging) {
                     val lp = pillParams ?: return true
                     val g = geo ?: return true
-                    // the pill follows the finger from where it was touched, so it does not jump
-                    lp.x = (dragStartX + dx).toInt().coerceIn(-(g.pillMargin + g.flare).toInt(), max(0, screenW - lp.width + (g.pillMargin + g.flare).toInt()))
-                    lp.y = if (config.attached) 0 else (dragStartY + dy).toInt().coerceIn(0, max(0, screenH - lp.height))
+                    // Free 2D movement across the entire screen (X and Y)
+                    lp.x = (dragStartX + dx).toInt().coerceIn(
+                        -(g.pillMargin + g.flare).toInt(),
+                        max(0, screenW - lp.width + (g.pillMargin + g.flare).toInt()),
+                    )
+                    lp.y = (dragStartY + dy).toInt().coerceIn(
+                        -g.pillMargin.toInt(),
+                        max(0, screenH - lp.height + g.pillMargin.toInt()),
+                    )
                     dragCenter = lp.x + g.pillMargin + g.flare + g.pillW / 2
                     dragTop = lp.y + g.pillMargin
                     geo = buildGeo()
@@ -943,12 +949,9 @@ object IslandController {
             }
             MotionEvent.ACTION_UP -> {
                 main.removeCallbacks(longPress)
-                val dx = e.rawX - downX
-                val dy = e.rawY - downY
                 when {
                     dragging -> savePosition()
                     longPressed -> {}
-                    moved && -dy >= app.resources.displayMetrics.density * 20 && abs(dy) > abs(dx) -> dismissUntilNextSong()
                     !moved -> onPillTap(v)
                 }
                 dragging = false
@@ -984,7 +987,7 @@ object IslandController {
         hideIsland(animated = true)
     }
 
-    /** Saves where the pill was dropped (landscape keeps its own place). */
+    /** Saves where the pill was dropped anywhere on screen (landscape keeps its own place). */
     private fun savePosition() {
         val g = geo ?: return
         val lp = pillParams ?: return
@@ -992,15 +995,22 @@ object IslandController {
         val free = (screenW - g.pillW).coerceAtLeast(1f)
         var fraction = ((left - g.dp(config.shift)) / (free / 2f) - 1f).coerceIn(-1f, 1f)
         if (abs(fraction) < 0.04f) fraction = 0f
-        val distance = ((lp.y + g.pillMargin - statusBar) / density).coerceIn(-60f, 700f)
+        val pillTopPx = (lp.y + g.pillMargin).coerceIn(0f, max(0f, screenH - g.pillH))
+        val minDistDp = -statusBar / density
+        val maxDistDp = ((screenH - g.pillH - statusBar) / density).coerceAtLeast(minDistDp)
+        val distance = ((pillTopPx - statusBar) / density).coerceIn(minDistDp, maxDistDp)
+        val detachFromTop = config.attached && pillTopPx > density * 12f
         scope.launch {
             val prefs = graph.prefs
+            if (detachFromTop) {
+                prefs.set(IslandPrefs.Mode, PositionMode.FLOATING)
+            }
             if (landscape) {
                 prefs.set(IslandPrefs.LandX, fraction)
-                if (!config.attached) prefs.set(IslandPrefs.LandDistance, distance)
+                if (!config.attached || detachFromTop) prefs.set(IslandPrefs.LandDistance, distance)
             } else {
                 prefs.set(IslandPrefs.X, fraction)
-                if (!config.attached) prefs.set(IslandPrefs.Distance, distance)
+                if (!config.attached || detachFromTop) prefs.set(IslandPrefs.Distance, distance)
             }
             dragCenter = null
             dragTop = null

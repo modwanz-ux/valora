@@ -50,9 +50,9 @@ class IslandGeometry(
 
     val pillTop: Float =
         when {
+            topOverride != null -> topOverride.coerceIn(0f, max(0f, screenH - pillH))
             config.attached -> 0f
-            topOverride != null -> topOverride
-            else -> (statusBar + dp(distanceDp)).coerceIn(0f, screenH - pillH)
+            else -> (statusBar + dp(distanceDp)).coerceIn(0f, max(0f, screenH - pillH))
         }
 
     val pill: RectF = RectF(pillLeft, pillTop, pillLeft + pillW, pillTop + pillH)
