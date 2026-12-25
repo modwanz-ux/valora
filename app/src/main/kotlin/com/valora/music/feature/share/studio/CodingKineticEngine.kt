@@ -1199,7 +1199,10 @@ internal class CodingKineticEngine {
 
     private fun safeIdent(raw: String): String {
         val cleaned = raw.lowercase()
+            .replace('-', '_')
             .replace(Regex("[^a-z0-9_]"), "")
+            .replace(Regex("_+"), "_")
+            .trim('_')
             .ifEmpty { "note" }
         val prefixed = if (cleaned.first().isDigit()) "_$cleaned" else cleaned
         return if (prefixed in jsReserved) "${prefixed}_" else prefixed

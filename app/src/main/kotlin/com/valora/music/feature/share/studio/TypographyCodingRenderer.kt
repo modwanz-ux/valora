@@ -87,7 +87,10 @@ internal class TypographyCodingRenderer {
         val wf = w.toFloat()
         val hf = h.toFloat()
         val u = min(wf, hf) / 1080f
-        val tSec = (tMs / 1000f).coerceAtLeast(0f)
+        // Convert clip-relative tMs (0..clipLenMs) into absolute song timestamp so trimmed clips stay 100% frame-exact
+        val clipStartMs = if (config.fullSong) 0L else config.startMs.coerceIn(0L, (songDurationMs - 5_000L).coerceAtLeast(0L))
+        val songPosMs = (clipStartMs + tMs.toLong()).coerceAtLeast(0L)
+        val tSec = (songPosMs / 1000f).coerceAtLeast(0f)
 
         val coding = config.codingConfig
         val theme = CodingThemeCatalog.resolveTheme(coding.themeId, coding.customThemePrompt)
@@ -108,17 +111,18 @@ internal class TypographyCodingRenderer {
             wordOffsetsMs = coding.wordOffsetsMs,
         )
 
-        // 2. Analyze beat, downbeat, groove & song section
-        val activeLyricIdx = findActiveLyricIndex(syncedLines, (tMs - coding.lyricOffsetMs).toLong())
+        // 2. Analyze beat, downbeat, groove & song section using absolute songPosMs
+        val lyricQueryMs = (songPosMs - coding.lyricOffsetMs).coerceAtLeast(0L)
+        val activeLyricIdx = findActiveLyricIndex(syncedLines, lyricQueryMs)
         val rhythm = rhythmAnalyzer.analyze(
             lines = syncedLines,
             activeIdx = activeLyricIdx,
-            songPosMs = (tMs - coding.lyricOffsetMs).toLong(),
+            songPosMs = lyricQueryMs,
             beatSyncEnabled = coding.beatSyncEnabled,
             beatSyncStrength = coding.beatSyncStrength,
         )
 
-        // 3. Snapshot exact typing progress, ornaments & 60Hz pre-baked spring camera
+        // 3. Snapshot exact typing progress, ornaments & 120Hz pre-baked spring camera
         val snap = kineticEngine.snapshot(script, tSec, theme, rhythm, coding)
 
         // 4. Hard opaque frame clear + theme background gradient
@@ -343,13 +347,13 @@ internal class TypographyCodingRenderer {
         val cam = snap.camera
         val script = snap.script
 
-        // Editor logical dimensions (sized so 1.45x-1.60x macro zoom fills the viewport cleanly like the reference videos)
+        // Editor logical dimensions (full-bleed portrait presence matching reference videos from Frame 0)
         val isPortrait = hf >= wf
-        val editorW = if (isPortrait) wf * 0.96f else wf * 0.72f
-        val editorH = if (isPortrait) hf * 0.72f else hf * 0.80f
+        val editorW = if (isPortrait) wf * 1.18f else wf * 0.82f
+        val editorH = if (isPortrait) hf * 1.04f else hf * 0.90f
 
         val fontScale = coding.fontSizeScale.coerceIn(0.70f, 1.45f)
-        val baseFontPx = (if (isPortrait) 27f else 24f) * u * fontScale
+        val baseFontPx = (if (isPortrait) 33f else 26.5f) * u * fontScale
         val lineH = baseFontPx * coding.lineSpacing.coerceIn(1.18f, 1.65f)
 
         textPaint.typeface = tfRegular
@@ -376,9 +380,15 @@ internal class TypographyCodingRenderer {
         val scrollPxY = scrollLineOffset * lineH
         val scrolledFocusY = localFocusY - scrollPxY
 
-        // Screen anchor where the active typing focus point should land
-        val screenFocusX = wf * (theme.camFocusX + coding.lyricsOffsetX + coding.panelOffsetX * 0.45f) + cam.shakeX * u
-        val screenFocusY = hf * (theme.camFocusY + coding.lyricsOffsetY + coding.panelOffsetY * 0.45f) + cam.shakeY * u
+        // Screen anchor where the active typing focus point should land, clamped so Frame 0 never leaves a giant top void
+        val rawFocusX = wf * (theme.camFocusX + coding.lyricsOffsetX + coding.panelOffsetX * 0.45f) + cam.shakeX * u
+        val rawFocusY = hf * (theme.camFocusY + coding.lyricsOffsetY + coding.panelOffsetY * 0.45f) + cam.shakeY * u
+        val estTopOnScreen = rawFocusY - scrolledFocusY * cam.zoom
+        val maxTopGap = if (isPortrait) hf * 0.08f else hf * 0.14f
+        val screenFocusY = if (estTopOnScreen > maxTopGap) rawFocusY - (estTopOnScreen - maxTopGap) else rawFocusY
+        val estLeftOnScreen = rawFocusX - localFocusX * cam.zoom
+        val maxLeftGap = if (isPortrait) wf * 0.05f else wf * 0.14f
+        val screenFocusX = if (estLeftOnScreen > maxLeftGap) rawFocusX - (estLeftOnScreen - maxLeftGap) else rawFocusX
 
         canvas.save()
         // Apply 3D camera transform pivoted around the optical focus point
@@ -499,18 +509,38 @@ internal class TypographyCodingRenderer {
                 }
             }
 
-            // Shallow DOF blur + subtle opacity falloff on inactive distant lines
+            // Calibrated Shallow DOF: light IDE themes stay crisp up to 3 lines away (matching Ocean Calm reference),
+            // while dark macro themes (Midnight Neon) get rich bokeh starting at dist == 2.
+            val isDarkMacro = theme.isDark && theme.fxDof >= 3.2f
             val dofFilter: BlurMaskFilter? = when {
-                isActive || dist <= 1 || theme.fxDof < 0.3f -> null
-                dist == 2 -> dofNear
-                dist == 3 -> dofMid
-                else -> dofFar
+                isActive || theme.fxDof < 0.3f -> null
+                isDarkMacro -> when {
+                    dist <= 1 -> null
+                    dist == 2 -> dofNear
+                    dist == 3 -> dofMid
+                    else -> dofFar
+                }
+                !theme.isDark -> when {
+                    dist <= 3 -> null
+                    dist <= 5 -> dofNear
+                    else -> dofMid
+                }
+                else -> when {
+                    dist <= 2 -> null
+                    dist == 3 -> dofNear
+                    else -> dofMid
+                }
             }
             val lineAlpha = when {
                 isActive -> 255
-                dist == 1 -> 235
-                dist == 2 -> if (dofFilter != null) 195 else 215
-                else -> if (dofFilter != null) 145 else 185
+                !theme.isDark -> when {
+                    dist <= 1 -> 248
+                    dist <= 3 -> 232
+                    else -> 205
+                }
+                dist == 1 -> 238
+                dist == 2 -> if (dofFilter != null) 195 else 220
+                else -> if (dofFilter != null) 150 else 190
             }
 
             // Gutter line number
@@ -771,26 +801,23 @@ internal class TypographyCodingRenderer {
         }
         val rowH = 27f * u
         val boxH = popup.items.size * rowH + 10f * u
-        val alphaInt = (popup.alpha * 255f).toInt().coerceIn(0, 255)
+        val pAlpha = popup.alpha.coerceIn(0f, 1f)
         val iconColors = intArrayOf(theme.synBrace, theme.synFn, theme.synProp)
 
         canvas.save()
         canvas.translate(anchorX, anchorY)
         canvas.scale(popup.scale, popup.scale)
 
-        // Soft drop shadow
-        fillPaint.color = theme.shadow
-        fillPaint.alpha = (alphaInt * 0.55f).toInt()
+        // Soft drop shadow (preserves base rgba alpha of theme.shadow)
+        fillPaint.color = scaleColorAlpha(theme.shadow, pAlpha * 0.72f)
         tmpRect.set(3f * u, 6f * u, maxW + 3f * u, boxH + 6f * u)
         canvas.drawRoundRect(tmpRect, 9f * u, 9f * u, fillPaint)
 
-        // Popup card body
+        // Popup card body (preserves base rgba alpha of theme.popupBg & popupBorder)
         tmpRect.set(0f, 0f, maxW, boxH)
-        fillPaint.color = theme.popupBg
-        fillPaint.alpha = alphaInt
+        fillPaint.color = scaleColorAlpha(theme.popupBg, pAlpha)
         canvas.drawRoundRect(tmpRect, 9f * u, 9f * u, fillPaint)
-        strokePaint.color = theme.popupBorder
-        strokePaint.alpha = alphaInt
+        strokePaint.color = scaleColorAlpha(theme.popupBorder, pAlpha)
         strokePaint.strokeWidth = 1.2f * u
         canvas.drawRoundRect(tmpRect, 9f * u, 9f * u, strokePaint)
 
@@ -799,15 +826,14 @@ internal class TypographyCodingRenderer {
             val ry = 5f * u + idx * rowH
             val item = popup.items[idx]
             if (idx == popup.selectedIndex) {
-                fillPaint.color = theme.popupSelected
-                fillPaint.alpha = alphaInt
+                // Preserve translucent tint alpha of theme.popupSelected so selected row text stays 100% readable!
+                fillPaint.color = scaleColorAlpha(theme.popupSelected, pAlpha)
                 tmpRect.set(4f * u, ry, maxW - 4f * u, ry + rowH)
                 canvas.drawRoundRect(tmpRect, 6f * u, 6f * u, fillPaint)
             }
             // Colored diamond `◆` icon matching reference videos
             uiPaint.typeface = tfRegular
-            uiPaint.color = iconColors[idx % iconColors.size]
-            uiPaint.alpha = alphaInt
+            uiPaint.color = scaleColorAlpha(iconColors[idx % iconColors.size], pAlpha)
             canvas.drawText("◆", 11f * u, ry + rowH * 0.71f, uiPaint)
 
             // Highlight matching typed prefix in accent/bold + remaining text in popupText
@@ -819,16 +845,16 @@ internal class TypographyCodingRenderer {
             if (matchLen > 0) {
                 val pre = item.substring(0, matchLen)
                 val rest = item.substring(matchLen)
-                uiPaint.color = if (idx == 0) theme.accent else theme.popupText
+                uiPaint.color = scaleColorAlpha(if (idx == 0) theme.accent else theme.popupText, pAlpha)
                 uiPaint.isFakeBoldText = true
                 canvas.drawText(pre, textX, textY, uiPaint)
                 val preW = uiPaint.measureText(pre)
                 uiPaint.isFakeBoldText = false
-                uiPaint.color = theme.popupText
+                uiPaint.color = scaleColorAlpha(theme.popupText, pAlpha)
                 canvas.drawText(rest, textX + preW, textY, uiPaint)
             } else {
                 uiPaint.isFakeBoldText = false
-                uiPaint.color = theme.popupText
+                uiPaint.color = scaleColorAlpha(theme.popupText, pAlpha)
                 canvas.drawText(item, textX, textY, uiPaint)
             }
         }
@@ -1162,6 +1188,12 @@ internal class TypographyCodingRenderer {
         x = x xor (x ushr 17)
         x = x xor (x shl 5)
         return (x and 0x7FFFFFFF).toFloat() / 2147483647f
+    }
+
+    private fun scaleColorAlpha(color: Int, factor: Float): Int {
+        val baseA = Color.alpha(color)
+        val a = (baseA * factor.coerceIn(0f, 1f)).toInt().coerceIn(0, 255)
+        return Color.argb(a, Color.red(color), Color.green(color), Color.blue(color))
     }
 
     private fun withAlpha(color: Int, a: Float): Int =
