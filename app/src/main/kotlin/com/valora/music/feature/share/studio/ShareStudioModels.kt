@@ -350,7 +350,7 @@ enum class VinylStyle(
  */
 data class TypographyCodingConfig(
     val themeId: CodingThemeId = CodingThemeId.SAKURA_LIGHT,
-    val cameraIntensity: CodingCameraIntensity = CodingCameraIntensity.NORMAL,
+    val cameraIntensity: CodingCameraIntensity = CodingCameraIntensity.LOW,
     val particlesEnabled: Boolean = true,
     val lyricOffsetMs: Long = 0L,
     val fontSizeScale: Float = 1.0f,
@@ -363,7 +363,7 @@ data class TypographyCodingConfig(
     val motionIntensity: Float = 0.90f,
     val cameraRotationDeg: Float = 0.0f,
     val beatSyncEnabled: Boolean = true,
-    val beatSyncStrength: Float = 0.85f,
+    val beatSyncStrength: Float = 0.50f,
     val lineSpacing: Float = 1.32f,
     val lyricsOffsetX: Float = 0.0f,
     val lyricsOffsetY: Float = 0.0f,

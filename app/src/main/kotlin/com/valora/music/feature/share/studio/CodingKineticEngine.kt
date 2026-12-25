@@ -277,107 +277,52 @@ internal class CodingKineticEngine {
         coding: TypographyCodingConfig,
     ): CameraState {
         val inten = coding.cameraIntensity
-        val beatMult = if (coding.beatSyncEnabled) coding.beatSyncStrength.coerceIn(0f, 1.3f) else 0f
-        val motionMult = inten.motionMult * coding.motionIntensity.coerceIn(0.25f, 1.5f)
+        val beatMult = if (coding.beatSyncEnabled) coding.beatSyncStrength.coerceIn(0f, 1.2f) else 0f
+        val motionMult = inten.motionMult * coding.motionIntensity.coerceIn(0.20f, 1.2f)
         val angleMult = inten.angleMult
         val punchMult = inten.punchMult * beatMult
 
         val lines = script.lines
         val line = lines[activeIdx]
 
-        // Smoothly interpolate focus line & col across recent line transitions
+        // Smooth vertical tracking of active line (zero sudden jumps)
         val timeOnLine = (tSec - line.appearSec).coerceAtLeast(0f)
-        val lineBlend = smootherstep01(timeOnLine / (0.42f / coding.motionSmoothness.coerceIn(0.35f, 1.2f)))
+        val smoothDur = (0.58f / coding.motionSmoothness.coerceIn(0.45f, 1.15f)).coerceIn(0.35f, 0.90f)
+        val lineBlend = smootherstep01(timeOnLine / smoothDur)
         val prevIdx = (activeIdx - 1).coerceAtLeast(0)
         val focusLineFloat = prevIdx + (activeIdx - prevIdx) * lineBlend
 
-        val prevCol = if (prevIdx != activeIdx) lines[prevIdx].code.length.toFloat() else caretCol.toFloat()
-        val targetCol = caretCol.toFloat() + 3.2f // aheadX lead
-        val focusCol = prevCol + (targetCol - prevCol) * smootherstep01((timeOnLine + 0.08f) / 0.45f)
+        // Calm horizontal anchor: stay gently near center of code line (never whip window off-screen)
+        val clampedCol = caretCol.coerceIn(0, 32).toFloat()
+        val focusCol = (clampedCol - 14f) * (0.14f * motionMult)
 
-        // Side alternates every 4 lyric lines (+1 / -1), matching engine/camera.js
-        val blockIdx = activeIdx / 4
-        val blockLocal = activeIdx % 4
-        val sideCur = if (blockIdx % 2 == 0) 1f else -1f
-        val sidePrev = if ((blockIdx - 1).coerceAtLeast(0) % 2 == 0) 1f else -1f
-        val sideBlend = if (blockLocal == 0 && activeIdx >= 4) smootherstep01(timeOnLine / 0.75f) else 1f
-        val side = sidePrev + (sideCur - sidePrev) * sideBlend
+        // Slow, continuous sinusoidal drift instead of abrupt shot/side snap cuts
+        val bpmPeriod = 60f / rhythm.estimatedBpm.coerceIn(72f, 150f)
+        val slowDrift = sin((tSec / (bpmPeriod * 8f)) * (2.0 * PI)).toFloat()
+        val gentleBreath = cos((tSec / (bpmPeriod * 6f)) * (2.0 * PI)).toFloat()
 
-        // Determine active shot from line or automatic rhythm
-        val shot = line.shot ?: when {
-            activeIdx % 9 == 4 -> CamShot.CLOSE
-            activeIdx % 9 == 7 -> CamShot.WIDE
-            activeIdx % 11 == 5 -> CamShot.PUSH
-            activeIdx % 13 == 8 -> CamShot.DUTCH
-            else -> CamShot.FOLLOW
-        }
+        // Subtle zoom centered around 1.0x so the entire IDE window stays cleanly framed
+        val baseZoom = (1.02f * coding.panelScale.coerceIn(0.80f, 1.20f))
+        val beatPunch = rhythm.beatPulse * min(0.028f, theme.camPunch * 0.45f) * punchMult
+        val breathZoom = gentleBreath * 0.014f * motionMult
+        val finalZoom = (baseZoom + beatPunch + breathZoom).coerceIn(0.84f, 1.26f)
 
-        val lineProg = ((tSec - line.appearSec) / max(0.45f, line.doneSec - line.appearSec)).coerceIn(0f, 1f)
-        val baseZoom = theme.camZoom * coding.panelScale.coerceIn(0.75f, 1.25f)
-        var targetZoom = baseZoom
-        var rx = theme.camRx * angleMult
-        var ry = theme.camRy * side * angleMult
-        var rz = theme.camRz * side * angleMult
+        // Refined, subtle 3D perspective tilt (calm & readable, zero dizzying swings)
+        val baseRx = theme.camRx.coerceIn(-16f, 16f) * 0.55f * angleMult
+        val baseRy = theme.camRy.coerceIn(-14f, 14f) * 0.45f * angleMult
+        val baseRz = theme.camRz.coerceIn(-7f, 7f) * 0.35f * angleMult
 
-        when (shot) {
-            CamShot.CLOSE -> {
-                targetZoom = baseZoom * 1.18f
-                rx *= 0.72f
-                ry *= 0.65f
-                rz *= 0.65f
-            }
-            CamShot.WIDE -> {
-                targetZoom = baseZoom * 0.78f
-                rx *= 0.55f
-                ry *= 0.45f
-                rz *= 0.40f
-            }
-            CamShot.PUSH -> {
-                targetZoom = baseZoom * (0.94f + 0.24f * lineProg)
-            }
-            CamShot.PULL -> {
-                targetZoom = baseZoom * (1.16f - 0.22f * lineProg)
-            }
-            CamShot.DUTCH -> {
-                rz = (theme.camRz * 1.65f + 6f) * side * angleMult
-                rx *= 1.10f
-            }
-            CamShot.ORBIT -> {
-                val orb = sin(tSec * 0.9f)
-                ry = (theme.camRy + 12f * orb) * angleMult
-                rz = (theme.camRz + 4f * cos(tSec * 0.7f)) * angleMult
-            }
-            CamShot.FOLLOW -> Unit
-        }
+        val sway = theme.camSway.coerceAtMost(2.0f) * slowDrift * motionMult
+        val finalRx = (baseRx + gentleBreath * 1.4f * motionMult).coerceIn(-14f, 14f)
+        val finalRy = (baseRy + sway * 1.6f).coerceIn(-12f, 12f)
+        val finalRz = (baseRz + sway * 0.65f + coding.cameraRotationDeg).coerceIn(-8f, 8f)
 
-        // Intro pull-in on the first 1.5s
-        if (activeIdx <= 1 && tSec < 1.6f) {
-            val introT = smootherstep01(tSec / 1.5f)
-            targetZoom *= (0.86f + 0.14f * introT)
-        }
-
-        // Beat punch-zoom + downbeat kick
-        val beatPunch = rhythm.beatPulse * theme.camPunch * punchMult
-        val downPunch = if (rhythm.isClimax) rhythm.beatPulse * theme.camDownPunch * punchMult else 0f
-        val finalZoom = (targetZoom + beatPunch + downPunch).coerceIn(0.85f, 2.25f)
-
-        // Bar-synced sway + new-line whip
-        val bpmPeriod = (60f / rhythm.estimatedBpm.coerceIn(72f, 150f))
-        val swayWave = sin((tSec / (bpmPeriod * 2f)) * (2.0 * PI)).toFloat()
-        val sway = theme.camSway * swayWave * motionMult
-        val whipDecay = exp(-timeOnLine * 5.2f)
-        val whip = theme.camWhip * whipDecay * side * motionMult * 0.45f
-
-        val finalRx = (rx + sway * 0.35f).coerceIn(-36f, 36f)
-        val finalRy = (ry + sway * 0.9f + whip * 0.5f).coerceIn(-34f, 34f)
-        val finalRz = (rz + sway * 0.5f + coding.cameraRotationDeg).coerceIn(-22f, 22f)
-
-        // Drop / climax micro-shake
-        val shakeMag = if (rhythm.isClimax && theme.camShake > 0f) {
-            theme.camShake * rhythm.beatPulse * punchMult * 3.5f
+        // Only subtle micro-shake when user explicitly selects High intensity + climax
+        val shakeMag = if (inten == CodingCameraIntensity.HIGH && rhythm.isClimax && theme.camShake > 0f) {
+            theme.camShake * rhythm.beatPulse * punchMult * 1.4f
         } else 0f
-        val shakeX = if (shakeMag > 0.05f) sin(tSec * 67f) * shakeMag else 0f
-        val shakeY = if (shakeMag > 0.05f) cos(tSec * 53f) * shakeMag else 0f
+        val shakeX = if (shakeMag > 0.05f) sin(tSec * 47f) * shakeMag else 0f
+        val shakeY = if (shakeMag > 0.05f) cos(tSec * 39f) * shakeMag else 0f
 
         return CameraState(
             focusCol = focusCol,
@@ -912,23 +857,29 @@ internal class CodingKineticEngine {
         typedLen: Int,
         vocab: List<String>,
     ): AutocompletePopup {
-        val target = word.text
-        val firstCh = target.first().lowercaseChar()
-        val sameFirst = vocab.filter { !it.equals(target, ignoreCase = true) && it.isNotEmpty() && it.first().lowercaseChar() == firstCh }
-        val others = vocab.filter { !it.equals(target, ignoreCase = true) && (it.isEmpty() || it.first().lowercaseChar() != firstCh) }
+        val cleanTarget = cleanIdent(word.text).ifBlank { word.text }
+        val firstCh = cleanTarget.first().lowercaseChar()
+        val seen = HashSet<String>(6)
+        seen.add(cleanTarget.lowercase())
         val picked = ArrayList<String>(4)
-        picked.add(target)
-        for (s in sameFirst) {
+        picked.add(cleanTarget)
+        for (v in vocab) {
             if (picked.size >= 4) break
-            picked.add(s)
+            val cv = cleanIdent(v)
+            if (cv.length >= 2 && cv.first().lowercaseChar() == firstCh && seen.add(cv.lowercase())) {
+                picked.add(cv)
+            }
         }
-        for (s in others) {
+        for (v in vocab) {
             if (picked.size >= 4) break
-            picked.add(s)
+            val cv = cleanIdent(v)
+            if (cv.length >= 2 && seen.add(cv.lowercase())) {
+                picked.add(cv)
+            }
         }
         return AutocompletePopup(
             anchorCol = word.startCol,
-            prefixLen = typedLen,
+            prefixLen = typedLen.coerceAtMost(cleanTarget.length),
             items = picked,
             selectedIndex = 0,
         )
@@ -1037,7 +988,11 @@ internal class CodingKineticEngine {
         val cleaned = raw.lowercase()
             .replace(Regex("[^a-z0-9]+"), "-")
             .trim('-')
-        return if (cleaned.isEmpty()) "track" else cleaned.take(22)
+        if (cleaned.isEmpty()) return "track"
+        if (cleaned.length <= 28) return cleaned
+        val cut = cleaned.substring(0, 28)
+        val lastDash = cut.lastIndexOf('-')
+        return if (lastDash >= 10) cut.substring(0, lastDash) else cut
     }
 
     private fun cleanIdent(raw: String): String {

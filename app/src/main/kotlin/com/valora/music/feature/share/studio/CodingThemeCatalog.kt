@@ -69,9 +69,9 @@ enum class CodingCameraIntensity(
     val punchMult: Float,
     val angleMult: Float,
 ) {
-    LOW("Kalem", 0.55f, 0.50f, 0.62f),
-    NORMAL("Normal", 1.00f, 1.00f, 1.00f),
-    HIGH("Heboh", 1.45f, 1.55f, 1.32f),
+    LOW("Kalem", 0.25f, 0.22f, 0.30f),
+    NORMAL("Normal", 0.55f, 0.48f, 0.52f),
+    HIGH("Heboh", 0.95f, 0.85f, 0.82f),
 }
 
 enum class CodingBgKind { SOLID, LINEAR_VERTICAL, LINEAR_DIAGONAL, RADIAL_TOP }

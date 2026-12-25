@@ -74,6 +74,12 @@ internal class TypographyCodingRenderer {
     private var cachedSansReg: Typeface? = null
     private var cachedMonoBold: Typeface? = null
 
+    // Cached shaders (zero per-frame LinearGradient/RadialGradient allocations)
+    private var cachedShaderKey: Int = 0
+    private var cachedBgShader: Shader? = null
+    private var cachedBarsShader: Shader? = null
+    private var cachedVignetteShader: Shader? = null
+
     // Deterministic particle pool cache
     private data class Particle(
         val t0: Float,
@@ -208,44 +214,47 @@ internal class TypographyCodingRenderer {
     // Background & Back-Layer FX / Visualizers
     // -------------------------------------------------------------------------
 
+    private fun ensureShaders(wf: Float, hf: Float, theme: CodingThemeSpec) {
+        val key = 31 * (31 * theme.id.ordinal + wf.toInt()) + hf.toInt()
+        if (key == cachedShaderKey) return
+        cachedShaderKey = key
+        cachedBgShader = when (theme.bgKind) {
+            CodingBgKind.SOLID -> if (theme.bgColors.size >= 2 && theme.bgColors[0] != theme.bgColors[1]) {
+                LinearGradient(0f, 0f, 0f, hf, theme.bgColors, theme.bgStops, Shader.TileMode.CLAMP)
+            } else null
+            CodingBgKind.LINEAR_VERTICAL -> LinearGradient(0f, 0f, 0f, hf, theme.bgColors, theme.bgStops, Shader.TileMode.CLAMP)
+            CodingBgKind.LINEAR_DIAGONAL -> LinearGradient(0f, 0f, wf * 0.4f, hf, theme.bgColors, theme.bgStops, Shader.TileMode.CLAMP)
+            CodingBgKind.RADIAL_TOP -> RadialGradient(
+                wf * 0.50f, hf * 0.30f, max(wf, hf) * 0.78f,
+                theme.bgColors, theme.bgStops, Shader.TileMode.CLAMP,
+            )
+        }
+        val maxBarsH = hf * theme.visHeight
+        cachedBarsShader = if (theme.visBars) {
+            LinearGradient(0f, hf, 0f, hf - maxBarsH, theme.visColor, theme.visColor2, Shader.TileMode.CLAMP)
+        } else null
+        cachedVignetteShader = if (theme.fxVignette > 0.02f) {
+            val edgeAlpha = (theme.fxVignette * 0.60f * 255f).toInt().coerceIn(0, 195)
+            RadialGradient(
+                wf * 0.5f, hf * 0.5f, max(wf, hf) * 0.72f,
+                intArrayOf(Color.TRANSPARENT, Color.TRANSPARENT, Color.argb(edgeAlpha, 0, 0, 0)),
+                floatArrayOf(0f, 0.54f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        } else null
+    }
+
     private fun drawThemeBackground(canvas: Canvas, wf: Float, hf: Float, theme: CodingThemeSpec) {
+        ensureShaders(wf, hf, theme)
         // Hard opaque fill first so prior frame pixels can NEVER bleed through
         canvas.drawColor(theme.bgColors[0])
-        bgPaint.reset()
-        bgPaint.isAntiAlias = true
-        bgPaint.color = Color.WHITE
-        bgPaint.alpha = 255
-
-        when (theme.bgKind) {
-            CodingBgKind.SOLID -> {
-                if (theme.bgColors.size >= 2 && theme.bgColors[0] != theme.bgColors[1]) {
-                    bgPaint.shader = LinearGradient(0f, 0f, 0f, hf, theme.bgColors, theme.bgStops, Shader.TileMode.CLAMP)
-                    canvas.drawRect(0f, 0f, wf, hf, bgPaint)
-                    bgPaint.shader = null
-                }
-            }
-            CodingBgKind.LINEAR_VERTICAL -> {
-                bgPaint.shader = LinearGradient(0f, 0f, 0f, hf, theme.bgColors, theme.bgStops, Shader.TileMode.CLAMP)
-                canvas.drawRect(0f, 0f, wf, hf, bgPaint)
-                bgPaint.shader = null
-            }
-            CodingBgKind.LINEAR_DIAGONAL -> {
-                bgPaint.shader = LinearGradient(0f, 0f, wf * 0.4f, hf, theme.bgColors, theme.bgStops, Shader.TileMode.CLAMP)
-                canvas.drawRect(0f, 0f, wf, hf, bgPaint)
-                bgPaint.shader = null
-            }
-            CodingBgKind.RADIAL_TOP -> {
-                bgPaint.shader = RadialGradient(
-                    wf * 0.50f,
-                    hf * 0.30f,
-                    max(wf, hf) * 0.78f,
-                    theme.bgColors,
-                    theme.bgStops,
-                    Shader.TileMode.CLAMP,
-                )
-                canvas.drawRect(0f, 0f, wf, hf, bgPaint)
-                bgPaint.shader = null
-            }
+        val shader = cachedBgShader
+        if (shader != null) {
+            bgPaint.color = Color.WHITE
+            bgPaint.alpha = 255
+            bgPaint.shader = shader
+            canvas.drawRect(0f, 0f, wf, hf, bgPaint)
+            bgPaint.shader = null
         }
     }
 
@@ -298,7 +307,7 @@ internal class TypographyCodingRenderer {
             val n = 24
             val bw = wf / n
             val maxH = hf * theme.visHeight
-            fillPaint.shader = LinearGradient(0f, hf, 0f, hf - maxH, theme.visColor, theme.visColor2, Shader.TileMode.CLAMP)
+            fillPaint.shader = cachedBarsShader
             fillPaint.alpha = (theme.visOpacity * 255f).toInt().coerceIn(20, 220)
             for (i in 0 until n) {
                 val v = spectrumBuf[i] * maxH
@@ -366,53 +375,55 @@ internal class TypographyCodingRenderer {
         val script = snap.script
         val lines = script.lines
 
-        // Virtual IDE layout dimensions scaled cleanly to both 9:16 portrait & 16:9 landscape
+        // Balanced IDE window dimensions: always fits cleanly inside 9:16, 16:9, and 1:1 viewports
         val isPortrait = hf >= wf
-        val winW = if (isPortrait) wf * 1.18f else wf * 0.78f
-        val winH = if (isPortrait) hf * 0.76f else hf * 0.82f
+        val winW = if (isPortrait) wf * 0.90f else wf * 0.74f
+        val winH = if (isPortrait) hf * 0.64f else hf * 0.78f
 
-        val titleH = 44f * u
-        val tabH = 38f * u
-        val breadH = 30f * u
+        val titleH = 42f * u
+        val tabH = 36f * u
+        val breadH = 28f * u
         val headerH = titleH + tabH + breadH
-        val actBarW = 48f * u
-        val gutterW = 54f * u
-        val codePadX = 18f * u
+        val actBarW = 42f * u
+        val gutterW = 46f * u
+        val codePadX = 14f * u
         val codeStartX = actBarW + gutterW + codePadX
 
-        val codeFontSize = (31f * u * coding.fontSizeScale.coerceIn(0.70f, 1.45f)).coerceIn(14f, 64f)
-        val lineH = codeFontSize * coding.lineSpacing.coerceIn(1.20f, 1.65f)
+        val baseFontPx = if (isPortrait) 26f else 28f
+        val codeFontSize = (baseFontPx * u * coding.fontSizeScale.coerceIn(0.70f, 1.45f)).coerceIn(13f, 54f)
+        val lineH = codeFontSize * coding.lineSpacing.coerceIn(1.28f, 1.65f)
 
         textPaint.typeface = codeFace
         textPaint.textSize = codeFontSize
         val charW = textPaint.measureText("M").coerceAtLeast(codeFontSize * 0.58f)
 
-        // Compute the active caret's local coordinates inside the IDE window
+        // Smooth vertical scroll keeping active line comfortably centered inside the editor
         val activeIdx = snap.activeLineIdx.coerceIn(0, max(0, lines.lastIndex))
-        val viewportTop = headerH + 14f * u
-        val viewportH = (winH - viewportTop - 16f * u).coerceAtLeast(lineH * 3f)
-        val targetCaretLocalY = viewportTop + viewportH * 0.44f
-        val scrollOffsetY = cam.focusLineFloat * lineH - (targetCaretLocalY - viewportTop)
+        val viewportTop = headerH + 16f * u
+        val viewportH = (winH - viewportTop - 18f * u).coerceAtLeast(lineH * 3f)
+        val targetCaretLocalY = viewportTop + viewportH * 0.46f
+        val rawScrollY = cam.focusLineFloat * lineH - (targetCaretLocalY - viewportTop)
+        val scrollOffsetY = rawScrollY.coerceAtLeast(0f)
 
-        val caretLocalX = (codeStartX + cam.focusCol * charW).coerceIn(codeStartX, winW - 40f * u)
-        val caretLocalY = viewportTop + cam.focusLineFloat * lineH - scrollOffsetY
+        // Pivot 3D camera calmly around the center of the IDE window (never swings off-screen!)
+        val pivotLocalX = (winW * 0.50f + cam.focusCol * charW).coerceIn(winW * 0.40f, winW * 0.60f)
+        val pivotLocalY = winH * 0.50f
 
-        // Screen anchor point where the active caret sits
-        val focusScreenX = wf * (theme.camFocusX + coding.lyricsOffsetX) + cam.shakeX
-        val focusScreenY = hf * (theme.camFocusY + coding.lyricsOffsetY) + cam.shakeY
+        val focusScreenX = wf * (0.50f + coding.lyricsOffsetX) + cam.shakeX
+        val focusScreenY = hf * (0.50f + coding.lyricsOffsetY) + cam.shakeY
 
-        // Apply 3D perspective camera transform pivoting on the active caret
+        // Apply subtle, lightweight 3D perspective transform
         canvas.save()
         camera3D.save()
-        camera3D.setLocation(0f, 0f, -(theme.camPerspective / 72f).coerceIn(10f, 36f))
-        camera3D.rotateX(cam.rxDeg * 0.65f)
-        camera3D.rotateY(cam.ryDeg * 0.65f)
-        camera3D.rotateZ(-cam.rzDeg * 0.70f)
+        camera3D.setLocation(0f, 0f, -24f)
+        camera3D.rotateX(cam.rxDeg)
+        camera3D.rotateY(cam.ryDeg)
+        camera3D.rotateZ(-cam.rzDeg)
         camera3D.getMatrix(matrix3D)
         camera3D.restore()
 
-        matrix3D.preTranslate(-caretLocalX, -caretLocalY)
-        matrix3D.preScale(cam.zoom * 0.72f, cam.zoom * 0.72f, caretLocalX, caretLocalY)
+        matrix3D.preTranslate(-pivotLocalX, -pivotLocalY)
+        matrix3D.preScale(cam.zoom, cam.zoom, pivotLocalX, pivotLocalY)
         matrix3D.postTranslate(focusScreenX, focusScreenY)
         canvas.concat(matrix3D)
 
@@ -545,13 +556,13 @@ internal class TypographyCodingRenderer {
                 activeLineRowTop = rowTop
             }
 
-            // Code-lens above closing brace (`▸ ✓ fn() ✓`)
+            // Code-lens rendered cleanly inline to the right of `}` (zero vertical overlap with line above)
             if (L.codeLens != null && snap.tSec >= L.appearSec + 0.05f) {
                 uiPaint.typeface = sansReg
-                uiPaint.textSize = 12.5f * u
+                uiPaint.textSize = (codeFontSize * 0.52f).coerceAtLeast(10f)
                 uiPaint.color = theme.lens
                 uiPaint.textAlign = Paint.Align.LEFT
-                canvas.drawText(L.codeLens, codeStartX + L.indent * 2 * charW, rowTop - 2f * u, uiPaint)
+                canvas.drawText(L.codeLens, codeStartX + (L.indent * 2 + 2) * charW + 8f * u, baseY, uiPaint)
             }
 
             // Line number in gutter
@@ -610,11 +621,6 @@ internal class TypographyCodingRenderer {
                 val shouldPop = isLastRun && lastCharAge in 0f..(theme.popTimeSec + 0.18f) && L.charTimesSec[safeVis - 1] > -1e5f
 
                 textPaint.color = syntaxColor(theme, kind)
-                if (theme.fxGlowStrength > 0.35f && coding.glowIntensity > 0.15f && (kind == CodingKineticEngine.SynKind.KW || kind == CodingKineticEngine.SynKind.FN || wd == curWordIdx)) {
-                    textPaint.setShadowLayer(10f * u * theme.fxGlowStrength * coding.glowIntensity, 0f, 0f, textPaint.color)
-                } else {
-                    textPaint.clearShadowLayer()
-                }
 
                 if (shouldPop && runText.isNotEmpty()) {
                     val prefix = runText.dropLast(1)
@@ -635,7 +641,6 @@ internal class TypographyCodingRenderer {
                 } else {
                     canvas.drawText(runText, cursorX, baseY, textPaint)
                 }
-                textPaint.clearShadowLayer()
 
                 // Wavy red error squiggle
                 if (wd >= 0 && wd == squigIdx) {
@@ -1009,7 +1014,7 @@ internal class TypographyCodingRenderer {
             val beatStep = (60f / bpm.coerceIn(72f, 150f))
             var bt = 0.2f
             var bi = 0
-            while (bt < durSec && out.size < 1800) {
+            while (bt < durSec && out.size < 220) {
                 val n = max(1, (theme.particlesPerBeat * d * (if (bi % 4 == 0) 1.5f else 0.7f)).roundToInt())
                 spawn(bt, theme.particleBeatMode, n, spread = 0.05f)
                 bt += beatStep
@@ -1019,9 +1024,9 @@ internal class TypographyCodingRenderer {
 
         // Ambient stream (hearts, bubbles, matrix glyphs, sparkles, emoji)
         if (theme.particleAmbientRate > 0f) {
-            val step = (1f / (theme.particleAmbientRate * d).coerceAtLeast(0.15f)).coerceAtLeast(0.22f)
+            val step = (1.6f / (theme.particleAmbientRate * d).coerceAtLeast(0.15f)).coerceAtLeast(0.45f)
             var t = 0f
-            while (t < durSec && out.size < 2600) {
+            while (t < durSec && out.size < 360) {
                 spawn(t, theme.particleAmbientMode, 1, forceKind = theme.particleAmbientKind)
                 t += step
             }
@@ -1031,11 +1036,11 @@ internal class TypographyCodingRenderer {
         val fxX = wf * theme.camFocusX
         val fxY = hf * theme.camFocusY
         for (L in script.lines) {
-            if (L.isPreShown || out.size > 3400) continue
+            if (L.isPreShown || out.size > 480) continue
             if (L.fxTrigger == "burst") {
-                spawn(L.appearSec, theme.particleBeatMode, (28 * d).roundToInt().coerceAtLeast(6), burstX = fxX, burstY = fxY, isBurst = true)
+                spawn(L.appearSec, theme.particleBeatMode, (12 * d).roundToInt().coerceAtLeast(4), burstX = fxX, burstY = fxY, isBurst = true)
             } else if (theme.particlesPerLine > 0 && L.words.isNotEmpty()) {
-                val n = (theme.particlesPerLine * d * 0.65f).roundToInt().coerceAtLeast(2)
+                val n = (theme.particlesPerLine * d * 0.35f).roundToInt().coerceAtLeast(1)
                 spawn(L.doneSec, theme.particleBeatMode, n, burstX = fxX + (rng.nextFloat() - 0.3f) * wf * 0.22f, burstY = fxY, isBurst = true)
             }
         }
@@ -1069,7 +1074,9 @@ internal class TypographyCodingRenderer {
         fillPaint.shader = null
         strokePaint.shader = null
 
+        var drawnCount = 0
         for (i in lo until parts.size) {
+            if (drawnCount >= 28) break
             val p = parts[i]
             if (p.t0 > tSec) break
             val a = tSec - p.t0
@@ -1155,6 +1162,7 @@ internal class TypographyCodingRenderer {
                 }
             }
             canvas.restore()
+            drawnCount++
         }
         fillPaint.alpha = 255
         strokePaint.alpha = 255
@@ -1286,19 +1294,13 @@ internal class TypographyCodingRenderer {
             fillPaint.alpha = 255
         }
 
-        if (theme.fxVignette > 0.02f) {
-            val edgeAlpha = (theme.fxVignette * 0.65f * coding.lightingIntensity.coerceIn(0.4f, 1.2f) * 255f).toInt().coerceIn(0, 210)
-            fillPaint.shader = RadialGradient(
-                wf * 0.5f,
-                hf * 0.5f,
-                max(wf, hf) * 0.72f,
-                intArrayOf(Color.TRANSPARENT, Color.TRANSPARENT, Color.argb(edgeAlpha, 0, 0, 0)),
-                floatArrayOf(0f, 0.52f, 1f),
-                Shader.TileMode.CLAMP,
-            )
-            fillPaint.alpha = 255
+        val vigShader = cachedVignetteShader
+        if (vigShader != null) {
+            fillPaint.shader = vigShader
+            fillPaint.alpha = (coding.lightingIntensity.coerceIn(0.35f, 1.15f) * 255f).toInt().coerceIn(60, 255)
             canvas.drawRect(0f, 0f, wf, hf, fillPaint)
             fillPaint.shader = null
+            fillPaint.alpha = 255
         }
     }
 
