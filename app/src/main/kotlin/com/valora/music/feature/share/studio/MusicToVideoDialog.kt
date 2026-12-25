@@ -955,9 +955,14 @@ fun MusicToVideoDialog(
                     if (config.visualStyle == VideoVisualStyle.TYPOGRAPHY_CODING) {
                         StudioSectionCard("PENGATURAN TYPOGRAPHY CODING") {
                             TypographyCodingGenerativeSettingsCard(
-                                coding = config.codingConfig,
+                                fullConfig = config,
+                                songDurationMs = songDurationMs,
+                                syncedLines = syncedLines,
                                 onChange = { updated ->
                                     config = config.copy(codingConfig = updated)
+                                },
+                                onApplyFullConfig = { updatedFull ->
+                                    config = updatedFull
                                 },
                             )
                         }
@@ -2472,13 +2477,22 @@ private fun LyricAnimationPickerCard(
 
 @Composable
 private fun TypographyCodingGenerativeSettingsCard(
-    coding: TypographyCodingConfig,
+    fullConfig: MusicVideoConfig,
+    songDurationMs: Long,
+    syncedLines: List<SyncedLyricLine>,
     onChange: (TypographyCodingConfig) -> Unit,
+    onApplyFullConfig: (MusicVideoConfig) -> Unit,
 ) {
+    val coding = fullConfig.codingConfig
     val defaultCfg = remember { TypographyCodingConfig() }
     val isModified = coding != defaultCfg
     val weights = remember { listOf(400 to "Reg", 500 to "Med", 600 to "Semi", 700 to "Bold", 800 to "Heavy") }
     val themes = remember { CodingThemeId.entries }
+    var promptDraft by remember(coding.customThemePrompt) { mutableStateOf(coding.customThemePrompt) }
+    var promptFeedback by remember { mutableStateOf("") }
+    val syncReport = remember(syncedLines, songDurationMs, coding.lyricOffsetMs, coding.wordOffsetsMs) {
+        CodingLyricsValidator.validate(syncedLines, songDurationMs, coding.lyricOffsetMs, coding.wordOffsetsMs).report
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
@@ -2507,54 +2521,86 @@ private fun TypographyCodingGenerativeSettingsCard(
             )
         }
 
-        // Tema Bebas (Free-Text Custom Theme Parser)
-        Text("Tema Bebas (Ketik Gaya / Hex)", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        // Status Validasi Sinkronisasi Audio-Lirik
+        val syncLabel = if (syncReport.totalLines > 0) {
+            val modeTxt = if (syncReport.wordSyncedLines > 0) "Word-level" else "Silabel-proporsional"
+            val fixTxt = if (syncReport.fixedOverlaps + syncReport.removedDuplicates > 0) {
+                " · ${syncReport.fixedOverlaps + syncReport.removedDuplicates} koreksi otomatis"
+            } else ""
+            "Sinkronisasi: ${syncReport.totalLines} baris · ${syncReport.totalWords} kata ($modeTxt$fixTxt)"
+        } else {
+            "Lirik sinkron belum tersedia — memakai judul & artis"
+        }
+        Text(
+            text = syncLabel,
+            color = Color(0xAA9DFFCF),
+            fontSize = 10.sp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color(0x142FBF71))
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+        )
+
+        // Prompt Tema & Kontrol Cepat (Tema bebas, 16:9/1:1, intensity, particles, 0:30-1:00, draft/final, geser lirik)
+        Text("Prompt Tema & Kontrol Cepat", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(10.dp))
                 .background(Color(0x16FFFFFF))
                 .border(
-                    width = if (coding.customThemePrompt.isNotBlank()) 1.2.dp else 0.8.dp,
-                    color = if (coding.customThemePrompt.isNotBlank()) Color.White else Color(0x2AFFFFFF),
+                    width = if (promptDraft.isNotBlank()) 1.2.dp else 0.8.dp,
+                    color = if (promptDraft.isNotBlank()) Color.White else Color(0x2AFFFFFF),
                     shape = RoundedCornerShape(10.dp),
                 )
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(modifier = Modifier.weight(1f)) {
-                if (coding.customThemePrompt.isEmpty()) {
+                if (promptDraft.isEmpty()) {
                     Text(
-                        text = "Misal: dark neon purple, #ff8800 retro, pink pastel cute",
+                        text = "dark neon purple, 16:9, intensity: high, 0:30-1:00, draft",
                         color = Color(0x66FFFFFF),
-                        fontSize = 11.sp,
+                        fontSize = 10.5.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
                 BasicTextField(
-                    value = coding.customThemePrompt,
-                    onValueChange = { onChange(coding.copy(customThemePrompt = it)) },
+                    value = promptDraft,
+                    onValueChange = { promptDraft = it },
                     singleLine = true,
                     textStyle = TextStyle(color = Color.White, fontSize = 12.sp),
                     cursorBrush = SolidColor(Color.White),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            if (coding.customThemePrompt.isNotEmpty()) {
-                Spacer(Modifier.width(8.dp))
+            if (promptDraft.isNotBlank()) {
+                Spacer(Modifier.width(6.dp))
                 Text(
-                    text = "Hapus",
-                    color = Color(0xCCFFFFFF),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    text = "Terapkan",
+                    color = Color(0xFF0E0F12),
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0x28FFFFFF))
-                        .clickable { onChange(coding.copy(customThemePrompt = "")) }
-                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(Color.White)
+                        .clickable {
+                            val res = CodingPromptParser.applyPrompt(promptDraft, fullConfig, songDurationMs)
+                            onApplyFullConfig(res.updatedConfig)
+                            promptFeedback = res.appliedSummary
+                        }
+                        .padding(horizontal = 9.dp, vertical = 4.dp),
                 )
             }
+        }
+        if (promptFeedback.isNotEmpty()) {
+            Text(
+                text = "Diterapkan: $promptFeedback",
+                color = Color(0xCCFFFFFF),
+                fontSize = 10.sp,
+            )
         }
 
         // 7 Tema Built-in (langsung ganti tanpa ulang analisis lagu)

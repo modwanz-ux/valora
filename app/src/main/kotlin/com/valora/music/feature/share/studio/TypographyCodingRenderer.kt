@@ -105,6 +105,7 @@ internal class TypographyCodingRenderer {
             rhythmAnalyzer = rhythmAnalyzer,
             lyricOffsetMs = coding.lyricOffsetMs,
             typingSpeed = coding.typingSpeed,
+            wordOffsetsMs = coding.wordOffsetsMs,
         )
 
         // 2. Analyze beat, downbeat, groove & song section
@@ -137,6 +138,11 @@ internal class TypographyCodingRenderer {
         // 8. Top-right live energy oscilloscope meter (`visMeter`, e.g. Matrix Terminal)
         if (theme.visMeter) {
             drawEnergyMeter(canvas, wf, hf, u, tSec, rhythm, theme)
+        }
+
+        // 8b. Pinned screen-bottom IDE Statusbar HUD with 24-bar EQ (matches reference `23d94c88.mp4`)
+        if (theme.visStatusBar) {
+            drawScreenStatusBarHud(canvas, wf, hf, u, tSec, snap, rhythm, theme)
         }
 
         // 9. Post FX: CRT scanlines + radial vignette
@@ -350,10 +356,11 @@ internal class TypographyCodingRenderer {
         textPaint.textSize = baseFontPx
         val charW = textPaint.measureText("M").coerceAtLeast(baseFontPx * 0.58f)
 
-        val titleH = 38f * u
-        val tabH = 32f * u
-        val statusH = if (theme.visStatusBar) 30f * u else 22f * u
-        val topChromeH = titleH + tabH
+        val titleH = 36f * u
+        val tabH = 30f * u
+        val crumbH = 22f * u
+        val statusH = if (theme.visStatusBar) 10f * u else 20f * u
+        val topChromeH = titleH + tabH + crumbH
         val gutterW = 58f * u
         val codePadX = gutterW + 18f * u
         val codePadTop = topChromeH + 22f * u
@@ -446,6 +453,15 @@ internal class TypographyCodingRenderer {
             canvas.drawText(tName, tabX + 16f * u, titleH + tabH * 0.65f, uiPaint)
             tabX += tabW
         }
+
+        // 4b. Breadcrumb bar (`artist › src › file.js`, matches reference `1b223359.mp4`)
+        fillPaint.color = theme.tabActive
+        canvas.drawRect(0f, titleH + tabH, editorW, topChromeH, fillPaint)
+        uiPaint.typeface = tfRegular
+        uiPaint.textSize = 10.5f * u
+        uiPaint.color = theme.muted
+        val crumbText = script.breadcrumb.joinToString("  ›  ")
+        canvas.drawText(crumbText, 16f * u, titleH + tabH + crumbH * 0.70f, uiPaint)
 
         // 5. Code viewport clip
         canvas.save()
@@ -648,18 +664,20 @@ internal class TypographyCodingRenderer {
 
         canvas.restore() // end code viewport clip
 
-        // 6. Bottom Status Bar (git branch, time, live 24-bar EQ, Ln/Col, BPM)
-        drawStatusBar(
-            canvas = canvas,
-            editorW = editorW,
-            editorH = editorH,
-            statusH = statusH,
-            u = u,
-            tSec = tSec,
-            snap = snap,
-            rhythm = rhythm,
-            theme = theme,
-        )
+        // 6. Subtle internal footer strip when screen HUD statusbar is inactive
+        if (!theme.visStatusBar) {
+            drawStatusBar(
+                canvas = canvas,
+                editorW = editorW,
+                editorH = editorH,
+                statusH = statusH,
+                u = u,
+                tSec = tSec,
+                snap = snap,
+                rhythm = rhythm,
+                theme = theme,
+            )
+        }
 
         canvas.restore() // end IDE rounded clip
 
@@ -739,42 +757,128 @@ internal class TypographyCodingRenderer {
         theme: CodingThemeSpec,
     ) {
         uiPaint.typeface = tfRegular
-        uiPaint.textSize = 14.5f * u
-        var maxW = 120f * u
+        uiPaint.textSize = 15.5f * u
+        var maxW = 148f * u
         for (it in popup.items) {
-            maxW = max(maxW, uiPaint.measureText(it) + 42f * u)
+            maxW = max(maxW, uiPaint.measureText(it) + 48f * u)
         }
-        val rowH = 25f * u
-        val boxH = popup.items.size * rowH + 8f * u
+        val rowH = 27f * u
+        val boxH = popup.items.size * rowH + 10f * u
         val alphaInt = (popup.alpha * 255f).toInt().coerceIn(0, 255)
+        val iconColors = intArrayOf(theme.synBrace, theme.synFn, theme.synProp)
 
-        tmpRect.set(anchorX, anchorY, anchorX + maxW, anchorY + boxH)
+        canvas.save()
+        canvas.translate(anchorX, anchorY)
+        canvas.scale(popup.scale, popup.scale)
+
+        // Soft drop shadow
+        fillPaint.color = theme.shadow
+        fillPaint.alpha = (alphaInt * 0.55f).toInt()
+        tmpRect.set(3f * u, 6f * u, maxW + 3f * u, boxH + 6f * u)
+        canvas.drawRoundRect(tmpRect, 9f * u, 9f * u, fillPaint)
+
+        // Popup card body
+        tmpRect.set(0f, 0f, maxW, boxH)
         fillPaint.color = theme.popupBg
         fillPaint.alpha = alphaInt
-        canvas.drawRoundRect(tmpRect, 8f * u, 8f * u, fillPaint)
+        canvas.drawRoundRect(tmpRect, 9f * u, 9f * u, fillPaint)
         strokePaint.color = theme.popupBorder
         strokePaint.alpha = alphaInt
         strokePaint.strokeWidth = 1.2f * u
-        canvas.drawRoundRect(tmpRect, 8f * u, 8f * u, strokePaint)
+        canvas.drawRoundRect(tmpRect, 9f * u, 9f * u, strokePaint)
 
+        val typedPrefix = popup.items.firstOrNull()?.take(popup.typedPrefixLen)?.lowercase() ?: ""
         for (idx in popup.items.indices) {
-            val ry = anchorY + 4f * u + idx * rowH
+            val ry = 5f * u + idx * rowH
+            val item = popup.items[idx]
             if (idx == popup.selectedIndex) {
                 fillPaint.color = theme.popupSelected
                 fillPaint.alpha = alphaInt
-                tmpRect.set(anchorX + 3f * u, ry, anchorX + maxW - 3f * u, ry + rowH)
-                canvas.drawRoundRect(tmpRect, 5f * u, 5f * u, fillPaint)
+                tmpRect.set(4f * u, ry, maxW - 4f * u, ry + rowH)
+                canvas.drawRoundRect(tmpRect, 6f * u, 6f * u, fillPaint)
             }
-            uiPaint.color = theme.accent
+            // Colored diamond `◆` icon matching reference videos
+            uiPaint.typeface = tfRegular
+            uiPaint.color = iconColors[idx % iconColors.size]
             uiPaint.alpha = alphaInt
-            canvas.drawText("ƒ", anchorX + 10f * u, ry + rowH * 0.72f, uiPaint)
-            uiPaint.color = theme.popupText
-            uiPaint.alpha = alphaInt
-            canvas.drawText(popup.items[idx], anchorX + 26f * u, ry + rowH * 0.72f, uiPaint)
+            canvas.drawText("◆", 11f * u, ry + rowH * 0.71f, uiPaint)
+
+            // Highlight matching typed prefix in accent/bold + remaining text in popupText
+            val matchLen = if (typedPrefix.isNotEmpty() && item.lowercase().startsWith(typedPrefix)) {
+                typedPrefix.length.coerceAtMost(item.length)
+            } else 0
+            val textX = 29f * u
+            val textY = ry + rowH * 0.72f
+            if (matchLen > 0) {
+                val pre = item.substring(0, matchLen)
+                val rest = item.substring(matchLen)
+                uiPaint.color = if (idx == 0) theme.accent else theme.popupText
+                uiPaint.isFakeBoldText = true
+                canvas.drawText(pre, textX, textY, uiPaint)
+                val preW = uiPaint.measureText(pre)
+                uiPaint.isFakeBoldText = false
+                uiPaint.color = theme.popupText
+                canvas.drawText(rest, textX + preW, textY, uiPaint)
+            } else {
+                uiPaint.isFakeBoldText = false
+                uiPaint.color = theme.popupText
+                canvas.drawText(item, textX, textY, uiPaint)
+            }
         }
+        canvas.restore()
         fillPaint.alpha = 255
         strokePaint.alpha = 255
         uiPaint.alpha = 255
+        uiPaint.isFakeBoldText = false
+    }
+
+    /**
+     * Pinned flat screen-bottom IDE Statusbar HUD (`engine/visualizer.js` + `23d94c88.mp4`).
+     */
+    private fun drawScreenStatusBarHud(
+        canvas: Canvas,
+        wf: Float,
+        hf: Float,
+        u: Float,
+        tSec: Float,
+        snap: CodingKineticEngine.FrameSnapshot,
+        rhythm: CodingRhythmAnalyzer.RhythmFrame,
+        theme: CodingThemeSpec,
+    ) {
+        val barH = 38f * u
+        val y0 = hf - barH
+        fillPaint.shader = null
+        fillPaint.color = theme.statusBg
+        fillPaint.alpha = 236
+        canvas.drawRect(0f, y0, wf, hf, fillPaint)
+        fillPaint.alpha = 255
+
+        uiPaint.typeface = tfRegular
+        uiPaint.textSize = 14.5f * u
+        uiPaint.color = theme.statusText
+        val mins = (tSec / 60f).toInt()
+        val secs = (tSec % 60f).toInt()
+        val leftTxt = String.format("⎇ main   %02d:%02d", mins, secs)
+        val ty = y0 + barH * 0.67f
+        canvas.drawText(leftTxt, 18f * u, ty, uiPaint)
+
+        // Centered 24-bar live EQ
+        computeSpectrum(tSec, rhythm, spectrumBuf)
+        val eqW = min(wf * 0.30f, 220f * u)
+        val eqX = (wf - eqW) * 0.5f
+        val bw = eqW / spectrumBuf.size
+        fillPaint.color = theme.statusText
+        fillPaint.alpha = 225
+        for (i in spectrumBuf.indices) {
+            val bh = (spectrumBuf[i] * barH * 0.70f).coerceAtLeast(3f * u)
+            val bx = eqX + i * bw
+            canvas.drawRect(bx + 1.4f * u, hf - 5f * u - bh, bx + bw - 1.4f * u, hf - 5f * u, fillPaint)
+        }
+        fillPaint.alpha = 255
+
+        val rightTxt = "Ln ${snap.caretLine + 1}, Col ${snap.caretCol.toInt() + 1}   ${rhythm.estimatedBpm.toInt()} BPM"
+        val rw = uiPaint.measureText(rightTxt)
+        canvas.drawText(rightTxt, wf - rw - 18f * u, ty, uiPaint)
     }
 
     private fun drawStatusBar(

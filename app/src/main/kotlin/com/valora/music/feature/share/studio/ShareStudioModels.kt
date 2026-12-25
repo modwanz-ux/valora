@@ -355,6 +355,7 @@ data class TypographyCodingConfig(
     val particleLevel: CodingParticleLevel = CodingParticleLevel.MODERATE,
     val renderMode: CodingRenderMode = CodingRenderMode.FINAL,
     val lyricOffsetMs: Long = 0L,
+    val wordOffsetsMs: Map<String, Long> = emptyMap(),
     val fontSizeScale: Float = 1.0f,
     val font: StudioFont = StudioFont.MONO,
     val fontWeight: Int = 700,
