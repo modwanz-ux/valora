@@ -24,7 +24,7 @@ internal object CodingPromptParser {
     private val intensityRegex = Regex("""intensity\s*[:=]\s*(low|medium|med|high|kalem|sedang|heboh)""", RegexOption.IGNORE_CASE)
     private val particlesRegex = Regex("""particles?\s*[:=]\s*(none|off|low|subtle|medium|moderate|high)""", RegexOption.IGNORE_CASE)
     private val offsetSecRegex = Regex("""(?:geser\s+lirik|offset)\s*[:=]?\s*([+-]?\d+(?:[.,]\d+)?)\s*(ms|detik|s)?\s*(lebih\s+lambat|lambat|lebih\s+cepat|cepat)?""", RegexOption.IGNORE_CASE)
-    private val aspectRegex = Regex("""\b(9:16|16:9|1:1)\b""")
+    private val aspectRegex = Regex("""\b(9:16|16:9|1:1|4:5)\b""")
     private val renderModeRegex = Regex("""\b(draft|final)\b""", RegexOption.IGNORE_CASE)
 
     fun applyPrompt(
@@ -47,6 +47,7 @@ internal object CodingPromptParser {
             val ar = when (m.groupValues[1]) {
                 "16:9" -> VideoAspectRatio.LANDSCAPE_16_9
                 "1:1" -> VideoAspectRatio.SQUARE_1_1
+                "4:5" -> VideoAspectRatio.PORTRAIT_4_5
                 else -> VideoAspectRatio.PORTRAIT_9_16
             }
             cfg = cfg.copy(aspectRatio = ar)
@@ -124,7 +125,7 @@ internal object CodingPromptParser {
                 val dir = m.groupValues[3].lowercase()
                 var deltaMs = if (unit == "ms") rawNum.toLong() else (rawNum * 1000f).toLong()
                 if ("cepat" in dir && deltaMs > 0L) deltaMs = -deltaMs
-                val newOffset = (coding.lyricOffsetMs + deltaMs).coerceIn(-1500L, 1500L)
+                val newOffset = (coding.lyricOffsetMs + deltaMs).coerceIn(-2000L, 2000L)
                 coding = coding.copy(lyricOffsetMs = newOffset)
                 notes.add(String.format("Offset lirik %+.2fs", newOffset / 1000f))
                 remaining = remaining.replace(m.value, " ")

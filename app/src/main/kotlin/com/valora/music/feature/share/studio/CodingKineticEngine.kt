@@ -9,6 +9,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * Native Kotlin port of `lyrics-to-code-music-video` (`scripts/autocode.js` + `engine/editor.js`
@@ -77,6 +78,7 @@ internal class CodingKineticEngine {
         val codeLens: String? = null,
         val hoverHint: HoverHint? = null,
         val fxBurst: Boolean = false,
+        val cut: Boolean = false,
     )
 
     data class CodeScript(
@@ -243,10 +245,16 @@ internal class CodingKineticEngine {
                         for (wi in line.words.indices) {
                             val w = line.words[wi]
                             if (tSec < w.startSec) {
-                                if (wi == 0) {
-                                    val preElapsed = (tSec - line.startSec).coerceAtLeast(0f)
-                                    val preDur = (w.startSec - line.startSec).coerceAtLeast(0.06f)
-                                    vis = ((preElapsed / preDur).coerceIn(0f, 1f) * w.startCol).toInt()
+                                // Type syntax glue (`const `, `=`, `.`, `(`, `, `) rapidly at `cps` right before the word starts
+                                val prevEndCol = if (wi == 0) 0 else line.words[wi - 1].endCol
+                                val glueLen = (w.startCol - prevEndCol).coerceAtLeast(0)
+                                val glueDur = (glueLen / (cps * 1.15f)).coerceIn(0.04f, 0.24f)
+                                val glueStart = w.startSec - glueDur
+                                if (tSec >= glueStart && glueLen > 0) {
+                                    val gFrac = ((tSec - glueStart) / glueDur).coerceIn(0f, 1f)
+                                    vis = prevEndCol + (gFrac * glueLen).toInt()
+                                } else {
+                                    vis = prevEndCol
                                 }
                                 break
                             }
@@ -447,10 +455,11 @@ internal class CodingKineticEngine {
 
         cachedSpringTrack?.let { if (it.key == key) return it }
 
-        val fps = 60
+        // Fixed-step 120 Hz spring physics simulation from t = 0 (stiffness=28, damping=0.8)
+        val fps = 120
         val dt = 1f / fps.toFloat()
         val totalSec = script.totalDurationSec.coerceIn(6f, 600f)
-        val count = (totalSec * fps).toInt().coerceIn(120, 36000)
+        val count = (totalSec * fps).toInt().coerceIn(240, 72000)
 
         val outCol = FloatArray(count)
         val outLine = FloatArray(count)
@@ -463,8 +472,13 @@ internal class CodingKineticEngine {
         val angleMult = inten.angleMult
         val scaleUser = coding.panelScale.coerceIn(0.75f, 1.25f)
         val smooth = coding.motionSmoothness.coerceIn(0.25f, 1.0f)
-        val omegaPos = 5.0f + (1f - smooth) * 3.2f
-        val omegaCam = 2.6f + (1f - smooth) * 2.4f
+        val stiffnessPos = 28f * (0.72f + (1f - smooth) * 0.65f)
+        val stiffnessCam = 18f * (0.70f + (1f - smooth) * 0.60f)
+        val dampingRatio = 0.80f
+        val cPos = 2f * dampingRatio * sqrt(stiffnessPos)
+        val cCam = 2f * dampingRatio * sqrt(stiffnessCam)
+        var whipDeg = 0f
+        var prevIdx = 0
 
         val lines = script.lines
         val firstLine = lines.firstOrNull()
@@ -490,6 +504,13 @@ internal class CodingKineticEngine {
                 curIdx++
             }
             val line = lines.getOrNull(curIdx) ?: firstLine
+            val lineChanged = curIdx != prevIdx
+            if (lineChanged) {
+                // Crisp line-change whip impulse (decays smoothly)
+                whipDeg = (line?.side ?: 1f) * theme.camWhip * inten.motionMult * 0.55f
+                prevIdx = curIdx
+            }
+            whipDeg *= exp(-7.5f * dt)
             val lineProgress = if (line != null) {
                 val dur = (line.endSec - line.startSec).coerceAtLeast(0.30f)
                 ((t - line.startSec) / dur).coerceIn(0f, 1f)
@@ -509,7 +530,7 @@ internal class CodingKineticEngine {
                     }
                     c
                 }
-                (rawCaret + theme.camAheadX * 14f).coerceIn(4f, max(16f, lineLen))
+                (rawCaret + theme.camAheadX * 14f).coerceIn(6.5f, max(16f, lineLen))
             }
 
             val side = line?.side ?: 1f
@@ -572,42 +593,30 @@ internal class CodingKineticEngine {
                 }
             }
 
-            val ePos = exp(-omegaPos * dt)
-            run {
-                val dx = pCol - tCol
-                pCol = tCol + (dx + (vCol + omegaPos * dx) * dt) * ePos
-                vCol = (vCol - omegaPos * (vCol + omegaPos * dx) * dt) * ePos
-            }
-            run {
-                val dx = pLine - tLine
-                pLine = tLine + (dx + (vLine + omegaPos * dx) * dt) * ePos
-                vLine = (vLine - omegaPos * (vLine + omegaPos * dx) * dt) * ePos
-            }
-
-            val eCam = exp(-omegaCam * dt)
-            run {
-                val dx = pZoom - tZoom
-                pZoom = tZoom + (dx + (vZoom + omegaCam * dx) * dt) * eCam
-                vZoom = (vZoom - omegaCam * (vZoom + omegaCam * dx) * dt) * eCam
-            }
-            run {
-                val dx = pRx - tRx
-                pRx = tRx + (dx + (vRx + omegaCam * dx) * dt) * eCam
-                vRx = (vRx - omegaCam * (vRx + omegaCam * dx) * dt) * eCam
-            }
-            run {
-                val dx = pRy - tRy
-                pRy = tRy + (dx + (vRy + omegaCam * dx) * dt) * eCam
-                vRy = (vRy - omegaCam * (vRy + omegaCam * dx) * dt) * eCam
-            }
-            run {
-                val dx = pRz - tRz
-                pRz = tRz + (dx + (vRz + omegaCam * dx) * dt) * eCam
-                vRz = (vRz - omegaCam * (vRz + omegaCam * dx) * dt) * eCam
+            if (lineChanged && line?.cut == true) {
+                // Instant cinematic drop cut (`cut: true`)
+                pCol = tCol; vCol = 0f
+                pLine = tLine; vLine = 0f
+                pZoom = tZoom; vZoom = 0f
+                pRx = tRx; vRx = 0f
+                pRy = tRy; vRy = 0f
+                pRz = tRz; vRz = 0f
+            } else {
+                // 120 Hz fixed-step 2nd-order spring integrator (stiffness=28, damping=0.8)
+                vCol += (stiffnessPos * (tCol - pCol) - cPos * vCol) * dt; pCol += vCol * dt
+                vLine += (stiffnessPos * (tLine - pLine) - cPos * vLine) * dt; pLine += vLine * dt
+                vZoom += (stiffnessCam * (tZoom - pZoom) - cCam * vZoom) * dt; pZoom += vZoom * dt
+                vRx += (stiffnessCam * (tRx - pRx) - cCam * vRx) * dt; pRx += vRx * dt
+                vRy += (stiffnessCam * (tRy - pRy) - cCam * vRy) * dt; pRy += vRy * dt
+                vRz += (stiffnessCam * (tRz - pRz) - cCam * vRz) * dt; pRz += vRz * dt
             }
 
-            outCol[s] = pCol; outLine[s] = pLine; outZoom[s] = pZoom
-            outRx[s] = pRx; outRy[s] = pRy; outRz[s] = pRz
+            outCol[s] = pCol.coerceAtLeast(6.5f)
+            outLine[s] = pLine
+            outZoom[s] = pZoom
+            outRx[s] = pRx
+            outRy[s] = pRy + whipDeg
+            outRz[s] = pRz + whipDeg * 0.25f
         }
 
         val track = SpringCameraTrack(key, fps, count, outCol, outLine, outZoom, outRx, outRy, outRz)
@@ -854,7 +863,10 @@ internal class CodingKineticEngine {
             val shot = pickShot(li, section, openNewBlock)
 
             // Multi-line wrap for 4+ word `decl` / `call` statements (matches 1b223359.mp4 lines 5-6!)
-            if (!openNewBlock && wc >= 4 && (li % 3 == 0)) {
+            val estChars = rawWords.sumOf { it.text.length + 2 } + 10
+            val isChorusDrop = section == SongSection.CHORUS &&
+                (li == 0 || rhythmAnalyzer.sectionForLine(effectiveSrc, validatedLines[li - 1].originalLineIndex) != SongSection.CHORUS)
+            if (!openNewBlock && wc >= 4 && (estChars > 32 || li % 3 == 0)) {
                 val headWords = rawWords.take(2)
                 val tailWords = rawWords.drop(2)
                 val b1 = LineBuilder(indent * 2)
@@ -1074,7 +1086,8 @@ internal class CodingKineticEngine {
                     inlay = lineInlay,
                     squiggleRange = squiggleRange,
                     hoverHint = hoverHint,
-                    fxBurst = (section == SongSection.CHORUS && li % 3 == 0),
+                    fxBurst = isChorusDrop || (section == SongSection.CHORUS && li % 3 == 0),
+                    cut = isChorusDrop,
                 )
             )
 

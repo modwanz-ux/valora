@@ -98,7 +98,7 @@ enum class CodingRenderMode(
 }
 
 enum class CodingBgKind { SOLID, LINEAR_VERTICAL, LINEAR_DIAGONAL, RADIAL_TOP }
-enum class CodingCaretStyle { BAR, BLOCK }
+enum class CodingCaretStyle { BAR, BLOCK, UNDERLINE }
 enum class CodingPopEase { BACK_OUT_STRONG, EXPO_OUT, EASE_OUT, ELASTIC_OUT }
 enum class CodingParticleKind { CONFETTI, HEART, ORB, SPARKLE, STREAMER, BUBBLE, GLYPH, NOTE, EMOJI, PIXEL }
 enum class CodingParticleMode { RAIN, RISE, FLOAT, FALL }
@@ -215,6 +215,7 @@ internal data class CodingThemeSpec(
     val fxFlash: Float,
     val fxFlashColor: Int,
     val fxGlowStrength: Float,
+    val fxGrain: Float = 0f,
 )
 
 internal object CodingThemeCatalog {
@@ -438,6 +439,7 @@ internal object CodingThemeCatalog {
             fxFlash = 0.12f,
             fxFlashColor = hex("#FF2BD6"),
             fxGlowStrength = 0.85f,
+            fxGrain = 0.055f,
         ),
 
         CodingThemeId.MATRIX_TERMINAL to CodingThemeSpec(
@@ -539,6 +541,7 @@ internal object CodingThemeCatalog {
             fxFlash = 0.06f,
             fxFlashColor = hex("#00FF5A"),
             fxGlowStrength = 0.75f,
+            fxGrain = 0.050f,
         ),
 
         CodingThemeId.SUNSET_RETRO to CodingThemeSpec(
@@ -641,6 +644,7 @@ internal object CodingThemeCatalog {
             fxFlash = 0f,
             fxFlashColor = hex("#FF6AC1"),
             fxGlowStrength = 0.65f,
+            fxGrain = 0.065f,
         ),
 
         CodingThemeId.OCEAN_CALM to CodingThemeSpec(
@@ -840,6 +844,7 @@ internal object CodingThemeCatalog {
             fxFlash = 0f,
             fxFlashColor = hex("#D7263D"),
             fxGlowStrength = 0f,
+            fxGrain = 0.075f,
         ),
 
         CodingThemeId.CANDY_POP to CodingThemeSpec(

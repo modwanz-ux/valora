@@ -146,7 +146,7 @@ internal class TypographyCodingRenderer {
         }
 
         // 9. Post FX: CRT scanlines + radial vignette
-        drawPostFx(canvas, wf, hf, u, theme)
+        drawPostFx(canvas, wf, hf, u, tSec, theme)
     }
 
     private fun findActiveLyricIndex(lines: List<SyncedLyricLine>, posMs: Long): Int {
@@ -439,7 +439,7 @@ internal class TypographyCodingRenderer {
         canvas.drawRect(0f, titleH, editorW, topChromeH, fillPaint)
         var tabX = 0f
         for (ti in script.tabNames.indices) {
-            val tName = script.tabNames[ti]
+            val tName = if (ti == 1) "${theme.id.id}.css" else script.tabNames[ti]
             val tabW = (uiPaint.measureText(tName) + 34f * u).coerceAtLeast(88f * u)
             if (ti == 0) {
                 fillPaint.color = theme.tabActive
@@ -623,14 +623,21 @@ internal class TypographyCodingRenderer {
             if (isActive && snap.caretVisible) {
                 val cx = codePadX + snap.caretCol * charW
                 fillPaint.color = theme.caret
-                if (theme.caretStyle == CodingCaretStyle.BLOCK) {
-                    tmpRect.set(cx, yTop + 2f * u, cx + charW * 0.82f, yTop + baseFontPx * 1.06f)
-                    fillPaint.alpha = 215
-                    canvas.drawRoundRect(tmpRect, 2f * u, 2f * u, fillPaint)
-                    fillPaint.alpha = 255
-                } else {
-                    tmpRect.set(cx, yTop + 1f * u, cx + 3.2f * u, yTop + baseFontPx * 1.08f)
-                    canvas.drawRoundRect(tmpRect, 1.6f * u, 1.6f * u, fillPaint)
+                when (theme.caretStyle) {
+                    CodingCaretStyle.BLOCK -> {
+                        tmpRect.set(cx, yTop + 2f * u, cx + charW * 0.82f, yTop + baseFontPx * 1.06f)
+                        fillPaint.alpha = 215
+                        canvas.drawRoundRect(tmpRect, 2f * u, 2f * u, fillPaint)
+                        fillPaint.alpha = 255
+                    }
+                    CodingCaretStyle.UNDERLINE -> {
+                        tmpRect.set(cx, yTop + baseFontPx * 0.98f, cx + charW * 0.85f, yTop + baseFontPx * 1.12f)
+                        canvas.drawRoundRect(tmpRect, 1.5f * u, 1.5f * u, fillPaint)
+                    }
+                    CodingCaretStyle.BAR -> {
+                        tmpRect.set(cx, yTop + 1f * u, cx + 3.2f * u, yTop + baseFontPx * 1.08f)
+                        canvas.drawRoundRect(tmpRect, 1.6f * u, 1.6f * u, fillPaint)
+                    }
                 }
             }
 
@@ -1088,7 +1095,22 @@ internal class TypographyCodingRenderer {
         particlePaint.alpha = 255
     }
 
-    private fun drawPostFx(canvas: Canvas, wf: Float, hf: Float, u: Float, theme: CodingThemeSpec) {
+    private fun drawPostFx(canvas: Canvas, wf: Float, hf: Float, u: Float, tSec: Float, theme: CodingThemeSpec) {
+        // Subtle deterministic film grain for cinematic/CRT/editorial themes
+        if (theme.fxGrain > 0.01f) {
+            val frameSeed = (tSec * 24f).toInt()
+            val dots = 56
+            fillPaint.shader = null
+            fillPaint.color = if (theme.isDark) Color.WHITE else Color.BLACK
+            fillPaint.alpha = (theme.fxGrain * 180f).toInt().coerceIn(4, 24)
+            val dotR = max(1f, 1.4f * u)
+            for (g in 0 until dots) {
+                val gx = hashFloat(frameSeed * 97 + g * 313 + 7) * wf
+                val gy = hashFloat(frameSeed * 131 + g * 577 + 19) * hf
+                canvas.drawRect(gx, gy, gx + dotR, gy + dotR, fillPaint)
+            }
+            fillPaint.alpha = 255
+        }
         if (theme.fxScanlines) {
             fillPaint.shader = null
             fillPaint.color = Color.argb(36, 0, 0, 0)

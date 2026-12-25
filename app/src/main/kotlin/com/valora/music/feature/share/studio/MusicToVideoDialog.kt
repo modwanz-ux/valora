@@ -2731,14 +2731,17 @@ private fun TypographyCodingGenerativeSettingsCard(
             )
         }
 
-        // Geser Lirik (Offset timing -1.0s .. +1.0s)
+        // Geser Lirik (Offset timing -2.00s .. +2.00s, step 0.05s)
         val offsetSec = coding.lyricOffsetMs / 1000f
         AnimeSliderRow(
             label = "Geser Timing Lirik",
             valueText = String.format("%+.2fs", offsetSec),
             value = offsetSec,
-            valueRange = -1.0f..1.0f,
-            onValueChange = { onChange(coding.copy(lyricOffsetMs = (it * 1000f).toLong())) },
+            valueRange = -2.0f..2.0f,
+            onValueChange = {
+                val snappedMs = (kotlin.math.round(it / 0.05f) * 50f).toLong().coerceIn(-2000L, 2000L)
+                onChange(coding.copy(lyricOffsetMs = snappedMs))
+            },
         )
 
         // Font & Ketebalan

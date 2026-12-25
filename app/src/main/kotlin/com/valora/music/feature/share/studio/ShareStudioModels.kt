@@ -131,9 +131,10 @@ enum class VideoAspectRatio(
     val previewW: Int,
     val previewH: Int,
 ) {
-    LANDSCAPE_16_9("16:9", "16:9 Landscape", 854, 480),
     PORTRAIT_9_16("9:16", "9:16 Portrait", 540, 960),
+    LANDSCAPE_16_9("16:9", "16:9 Landscape", 854, 480),
     SQUARE_1_1("1:1", "1:1 Kotak", 640, 640),
+    PORTRAIT_4_5("4:5", "4:5 Portrait", 540, 675),
 }
 
 enum class VideoTextSide(val label: String) {
@@ -496,6 +497,7 @@ data class MusicVideoConfig(
             VideoAspectRatio.LANDSCAPE_16_9 -> longSide
             VideoAspectRatio.PORTRAIT_9_16 -> shortSide
             VideoAspectRatio.SQUARE_1_1 -> shortSide
+            VideoAspectRatio.PORTRAIT_4_5 -> shortSide
         }
     }
 
@@ -506,6 +508,7 @@ data class MusicVideoConfig(
             VideoAspectRatio.LANDSCAPE_16_9 -> shortSide
             VideoAspectRatio.PORTRAIT_9_16 -> longSide
             VideoAspectRatio.SQUARE_1_1 -> shortSide
+            VideoAspectRatio.PORTRAIT_4_5 -> ((shortSide * 5 / 4) / 2) * 2
         }
     }
 
