@@ -3,46 +3,55 @@ package com.valora.music.feature.share.studio
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.text.TextPaint
-import android.text.TextUtils
-import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
-import kotlin.math.sin
 
 /**
- * Deterministic Canvas renderer for VALORA Music to Video — Floating Lyrics overlay.
+ * Deterministic Canvas renderer for VALORA Music to Video — Floating Lyrics overlay (v3).
  *
- * Mirrors the exact visual design & behavior of the system Floating Lyrics overlay
- * (circular album art head + frosted dark-glass 2-line karaoke capsule + smooth marquee +
- * spring-eased line slide transition + subtle organic floating hover + mini progress bar),
- * driven 100% deterministically by `songPosMs = clipStartMs + tMs` so preview and exported
- * MP4 frames stay frame-exact with zero drift.
+ * Matches Reference Video 2 identically:
+ * - Compact frosted translucent slate-glass rounded rectangle (`cornerR = 32 * u`, no harsh border)
+ * - Protruding circular album art head taller than the lyrics box, overlapping its docked edge
+ * - Dual-weight karaoke highlight (Bold pure white sung vs Regular soft white unsung)
+ * - Smooth horizontal marquee with soft left/right edge-fade alpha mask
+ * - Deterministic 0-drift sync (`songPosMs = clipStartMs + tMs`) for both preview and MP4 export.
  */
 internal class FloatingLyricsVideoRenderer {
 
     private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val boxPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    private val activeBasePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { isSubpixelText = true }
-    private val activeFillPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { isSubpixelText = true }
+    private val fadeMaskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+    }
+    private val activeUnsungPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { isSubpixelText = true }
+    private val activeSungPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { isSubpixelText = true }
     private val nextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { isSubpixelText = true }
     private val timePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { isSubpixelText = true }
 
-    private val pillRect = RectF()
+    private val boxRect = RectF()
     private val avatarRect = RectF()
     private val barTrackRect = RectF()
     private val barFillRect = RectF()
     private val avatarPath = Path()
     private val srcRect = Rect()
+
+    private var cachedMaskL = -1f
+    private var cachedMaskR = -1f
+    private var cachedMaskShader: Shader? = null
 
     fun draw(
         canvas: Canvas,
@@ -63,12 +72,9 @@ internal class FloatingLyricsVideoRenderer {
         val hf = h.toFloat()
         val u = min(wf, hf) / 1080f
 
-        // Absolute song position (zero drift on both full song and trimmed clips)
         val clipStartMs = if (config.fullSong) 0L else config.startMs.coerceIn(0L, (songDurationMs - 5_000L).coerceAtLeast(0L))
         val songPosMs = (clipStartMs + tMs.toLong()).coerceAtLeast(0L)
-        val tSec = songPosMs / 1000f
 
-        // Resolve active line, karaoke fill fraction, line slide transition, and upcoming line
         val activeIdx = findActiveLine(syncedLines, songPosMs)
         val activeLine: SyncedLyricLine? = syncedLines.getOrNull(activeIdx)
         val nextLine: SyncedLyricLine? = if (activeIdx >= 0) {
@@ -80,116 +86,126 @@ internal class FloatingLyricsVideoRenderer {
         val line1 = activeLine?.text?.trim().orEmpty().ifBlank { title.ifBlank { "VALORA" } }
         val line2 = nextLine?.text?.trim().orEmpty().ifBlank { if (activeLine == null) artist else "" }
 
-        // Deterministic spring-like slide-in on line transition (0..260ms)
         val lineSlide = if (activeLine != null) {
             val sinceStart = ((songPosMs - activeLine.startMs).coerceAtLeast(0L)) / 1000f
-            exp(-11.5f * sinceStart).coerceIn(0f, 1f)
+            exp(-12.5f * sinceStart).coerceIn(0f, 1f)
         } else {
             0f
         }
 
-        // Exact karaoke word/character fill fraction
         val fillFrac = computeFillFraction(activeLine, songPosMs)
-
-        // Organic floating vertical micro-motion (smooth, never stiff)
-        val floatDy = sin(tSec * 1.65f).toFloat() * 7.5f * u
 
         val isPortrait = hf >= wf
         val dockRight = config.floatingLyricsDockRight
-        val pillW = if (isPortrait) wf * 0.88f else min(wf * 0.56f, 920f * u)
-        val pillH = 148f * u
-        val avatarD = 136f * u
+        val totalW = if (isPortrait) wf * 0.76f else min(wf * 0.50f, 820f * u)
+        val boxH = 132f * u
+        val avatarD = 154f * u
         val avatarR = avatarD * 0.5f
-        val marginX = (wf - pillW) * 0.5f
+        val cornerR = 32f * u
 
-        // Default graceful upper-middle placement (or user-adjusted via lyricsOffsetY)
-        val baseY = hf * (if (isPortrait) 0.16f else 0.72f) + config.lyricsOffsetY * hf * 0.65f
-        val topY = (baseY + floatDy).coerceIn(40f * u, hf - pillH - 80f * u)
-        val leftX = (marginX + config.lyricsOffsetX * wf * 0.5f).coerceIn(24f * u, wf - pillW - 24f * u)
-        val rightX = leftX + pillW
-        val cornerR = pillH * 0.5f
+        val defaultLeft = if (dockRight) wf - totalW - 18f * u else 18f * u
+        val baseY = hf * (if (isPortrait) 0.16f else 0.74f) + config.lyricsOffsetY * hf * 0.65f
+        val avatarCy = baseY.coerceIn(avatarR + 32f * u, hf - avatarR - 86f * u)
+        val boxTop = avatarCy - boxH * 0.5f
+        val leftBound = (defaultLeft + config.lyricsOffsetX * wf * 0.5f).coerceIn(16f * u, wf - totalW - 16f * u)
+        val rightBound = leftBound + totalW
 
-        val avatarCx = if (dockRight) rightX - avatarR - 6f * u else leftX + avatarR + 6f * u
-        val avatarCy = topY + pillH * 0.5f
+        val avatarCx = if (dockRight) rightBound - avatarR else leftBound + avatarR
+        val boxLeft = if (dockRight) leftBound else avatarCx
+        val boxRight = if (dockRight) avatarCx else rightBound
 
-        // 1. Soft elevation shadow behind capsule
-        pillRect.set(leftX, topY, rightX, topY + pillH)
-        shadowPaint.color = Color.argb(92, 0, 0, 0)
+        // 1. Soft shadow behind rounded rectangle
+        boxRect.set(boxLeft, boxTop, boxRight, boxTop + boxH)
+        shadowPaint.color = Color.argb(56, 0, 0, 0)
         canvas.drawRoundRect(
-            pillRect.left,
-            pillRect.top + 8f * u,
-            pillRect.right,
-            pillRect.bottom + 14f * u,
+            boxRect.left,
+            boxRect.top + 6f * u,
+            boxRect.right,
+            boxRect.bottom + 12f * u,
             cornerR,
             cornerR,
             shadowPaint,
         )
 
-        // 2. Frosted dark-glass capsule body
-        pillPaint.color = Color.argb(226, 26, 31, 42)
-        canvas.drawRoundRect(pillRect, cornerR, cornerR, pillPaint)
+        // 2. Frosted translucent slate-glass body (no harsh border, matches Reference Video 2)
+        boxPaint.color = Color.argb(192, 92, 102, 118)
+        canvas.drawRoundRect(boxRect, cornerR, cornerR, boxPaint)
 
-        // Specular rim
-        rimPaint.strokeWidth = 2.2f * u
-        rimPaint.color = Color.argb(56, 255, 255, 255)
-        canvas.drawRoundRect(pillRect, cornerR, cornerR, rimPaint)
-
-        // 3. 2-Line Karaoke Lyrics inside clipped capsule viewport
-        val textLeft = if (dockRight) leftX + 42f * u else leftX + avatarD + 26f * u
-        val textRight = if (dockRight) rightX - avatarD - 26f * u else rightX - 42f * u
+        // 3. 2-Line Karaoke Lyrics with Bold/Regular contrast + soft edge fade mask
+        val textLeft = if (dockRight) boxLeft + 32f * u else boxLeft + avatarR + 18f * u
+        val textRight = if (dockRight) boxRight - avatarR - 18f * u else boxRight - 32f * u
         val textW = (textRight - textLeft).coerceAtLeast(100f * u)
 
-        activeBasePaint.typeface = uiBold
-        activeFillPaint.typeface = uiBold
+        activeUnsungPaint.typeface = uiMed
+        activeSungPaint.typeface = uiBold
         nextPaint.typeface = uiMed
         timePaint.typeface = uiMed
 
-        activeBasePaint.textSize = 37f * u
-        activeFillPaint.textSize = 37f * u
+        activeUnsungPaint.textSize = 36f * u
+        activeSungPaint.textSize = 36f * u
         nextPaint.textSize = 30f * u
 
         val slidePx = lineSlide * 34f * u
-        val line1Y = topY + 62f * u + slidePx
-        val line2Y = topY + 112f * u + slidePx
+        val line1Y = boxTop + 56f * u + slidePx
+        val line2Y = boxTop + 104f * u + slidePx
 
-        canvas.save()
-        canvas.clipRect(textLeft, topY + 10f * u, textRight, topY + pillH - 10f * u)
+        val layer = canvas.saveLayer(textLeft, boxTop, textRight, boxTop + boxH, null)
 
         if (line1.isNotEmpty()) {
-            val totalW = activeBasePaint.measureText(line1)
-            val fillPx = totalW * fillFrac
-            val scrollX = if (totalW > textW) {
-                (fillPx - textW * 0.55f).coerceIn(0f, totalW - textW)
+            val totalTextW = activeSungPaint.measureText(line1)
+            val fillPx = totalTextW * fillFrac
+            val scrollX = if (totalTextW > textW) {
+                (fillPx - textW * 0.52f).coerceIn(0f, totalTextW - textW + 24f * u)
             } else {
                 0f
             }
             val drawX = textLeft - scrollX
 
-            // Base translucent white pass
-            activeBasePaint.color = Color.argb(148, 255, 255, 255)
-            canvas.drawText(line1, drawX, line1Y, activeBasePaint)
+            // Unsung regular soft white
+            activeUnsungPaint.color = Color.argb(192, 245, 248, 255)
+            canvas.save()
+            canvas.clipRect((drawX + fillPx).coerceAtLeast(textLeft), boxTop, textRight, boxTop + boxH)
+            canvas.drawText(line1, drawX, line1Y, activeUnsungPaint)
+            canvas.restore()
 
-            // Crisp pure white karaoke highlight pass
+            // Sung bold pure white
             if (fillPx > 1f) {
+                activeSungPaint.color = Color.WHITE
                 canvas.save()
-                canvas.clipRect(textLeft, topY, (drawX + fillPx).coerceAtMost(textRight), topY + pillH)
-                activeFillPaint.color = Color.WHITE
-                canvas.drawText(line1, drawX, line1Y, activeFillPaint)
+                canvas.clipRect(textLeft, boxTop, (drawX + fillPx).coerceAtMost(textRight), boxTop + boxH)
+                canvas.drawText(line1, drawX, line1Y, activeSungPaint)
                 canvas.restore()
             }
         }
 
         if (line2.isNotEmpty()) {
-            nextPaint.color = Color.argb(176, 216, 224, 238)
-            val ellip = TextUtils.ellipsize(line2, nextPaint, textW, TextUtils.TruncateAt.END).toString()
-            canvas.drawText(ellip, textLeft, line2Y, nextPaint)
+            nextPaint.color = Color.argb(182, 234, 240, 248)
+            canvas.drawText(line2, textLeft, line2Y, nextPaint)
         }
-        canvas.restore()
 
-        // 4. Circular Album Art Avatar Head
+        if (abs(cachedMaskL - textLeft) > 0.5f || abs(cachedMaskR - textRight) > 0.5f || cachedMaskShader == null) {
+            cachedMaskL = textLeft
+            cachedMaskR = textRight
+            val fadeFrac = (38f * u / textW.coerceAtLeast(1f)).coerceIn(0.03f, 0.20f)
+            cachedMaskShader = LinearGradient(
+                textLeft,
+                0f,
+                textRight,
+                0f,
+                intArrayOf(Color.TRANSPARENT, Color.BLACK, Color.BLACK, Color.TRANSPARENT),
+                floatArrayOf(0f, fadeFrac * 0.55f, 1f - fadeFrac, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        fadeMaskPaint.shader = cachedMaskShader
+        canvas.drawRect(textLeft, boxTop, textRight, boxTop + boxH, fadeMaskPaint)
+        fadeMaskPaint.shader = null
+        canvas.restoreToCount(layer)
+
+        // 4. Protruding Circular Album Art Avatar Head (taller than box, no white ring)
         avatarRect.set(avatarCx - avatarR, avatarCy - avatarR, avatarCx + avatarR, avatarCy + avatarR)
-        shadowPaint.color = Color.argb(115, 0, 0, 0)
-        canvas.drawCircle(avatarCx, avatarCy + 6f * u, avatarR + 2f * u, shadowPaint)
+        shadowPaint.color = Color.argb(102, 0, 0, 0)
+        canvas.drawCircle(avatarCx, avatarCy + 5f * u, avatarR + 1.5f * u, shadowPaint)
 
         canvas.save()
         avatarPath.reset()
@@ -199,35 +215,33 @@ internal class FloatingLyricsVideoRenderer {
             srcRect.set(0, 0, coverBmp.width, coverBmp.height)
             canvas.drawBitmap(coverBmp, srcRect, avatarRect, bmpPaint)
         } else {
-            pillPaint.color = Color.rgb(46, 52, 68)
-            canvas.drawCircle(avatarCx, avatarCy, avatarR, pillPaint)
+            boxPaint.color = Color.rgb(54, 62, 78)
+            canvas.drawCircle(avatarCx, avatarCy, avatarR, boxPaint)
         }
         canvas.restore()
 
-        rimPaint.strokeWidth = 3f * u
-        rimPaint.color = Color.argb(110, 255, 255, 255)
-        canvas.drawCircle(avatarCx, avatarCy, avatarR - 1.5f * u, rimPaint)
-
-        // 5. Sleek mini progress bar + live elapsed/total timestamps directly below capsule
-        val barY = topY + pillH + 22f * u
-        val barLeft = leftX + 26f * u
-        val barRight = rightX - 26f * u
-        val barH = 7f * u
+        // 5. Sleek mini progress bar + elapsed/total time below capsule
+        val barY = avatarCy + avatarR + 20f * u
+        val barLeft = leftBound + 20f * u
+        val barRight = rightBound - 20f * u
+        val barH = 6.5f * u
         val prog = if (songDurationMs > 0L) (songPosMs.toFloat() / songDurationMs.toFloat()).coerceIn(0f, 1f) else 0f
 
-        pillPaint.color = Color.argb(115, 255, 255, 255)
+        boxPaint.color = Color.argb(120, 255, 255, 255)
         barTrackRect.set(barLeft, barY, barRight, barY + barH)
-        canvas.drawRoundRect(barTrackRect, barH, barH, pillPaint)
+        canvas.drawRoundRect(barTrackRect, barH, barH, boxPaint)
 
-        pillPaint.color = Color.argb(242, 255, 255, 255)
-        barFillRect.set(barLeft, barY, barLeft + (barRight - barLeft) * prog, barY + barH)
-        canvas.drawRoundRect(barFillRect, barH, barH, pillPaint)
+        val fillX = barLeft + (barRight - barLeft) * prog
+        boxPaint.color = Color.argb(245, 255, 255, 255)
+        barFillRect.set(barLeft, barY, fillX, barY + barH)
+        canvas.drawRoundRect(barFillRect, barH, barH, boxPaint)
+        canvas.drawCircle(fillX, barY + barH * 0.5f, 9f * u, boxPaint)
 
-        timePaint.textSize = 24f * u
-        timePaint.color = Color.argb(228, 255, 255, 255)
+        timePaint.textSize = 23f * u
+        timePaint.color = Color.argb(232, 255, 255, 255)
         val curStr = formatTime(songPosMs)
         val totStr = formatTime(songDurationMs)
-        val ty = barY + barH + 30f * u
+        val ty = barY + barH + 28f * u
         canvas.drawText(curStr, barLeft, ty, timePaint)
         val totW = timePaint.measureText(totStr)
         canvas.drawText(totStr, barRight - totW, ty, timePaint)
@@ -268,7 +282,6 @@ internal class FloatingLyricsVideoRenderer {
         }
         val dur = (line.endMs - line.startMs).coerceAtLeast(400L).toFloat()
         val raw = ((posMs - line.startMs).toFloat() / (dur * 0.92f)).coerceIn(0f, 1f)
-        // Smooth ease-out curve for natural karaoke sweep
         return 1f - (1f - raw).pow(1.15f)
     }
 
