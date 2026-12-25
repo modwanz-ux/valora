@@ -754,9 +754,14 @@ object FloatingLyricsController {
                 if (dragMoved) {
                     val w = bubbleParams?.width ?: maxWindowWidthPx()
                     val avatarCenterXInWin = if (dockRight) w - dp(32f) else dp(32f)
-                    val avatarCenterYInWin = dp(34f)
-                    winX = (event.rawX - avatarCenterXInWin).coerceIn(-dp(20f), screenW - dp(34f))
-                    winY = (event.rawY - avatarCenterYInWin).coerceIn(statusBarH.toFloat(), screenH - dp(68f))
+                    val avatarCenterYInWin = dp(32f)
+                    // Clamp based on avatar center in screen coordinates so it drags freely to EVERY edge!
+                    val minWinX = dp(28f) - avatarCenterXInWin
+                    val maxWinX = (screenW - dp(28f)) - avatarCenterXInWin
+                    val minWinY = statusBarH + dp(28f) - avatarCenterYInWin
+                    val maxWinY = (screenH - dp(28f)) - avatarCenterYInWin
+                    winX = (event.rawX - avatarCenterXInWin).coerceIn(minWinX, maxWinX)
+                    winY = (event.rawY - avatarCenterYInWin).coerceIn(minWinY, maxWinY)
                     targetWinX = winX
                     targetWinY = winY
                     updateBubbleWindowPosition()
@@ -801,8 +806,15 @@ object FloatingLyricsController {
 
                     val w = bubbleParams?.width ?: maxWindowWidthPx()
                     val h = bubbleParams?.height ?: fullWindowHeightPx()
-                    val avatarCenterX = winX + (if (dockRight) w - dp(32f) else dp(32f))
-                    dockRight = avatarCenterX > screenW * 0.5f
+                    val oldAvatarCenterXInWin = if (dockRight) w - dp(32f) else dp(32f)
+                    val avatarCenterX = winX + oldAvatarCenterXInWin
+                    val newDockRight = avatarCenterX > screenW * 0.5f
+                    if (newDockRight != dockRight) {
+                        dockRight = newDockRight
+                        val newAvatarCenterXInWin = if (dockRight) w - dp(32f) else dp(32f)
+                        winX = avatarCenterX - newAvatarCenterXInWin
+                        updateBubbleWindowPosition()
+                    }
                     targetWinX = computeDockedX(w)
                     val minY = statusBarH + dp(10f)
                     val maxY = (screenH - navBarH - h - dp(16f)).coerceAtLeast(minY + 10f)

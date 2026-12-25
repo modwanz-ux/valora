@@ -3,11 +3,24 @@ package com.valora.music.ui.player
 import android.content.Intent
 import android.media.audiofx.AudioEffect
 import android.os.SystemClock
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -46,7 +59,6 @@ import com.valora.music.feature.sound.eq.EqStore
 import com.valora.music.playback.PlaybackHub
 import com.valora.music.playback.PlayerConnection
 import com.valora.music.playback.SleepState
-import com.valora.music.ui.components.AuSwitch
 import com.valora.music.ui.components.Toasts
 import com.valora.music.ui.icons.CustomIcons
 import com.valora.music.ui.icons.IconFamily
@@ -277,7 +289,7 @@ private fun PlayerMenu(
                         onClick = { toggleFloating(!floatingOn) },
                         icon = menuIcon(PlayerMenuEntry.FLOATING_LYRICS),
                         trailing = {
-                            AuSwitch(
+                            CompactMenuSwitch(
                                 checked = floatingOn,
                                 onCheckedChange = toggleFloating,
                             )
@@ -360,3 +372,35 @@ private fun rememberTimerLeft(): String? {
     }
 }
 
+/** Compact menu-sized toggle switch (38x22dp) proportional to 20dp player menu icons. */
+@Composable
+private fun CompactMenuSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    val c = Au.colors
+    val pos by animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 700f),
+        label = "compactSwitch",
+    )
+    val track = if (checked) c.accent else c.surfaceHigher
+    val thumb = if (checked) c.onAccent else if (c.dark) Color(0xFFD9DCE3) else Color.White
+    val interactions = remember { MutableInteractionSource() }
+    Box(
+        modifier = Modifier
+            .padding(end = 2.dp)
+            .size(38.dp, 22.dp)
+            .clip(RoundedCornerShape(50))
+            .background(track)
+            .then(if (!checked) Modifier.border(1.dp, c.text.copy(alpha = 0.45f), RoundedCornerShape(50)) else Modifier)
+            .clickable(interactionSource = interactions, indication = null) { onCheckedChange(!checked) }
+            .padding(3.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Box(
+            modifier = Modifier
+                .offset(x = (16f * pos).dp)
+                .size(16.dp)
+                .clip(CircleShape)
+                .background(thumb),
+        )
+    }
+}
