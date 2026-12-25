@@ -255,6 +255,7 @@ private fun PlayerMenu(
                 PlayerMenuEntry.AMBIENT ->
                     action("ambient")?.let { a -> ActionRow(a, menuIcon(PlayerMenuEntry.AMBIENT), ctx, onDismiss) }
                 else -> {
+                    val floatingScope = rememberCoroutineScope()
                     val floatingOn by ctx.graph.prefs.state(LyricsPrefs.FloatingLyrics)
                     val statusText = stringResource(if (floatingOn) R.string.lyrics_floating_on else R.string.lyrics_floating_off)
                     AuMenuItem(
@@ -263,11 +264,11 @@ private fun PlayerMenu(
                             onDismiss()
                             val next = !floatingOn
                             if (next && !OverlayPermission.granted(context)) {
-                                scope.launch { ctx.graph.prefs.set(LyricsPrefs.FloatingLyrics, true) }
+                                floatingScope.launch { ctx.graph.prefs.set(LyricsPrefs.FloatingLyrics, true) }
                                 Toasts.show(context.getString(R.string.lyrics_floating_permission_toast))
                                 OverlayPermission.open(context)
                             } else {
-                                scope.launch { ctx.graph.prefs.set(LyricsPrefs.FloatingLyrics, next) }
+                                floatingScope.launch { ctx.graph.prefs.set(LyricsPrefs.FloatingLyrics, next) }
                                 if (next) {
                                     FloatingLyricsController.onUserEnabled()
                                     Toasts.show(context.getString(R.string.lyrics_floating_enabled_toast))

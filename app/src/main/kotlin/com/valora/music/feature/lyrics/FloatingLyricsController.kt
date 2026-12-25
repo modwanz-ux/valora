@@ -39,12 +39,11 @@ import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
-import com.valora.engine.lyrics.Lyrics
 import com.valora.music.AppGraph
 import com.valora.music.R
 import com.valora.music.feature.lockscreen.LockScreenActivity
 import com.valora.music.feature.lockscreen.OverlayPermission
-import com.valora.music.ui.theme.CoverPalette
+import com.valora.music.feature.island.CoverPalette
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -114,7 +113,7 @@ object FloatingLyricsController {
     private var durationMs = 0L
     private var playbackSpeed = 1f
 
-    private var lyrics: Lyrics? = null
+    private var lyrics: SongLyrics? = null
     private var lyricsJob: Job? = null
     private var lyricsJobKey: String? = null
     private var coverBmp: Bitmap? = null
@@ -336,7 +335,7 @@ object FloatingLyricsController {
                 withContext(Dispatchers.Default) {
                     runCatching {
                         val pal = CoverPalette.of(b)
-                        blendDarkGlass(pal.base)
+                        blendDarkGlass(pal.dark)
                     }.getOrDefault(Color.rgb(34, 40, 52))
                 }
             } ?: Color.rgb(34, 40, 52)
@@ -760,7 +759,7 @@ object FloatingLyricsController {
 
     // ---- Custom 60fps Canvas View: Floating Bubble + Frosted 2-Line Lyrics Pill ------------------
 
-    private inner class FloatingBubbleView(ctx: Context) : View(ctx) {
+    private class FloatingBubbleView(ctx: Context) : View(ctx) {
         val playPauseHitRect = RectF()
 
         private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -1031,7 +1030,7 @@ object FloatingLyricsController {
 
     // ---- Bottom Drag-to-Dismiss Bar ("Tutup" & "Jangan tampilkan lagi") --------------------------
 
-    private inner class DismissZoneView(ctx: Context) : View(ctx) {
+    private class DismissZoneView(ctx: Context) : View(ctx) {
         private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
