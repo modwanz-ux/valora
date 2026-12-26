@@ -1,5 +1,7 @@
 package com.valora.music.ui.theme
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -68,6 +70,10 @@ data class Palette(
     val onError: Color = Color(0xFF101010),
     /** Danger at 12 % laid over the page, opaque. */
     val errorContainer: Color = Color(0xFF281B1D),
+    /** Semantic status tokens calibrated for dark and light themes. */
+    val success: Color = Color(0xFF34D399),
+    val warning: Color = Color(0xFFFBBF24),
+    val info: Color = Color(0xFF38BDF8),
 )
 
 /**
@@ -144,6 +150,9 @@ internal fun neutralPalette(dark: Boolean, pureBlack: Boolean): Palette =
             sheetGroup = Color(0xFFF6F6F7),
             onError = Color(0xFFFFFFFF),
             errorContainer = Color(0xFFEFDDDF),
+            success = Color(0xFF15803D),
+            warning = Color(0xFFB45309),
+            info = Color(0xFF0369A1),
         )
     } else if (pureBlack) {
         Palette(
@@ -304,9 +313,10 @@ fun ValoraTheme(content: @Composable () -> Unit) {
             null
         }
     val glassStyle = activePremium?.glass ?: style.isGlass
-    val palette = remember(activePremium, dark, pureBlack, colorMode, cover, kustom) {
+    val targetPalette = remember(activePremium, dark, pureBlack, colorMode, cover, kustom) {
         activePremium?.toPalette() ?: paletteFor(dark, pureBlack, colorMode, cover, kustom)
     }
+    val palette = animatePaletteAsState(targetPalette)
     val resolvedFont = activePremium?.fontFamily ?: fontFamilyOf(AppFont.of(fontId))
     val resolvedWeight = (weightShift + (activePremium?.weightDelta ?: 0)).coerceIn(-3, 3)
     val resolvedTracking = activePremium?.trackingDeltaSp ?: 0f
@@ -379,6 +389,45 @@ fun ValoraTheme(content: @Composable () -> Unit) {
             )
         }
     }
+}
+
+@Composable
+private fun animatePaletteAsState(target: Palette): Palette {
+    val spec = remember { tween<Color>(durationMillis = 240) }
+    val background by animateColorAsState(target.background, spec, label = "theme_bg")
+    val surface by animateColorAsState(target.surface, spec, label = "theme_surface")
+    val surfaceHigh by animateColorAsState(target.surfaceHigh, spec, label = "theme_surface_high")
+    val surfaceHigher by animateColorAsState(target.surfaceHigher, spec, label = "theme_surface_higher")
+    val line by animateColorAsState(target.line, spec, label = "theme_line")
+    val text by animateColorAsState(target.text, spec, label = "theme_text")
+    val muted by animateColorAsState(target.muted, spec, label = "theme_muted")
+    val faint by animateColorAsState(target.faint, spec, label = "theme_faint")
+    val accent by animateColorAsState(target.accent, spec, label = "theme_accent")
+    val accentSoft by animateColorAsState(target.accentSoft, spec, label = "theme_accent_soft")
+    val onAccent by animateColorAsState(target.onAccent, spec, label = "theme_on_accent")
+    val tertiary by animateColorAsState(target.tertiary, spec, label = "theme_tertiary")
+    val sheet by animateColorAsState(target.sheet, spec, label = "theme_sheet")
+    val sheetGroup by animateColorAsState(target.sheetGroup, spec, label = "theme_sheet_group")
+    val error by animateColorAsState(target.error, spec, label = "theme_error")
+    val errorContainer by animateColorAsState(target.errorContainer, spec, label = "theme_error_container")
+    return target.copy(
+        background = background,
+        surface = surface,
+        surfaceHigh = surfaceHigh,
+        surfaceHigher = surfaceHigher,
+        line = line,
+        text = text,
+        muted = muted,
+        faint = faint,
+        accent = accent,
+        accentSoft = accentSoft,
+        onAccent = onAccent,
+        tertiary = tertiary,
+        sheet = sheet,
+        sheetGroup = sheetGroup,
+        error = error,
+        errorContainer = errorContainer,
+    )
 }
 
 /** Font sizes for code that needs one directly. */

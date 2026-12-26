@@ -216,8 +216,8 @@ private fun LibHeadContent(scope: ScreenScope, head: LibHead, collapse: () -> Fl
                 Box(
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(if (selected) c.text else Color(0xFF171717))
-                        .then(if (!selected) Modifier.border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape) else Modifier)
+                        .background(if (selected) c.accent else c.surface)
+                        .then(if (!selected) Modifier.border(1.dp, c.line, CircleShape) else Modifier)
                         .specClick(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, scale = 0.96f) { head.onTab(t) }
                         .padding(horizontal = 18.dp, vertical = 10.dp),
                     contentAlignment = Alignment.Center,
@@ -225,7 +225,7 @@ private fun LibHeadContent(scope: ScreenScope, head: LibHead, collapse: () -> Fl
                     Text(
                         tabLabel(t),
                         style = Ts.chip,
-                        color = if (selected) c.background else c.text,
+                        color = if (selected) c.onAccent else c.text,
                         maxLines = 1,
                     )
                 }
@@ -381,8 +381,8 @@ private fun CollectionsBlock(scope: ScreenScope, query: String) {
                             .weight(1f)
                             .height(68.dp)
                             .clip(shape)
-                            .background(Color(0xFF171717))
-                            .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
+                            .background(c.surface)
+                            .border(1.dp, c.line, shape)
                             .specClick(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, scale = 0.97f) { scope.open(card.route) },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

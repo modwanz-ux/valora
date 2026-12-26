@@ -70,8 +70,8 @@ fun ValoraBrandHeader(
     val c = Au.colors
     val ctx = LocalContext.current
     val nav = LocalNavigator.current
-    val pillBg = Color(0xFF171717)
-    val borderCol = Color.White.copy(alpha = 0.14f)
+    val pillBg = c.surfaceHigh
+    val borderCol = c.line
     var showProfileMenu by remember { mutableStateOf(false) }
 
     val activeUsername = LocalAuthManager.currentUser?.username
@@ -142,11 +142,11 @@ fun ValoraBrandHeader(
                 modifier = Modifier
                     .size(34.dp)
                     .clip(CircleShape)
-                    .background(c.text)
+                    .background(c.accent)
                     .clickable(eqInteractions, null) { scope.open(Route.Feature(YtScreens.EQUALIZER)) },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(RefSettingsIcons.SlidersVertical, contentDescription = "Equalizer", tint = c.background, modifier = Modifier.size(18.dp))
+                Icon(RefSettingsIcons.SlidersVertical, contentDescription = "Equalizer", tint = c.onAccent, modifier = Modifier.size(18.dp))
             }
             val videoInteractions = remember { MutableInteractionSource() }
             Box(
@@ -250,14 +250,14 @@ private fun ValoraProfileQuickDialog(
     val likedSongs by remember(scope.graph) { scope.graph.db.songs().liked() }.collectAsState(emptyList())
     val playCount by remember(scope.graph) { scope.graph.db.ytYou().playCount() }.collectAsState(0)
 
-    val cardBg = Color(0xFF1E1E1E)
-    val borderCol = Color.White.copy(alpha = 0.12f)
+    val cardBg = c.surfaceHigh
+    val borderCol = c.line
     Dialog(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(26.dp))
-                .background(Color(0xFF141414))
+                .background(c.sheet)
                 .border(1.dp, borderCol, RoundedCornerShape(26.dp))
                 .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -366,14 +366,14 @@ private fun ValoraProfileQuickDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
-                        .background(Color(0xFF241618))
-                        .border(1.dp, Color(0xFFFF6B6B).copy(alpha = 0.25f), RoundedCornerShape(18.dp))
+                        .background(c.errorContainer)
+                        .border(1.dp, c.error.copy(alpha = 0.28f), RoundedCornerShape(18.dp))
                         .clickable(onClick = onLogout)
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Keluar", style = Ts.rowTitleSmall.copy(fontWeight = FontWeight.SemiBold), color = Color(0xFFFF7A7A), modifier = Modifier.weight(1f))
-                    Text("@${user.username}", style = Ts.caption, color = Color(0xFFFF7A7A).copy(alpha = 0.7f))
+                    Text("Keluar", style = Ts.rowTitleSmall.copy(fontWeight = FontWeight.SemiBold), color = c.error, modifier = Modifier.weight(1f))
+                    Text("@${user.username}", style = Ts.caption, color = c.error.copy(alpha = 0.75f))
                 }
             }
         }

@@ -89,7 +89,7 @@ internal fun UserSearchScreen(scope: ScreenScope) {
         loading = false
     }
 
-    val cardBg = Color(0xFF111114)
+    val cardBg = c.surface
     val borderCol = Color.White.copy(alpha = 0.08f)
 
     Column(
@@ -109,7 +109,7 @@ internal fun UserSearchScreen(scope: ScreenScope) {
                     modifier = Modifier
                         .size(38.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF1A1A1E))
+                        .background(c.surfaceHigh)
                         .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
                         .clickable { scope.back() },
                     contentAlignment = Alignment.Center,
@@ -369,7 +369,7 @@ private fun PublicOwnerProfileDialog(
                     .fillMaxWidth()
                     .height(220.dp)
                     .clip(RoundedCornerShape(26.dp))
-                    .background(Color(0xFF141417))
+                    .background(c.surface)
                     .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(26.dp)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -388,7 +388,7 @@ private fun PublicOwnerProfileDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(26.dp))
-                    .background(Color(0xFF141417))
+                    .background(c.surface)
                     .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(26.dp))
                     .padding(22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -399,7 +399,7 @@ private fun PublicOwnerProfileDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF232329))
+                        .background(c.surfaceHigh)
                         .clickable(onClick = onDismiss)
                         .padding(vertical = 12.dp),
                     contentAlignment = Alignment.Center,
@@ -436,7 +436,7 @@ private fun PublicOwnerProfileDialog(
                 } else {
                     Box(
                         Modifier.fillMaxSize().background(
-                            Brush.verticalGradient(listOf(accent.copy(alpha = 0.45f), Color(0xFF141417))),
+                            Brush.verticalGradient(listOf(accent.copy(alpha = if (c.dark) 0.42f else 0.20f), c.surface)),
                         ),
                     )
                 }
@@ -461,7 +461,7 @@ private fun PublicOwnerProfileDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF232329))
+                        .background(c.surfaceHigh)
                         .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
                         .clickable(onClick = onDismiss)
                         .padding(vertical = 12.dp),
@@ -500,7 +500,7 @@ private fun PublicOwnerProfileDialog(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(Color(0xFF1B1B20))
+                            .background(c.surfaceHigh)
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
@@ -511,7 +511,7 @@ private fun PublicOwnerProfileDialog(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(Color(0xFF1B1B20))
+                            .background(c.surfaceHigh)
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
@@ -534,13 +534,13 @@ private fun PublicOwnerProfileDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(26.dp))
-                        .background(Color(0xFF101014))
+                        .background(c.surface)
                         .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(26.dp)),
                 ) {
                     bannerComposable(Modifier.fillMaxWidth().height(340.dp))
                     Box(
                         Modifier.fillMaxWidth().height(340.dp).background(
-                            Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.15f), Color.Black.copy(alpha = 0.65f), Color(0xFF101014))),
+                            Brush.verticalGradient(listOf(Color.Transparent, c.surface.copy(alpha = 0.65f), c.surface)),
                         ),
                     )
                     Box(
@@ -581,7 +581,7 @@ private fun PublicOwnerProfileDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(26.dp))
-                        .background(Color(0xFF141417))
+                        .background(c.surface)
                         .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(26.dp))
                         .padding(20.dp),
                 ) {
@@ -617,7 +617,7 @@ private fun PublicOwnerProfileDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(26.dp))
-                        .background(Color(0xFF121216))
+                        .background(c.surface)
                         .border(1.dp, accent.copy(alpha = 0.32f), RoundedCornerShape(26.dp))
                         .padding(14.dp),
                 ) {
@@ -641,7 +641,7 @@ private fun PublicOwnerProfileDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(18.dp))
-                            .background(Color(0xFF18181E))
+                            .background(c.surfaceHigh)
                             .padding(16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
@@ -666,14 +666,14 @@ private fun PublicOwnerProfileDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(26.dp))
-                        .background(Color(0xFF141417))
+                        .background(c.surface)
                         .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(26.dp)),
                 ) {
                     Box(Modifier.fillMaxWidth().height(112.dp)) {
                         bannerComposable(Modifier.fillMaxSize())
                         Box(
                             Modifier.fillMaxSize().background(
-                                Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.18f), Color(0xFF141417))),
+                                Brush.verticalGradient(listOf(Color.Transparent, c.surface)),
                             ),
                         )
                         Box(

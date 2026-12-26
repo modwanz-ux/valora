@@ -61,6 +61,7 @@ data class VideoPalette(
     val border: Color,
     val chipActiveBg: Color,
     val chipActiveText: Color,
+    val accent: Color = Color(0xFFE52D27),
 )
 
 object VideoModeStore {
@@ -219,6 +220,24 @@ object VideoModeStore {
         }.getOrDefault(emptyList())
     }
 
+    fun palette(appPalette: com.valora.music.ui.theme.Palette): VideoPalette {
+        if (themeMode == VideoThemeMode.FOLLOW_APP) {
+            return VideoPalette(
+                isDark = appPalette.dark,
+                bg = appPalette.background,
+                surface = appPalette.surface,
+                surfaceVariant = appPalette.surfaceHigh,
+                text = appPalette.text,
+                muted = appPalette.muted,
+                border = appPalette.line,
+                chipActiveBg = appPalette.accent,
+                chipActiveText = appPalette.onAccent,
+                accent = appPalette.accent,
+            )
+        }
+        return palette(appIsDark = themeMode == VideoThemeMode.DARK)
+    }
+
     fun palette(appIsDark: Boolean): VideoPalette {
         val dark = when (themeMode) {
             VideoThemeMode.FOLLOW_APP -> appIsDark
@@ -236,6 +255,7 @@ object VideoModeStore {
                 border = Color.White.copy(alpha = 0.12f),
                 chipActiveBg = Color.White,
                 chipActiveText = Color(0xFF101010),
+                accent = Color(0xFFE52D27),
             )
         } else {
             VideoPalette(
@@ -248,6 +268,7 @@ object VideoModeStore {
                 border = Color.Black.copy(alpha = 0.10f),
                 chipActiveBg = Color(0xFF111114),
                 chipActiveText = Color.White,
+                accent = Color(0xFFE52D27),
             )
         }
     }

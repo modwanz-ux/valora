@@ -399,8 +399,8 @@ private fun SettingsBentoGrid(scope: ScreenScope) {
 
     val customBg = com.valora.music.feature.appearance.LocalAppBackgroundActive.current
     val cardShape = RoundedCornerShape(22.dp)
-    val cardBg = if (customBg) Color(0xFF17181C).copy(alpha = 0.78f) else Color(0xFF17181C)
-    val borderCol = Color.White.copy(alpha = 0.08f)
+    val cardBg = if (customBg) c.surface.copy(alpha = 0.82f) else c.surface
+    val borderCol = c.line
 
     Column(
         modifier = Modifier
@@ -423,8 +423,8 @@ private fun SettingsBentoGrid(scope: ScreenScope) {
                 modifier = Modifier
                     .size(48.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFF23252B))
-                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp)),
+                    .background(c.surfaceHigh)
+                    .border(1.dp, c.line, RoundedCornerShape(14.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 ValoraWaveformGlyph(color = c.text, modifier = Modifier.size(24.dp))
@@ -510,8 +510,8 @@ private fun SettingsBentoTile(
     Column(
         modifier = modifier
             .clip(shape)
-            .background(if (customBg) Color(0xFF17181C).copy(alpha = 0.78f) else Color(0xFF17181C))
-            .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
+            .background(if (customBg) c.surface.copy(alpha = 0.82f) else c.surface)
+            .border(1.dp, c.line, shape)
             .clickable(onClick = onClick)
             .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),

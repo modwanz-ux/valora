@@ -112,7 +112,7 @@ internal fun PublicProfileCustomizeScreen(scope: ScreenScope) {
     }
     val bestStreakDays = maxOf(streak?.count ?: 0, streak?.longest ?: 0)
 
-    val cardBg = Color(0xFF111114)
+    val cardBg = c.surface
     val borderCol = Color.White.copy(alpha = 0.08f)
 
     Box(Modifier.fillMaxSize().background(c.background)) {
@@ -185,7 +185,7 @@ internal fun PublicProfileCustomizeScreen(scope: ScreenScope) {
                             modifier = Modifier
                                 .size(38.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0xFF25201A)),
+                                .background(c.accentSoft),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(AuIcons.Sparkles, contentDescription = null, tint = Color(0xFFF59E0B), modifier = Modifier.size(20.dp))
@@ -394,7 +394,7 @@ internal fun PublicProfileCustomizeScreen(scope: ScreenScope) {
                                 Box(
                                     modifier = Modifier
                                         .clip(CircleShape)
-                                        .background(if (selected) Color.White else Color(0xFF232328))
+                                        .background(if (selected) c.accent else c.surfaceHigh)
                                         .border(1.dp, if (selected) Color.White else borderCol, CircleShape)
                                         .clickable { ProfileCustomizationStore.update(ctx) { it.copy(badgeId = badge.id) } }
                                         .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -478,7 +478,7 @@ internal fun PublicProfileCustomizeScreen(scope: ScreenScope) {
                                 Box(
                                     modifier = Modifier
                                         .clip(CircleShape)
-                                        .background(if (selected) Color.White else Color(0xFF232328))
+                                        .background(if (selected) c.accent else c.surfaceHigh)
                                         .border(1.dp, if (selected) Color.White else borderCol, CircleShape)
                                         .clickable { ProfileCustomizationStore.update(ctx) { it.copy(patternId = pat.id) } }
                                         .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -583,7 +583,7 @@ internal fun PublicProfileCustomizeScreen(scope: ScreenScope) {
                                 modifier = Modifier
                                     .size(44.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0xFF24242A)),
+                                    .background(c.surfaceHigh),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(AuIcons.Music, contentDescription = null, tint = c.muted, modifier = Modifier.size(20.dp))
@@ -712,7 +712,7 @@ internal fun PublicProfileCustomizeScreen(scope: ScreenScope) {
             Row(
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(Color(0xFF26262C))
+                    .background(c.surfaceHigh)
                     .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -721,7 +721,7 @@ internal fun PublicProfileCustomizeScreen(scope: ScreenScope) {
                     modifier = Modifier
                         .size(22.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF141418)),
+                        .background(c.surface),
                     contentAlignment = Alignment.Center,
                 ) {
                     Image(
@@ -822,7 +822,7 @@ private fun PublicProfileLivePreviewCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
-            .background(Color(0xFF131317))
+            .background(c.surface)
             .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(24.dp)),
     ) {
         // Pattern & color backdrop
@@ -856,7 +856,7 @@ private fun PublicProfileLivePreviewCard(
                                     Brush.linearGradient(
                                         listOf(
                                             accent.copy(alpha = 0.55f * custom.bgOpacity + 0.15f),
-                                            Color(0xFF18181D),
+                                            c.surfaceHigh,
                                         ),
                                     ),
                                 ),
@@ -867,7 +867,7 @@ private fun PublicProfileLivePreviewCard(
                             .fillMaxSize()
                             .background(
                                 Brush.verticalGradient(
-                                    listOf(Color.Transparent, Color(0xFF131317).copy(alpha = 0.92f)),
+                                    listOf(Color.Transparent, c.surface.copy(alpha = 0.92f)),
                                 ),
                             ),
                     )
@@ -1186,7 +1186,7 @@ private fun LayoutOptionCard(
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
-            .background(if (selected) Color(0xFF202026) else Color(0xFF161619))
+            .background(if (selected) c.surfaceHigher else c.surface)
             .border(
                 width = if (selected) 1.5.dp else 1.dp,
                 color = if (selected) Color.White else Color.White.copy(alpha = 0.08f),
@@ -1202,7 +1202,7 @@ private fun LayoutOptionCard(
                 .fillMaxWidth()
                 .height(54.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFF101013))
+                .background(c.surfaceHigh)
                 .padding(6.dp),
         ) {
             when (option.id) {
@@ -1315,7 +1315,7 @@ private fun ThemeSongPickerDialog(
                 .fillMaxWidth()
                 .padding(horizontal = 18.dp)
                 .clip(RoundedCornerShape(24.dp))
-                .background(Color(0xFF151519))
+                .background(c.surface)
                 .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(24.dp))
                 .padding(18.dp),
         ) {
@@ -1341,7 +1341,7 @@ private fun ThemeSongPickerDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFF202026))
+                    .background(c.surfaceHigh)
                     .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1385,7 +1385,7 @@ private fun ThemeSongPickerDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(if (isSelected) Color.White.copy(alpha = 0.1f) else Color(0xFF1D1D22))
+                                .background(if (isSelected) c.accentSoft else c.surfaceHigh)
                                 .clickable { onSelect(song) }
                                 .padding(10.dp),
                             verticalAlignment = Alignment.CenterVertically,

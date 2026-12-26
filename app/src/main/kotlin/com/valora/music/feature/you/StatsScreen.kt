@@ -493,7 +493,7 @@ private fun RecapRingRewardsCard(streak: StreakState?) {
                             modifier = Modifier
                                 .size(14.dp)
                                 .clip(CircleShape)
-                                .background(if (reached) Color.White else Color(0xFF16161A))
+                                .background(if (reached) c.accent else c.surfaceHigh)
                                 .border(
                                     1.5.dp,
                                     if (reached) Color.White else Color.White.copy(alpha = 0.30f),

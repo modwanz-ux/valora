@@ -149,7 +149,7 @@ fun ValoraVideoModeScreen(
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { VideoModeStore.init(ctx) }
 
-    val palette = VideoModeStore.palette(appIsDark = Au.colors.dark)
+    val palette = VideoModeStore.palette(Au.colors)
     val customBg = LocalAppBackgroundActive.current
 
     var selectedChip by remember { mutableIntStateOf(0) }
@@ -399,7 +399,7 @@ fun ValoraVideoModeScreen(
                     bottomPadding = PaddingValues(0.dp),
                 )
             }
-            Box(modifier = Modifier.fillMaxSize().background(Color(0xFF0E0E0E))) {
+            Box(modifier = Modifier.fillMaxSize().background(palette.bg)) {
                 Features.screen(YtScreens.SIGN_IN)?.Content(signInScope)
             }
         }
@@ -849,9 +849,10 @@ fun ValoraModeTransitionOverlay() {
         enter = fadeIn(tween(180)),
         exit = fadeOut(tween(240)),
     ) {
+        val c = Au.colors
         val toVideo = state == ModeTransition.TO_VIDEO
-        val accent = if (toVideo) VideoRed else Color.White
-        val glowCenter = if (toVideo) Color(0xFF3A0A0F) else Color(0xFF222222)
+        val accent = if (toVideo) c.accent else c.text
+        val glowCenter = if (toVideo) c.accent.copy(alpha = if (c.dark) 0.24f else 0.16f) else c.surfaceHigh
         val progress by animateFloatAsState(targetProgress, tween(650), label = "modeProgress")
         val infinite = rememberInfiniteTransition(label = "ringSpin")
         val angle by infinite.animateFloat(
@@ -864,7 +865,8 @@ fun ValoraModeTransitionOverlay() {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Brush.radialGradient(listOf(glowCenter, Color(0xFF080808)), radius = 900f)),
+                .background(c.background)
+                .background(Brush.radialGradient(listOf(glowCenter, Color.Transparent), radius = 900f)),
             contentAlignment = Alignment.Center,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -893,11 +895,11 @@ fun ValoraModeTransitionOverlay() {
                         modifier = Modifier
                             .size(64.dp)
                             .clip(RoundedCornerShape(18.dp))
-                            .background(Color(0xFF141414))
+                            .background(c.surface)
                             .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(18.dp)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        ValoraWaveformGlyph(color = Color.White, modifier = Modifier.size(34.dp))
+                        ValoraWaveformGlyph(color = c.text, modifier = Modifier.size(34.dp))
                     }
                 }
 
@@ -905,13 +907,13 @@ fun ValoraModeTransitionOverlay() {
                 Text(
                     text = if (toVideo) "Menyiapkan Video" else "Kembali ke Musik",
                     style = Ts.section.copy(fontWeight = FontWeight.Bold),
-                    color = Color.White,
+                    color = c.text,
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = if (toVideo) "Mengambil tontonan untukmu" else "Menyetel lagu terakhirmu",
                     style = Ts.caption,
-                    color = Color.White.copy(alpha = 0.65f),
+                    color = c.muted,
                 )
                 Spacer(Modifier.height(22.dp))
                 Box(
@@ -919,7 +921,7 @@ fun ValoraModeTransitionOverlay() {
                         .width(136.dp)
                         .height(3.5.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.14f)),
+                        .background(c.line),
                 ) {
                     Box(
                         modifier = Modifier

@@ -135,8 +135,8 @@ fun RefSegmentedPill(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(50))
-            .background(Color(0xFF0E0F12))
-            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(50))
+            .background(c.surfaceHigh)
+            .border(1.dp, c.line, RoundedCornerShape(50))
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -147,7 +147,7 @@ fun RefSegmentedPill(
                     .weight(1f)
                     .height(42.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(if (selected) Color.White else Color.Transparent)
+                    .background(if (selected) c.accent else Color.Transparent)
                     .clickable { onSelect(idx) },
                 contentAlignment = Alignment.Center,
             ) {
@@ -157,7 +157,7 @@ fun RefSegmentedPill(
                         fontSize = 13.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     ),
-                    color = if (selected) Color(0xFF0B0C0E) else c.muted,
+                    color = if (selected) c.onAccent else c.muted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -245,10 +245,10 @@ fun AppIconSettingsPage(scope: ScreenScope) {
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(RoundedCornerShape(18.dp))
-                                    .background(if (selected) Color(0xFF1F2127) else Color(0xFF141519))
+                                    .background(if (selected) c.surfaceHigher else c.surface)
                                     .border(
                                         width = if (selected) 2.dp else 1.dp,
-                                        color = if (selected) Color.White else Color.White.copy(alpha = 0.08f),
+                                        color = if (selected) c.accent else c.line,
                                         shape = RoundedCornerShape(18.dp),
                                     )
                                     .clickable { selectedId = icon.id }
@@ -277,10 +277,10 @@ fun AppIconSettingsPage(scope: ScreenScope) {
                                         modifier = Modifier
                                             .size(52.dp)
                                             .clip(RoundedCornerShape(14.dp))
-                                            .background(Color(0xFF22252C)),
+                                            .background(c.surfaceHigh),
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        ValoraWaveformGlyph(color = Color.White, modifier = Modifier.size(24.dp))
+                                        ValoraWaveformGlyph(color = c.text, modifier = Modifier.size(24.dp))
                                     }
                                 }
                                 Text(
@@ -329,10 +329,10 @@ fun AppIconSettingsPage(scope: ScreenScope) {
                     .fillMaxWidth()
                     .height(52.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(if (isApplied) Color(0xFF1A1B20) else Color.White)
+                    .background(if (isApplied) c.surfaceHigh else c.accent)
                     .border(
                         1.dp,
-                        if (isApplied) Color.White.copy(alpha = 0.08f) else Color.White,
+                        if (isApplied) c.line else c.accent,
                         RoundedCornerShape(50),
                     )
                     .clickable(enabled = !isApplied) {
@@ -345,7 +345,7 @@ fun AppIconSettingsPage(scope: ScreenScope) {
                 Text(
                     text = if (isApplied) "Terpasang" else "Pasang ikon",
                     style = Au.type.body.copy(fontWeight = FontWeight.Bold),
-                    color = if (isApplied) c.muted else Color(0xFF0B0C0E),
+                    color = if (isApplied) c.muted else c.onAccent,
                 )
             }
         }
@@ -413,8 +413,8 @@ fun RecapReminderSettingsPage(scope: ScreenScope) {
                                     .weight(1f)
                                     .height(36.dp)
                                     .clip(RoundedCornerShape(50))
-                                    .background(if (selected) Color.White else Color(0xFF1D1F24))
-                                    .border(1.dp, Color.White.copy(alpha = if (selected) 0.9f else 0.08f), RoundedCornerShape(50))
+                                    .background(if (selected) c.accent else c.surfaceHigh)
+                                    .border(1.dp, if (selected) c.accent else c.line, RoundedCornerShape(50))
                                     .clickable {
                                         reminderTime = t
                                         sp.edit().putString("reminder_time", t).apply()
@@ -424,7 +424,7 @@ fun RecapReminderSettingsPage(scope: ScreenScope) {
                                 Text(
                                     text = t,
                                     style = Au.type.small.copy(fontSize = 13.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium),
-                                    color = if (selected) Color(0xFF0B0C0E) else c.text,
+                                    color = if (selected) c.onAccent else c.text,
                                 )
                             }
                         }
@@ -493,7 +493,7 @@ fun RecapReminderSettingsPage(scope: ScreenScope) {
                     title = "Hapus data recap",
                     subtitle = "Hapus catatan putar untuk streak dan recap",
                     leading = {
-                        Icon(AuIcons.Trash, null, tint = Color(0xFFFF6B6B), modifier = Modifier.size(22.dp))
+                        Icon(AuIcons.Trash, null, tint = c.error, modifier = Modifier.size(22.dp))
                     },
                     onClick = { confirmClear = true },
                 )
@@ -522,12 +522,12 @@ fun RecapReminderSettingsPage(scope: ScreenScope) {
                     weeklyRecap = true
                     confirmClear = false
                     Toasts.show("Data pengingat recap direset")
-                }) { Text("Reset", color = Color(0xFFFF6B6B)) }
+                }) { Text("Reset", color = c.error) }
             },
             dismissButton = {
                 TextButton(onClick = { confirmClear = false }) { Text("Batal", color = c.muted) }
             },
-            containerColor = Color(0xFF18191E),
+            containerColor = c.sheet,
         )
     }
 }
@@ -629,8 +629,8 @@ fun WidgetConfigSettingsPage(scope: ScreenScope) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(22.dp))
-                    .background(Color(0xFF121318))
-                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(22.dp))
+                    .background(c.surface)
+                    .border(1.dp, c.line, RoundedCornerShape(22.dp))
                     .padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -729,8 +729,8 @@ fun WidgetConfigSettingsPage(scope: ScreenScope) {
                     .fillMaxWidth()
                     .height(50.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(Color(0xFF17181D))
-                    .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(50))
+                    .background(c.surfaceHigh)
+                    .border(1.dp, c.line, RoundedCornerShape(50))
                     .clickable { showPinDialog = true },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
@@ -756,15 +756,15 @@ fun WidgetConfigSettingsPage(scope: ScreenScope) {
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(50))
-                                        .background(if (selected) Color.White else Color(0xFF1D1F25))
-                                        .border(1.dp, Color.White.copy(alpha = if (selected) 0.9f else 0.08f), RoundedCornerShape(50))
+                                        .background(if (selected) c.accent else c.surfaceHigh)
+                                        .border(1.dp, if (selected) c.accent else c.line, RoundedCornerShape(50))
                                         .clickable { saveAndApply(opts.copy(style = st)) }
                                         .padding(horizontal = 16.dp, vertical = 9.dp),
                                 ) {
                                     Text(
                                         text = label,
                                         style = Au.type.small.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium),
-                                        color = if (selected) Color(0xFF0B0C0E) else c.text,
+                                        color = if (selected) c.onAccent else c.text,
                                     )
                                 }
                             }
@@ -821,16 +821,16 @@ fun WidgetConfigSettingsPage(scope: ScreenScope) {
                                     modifier = Modifier
                                         .size(40.dp)
                                         .clip(CircleShape)
-                                        .background(colInt?.let { Color(it) } ?: Color(0xFF1F2127))
+                                        .background(colInt?.let { Color(it) } ?: c.surfaceHigh)
                                         .border(
                                             width = if (selected) 2.5.dp else 1.dp,
-                                            color = if (selected) Color.White else Color.White.copy(alpha = 0.2f),
+                                            color = if (selected) c.accent else c.line,
                                             shape = CircleShape,
                                         ),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     if (colInt == null) {
-                                        Text("A", style = Au.type.small.copy(fontWeight = FontWeight.Bold), color = Color.White)
+                                        Text("A", style = Au.type.small.copy(fontWeight = FontWeight.Bold), color = c.text)
                                     }
                                 }
                                 Text(label, style = Au.type.small.copy(fontSize = 11.sp), color = if (selected) c.text else c.muted)
@@ -910,8 +910,8 @@ fun WidgetConfigSettingsPage(scope: ScreenScope) {
                     .fillMaxWidth()
                     .height(48.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(Color(0xFF17181D))
-                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(50))
+                    .background(c.surfaceHigh)
+                    .border(1.dp, c.line, RoundedCornerShape(50))
                     .clickable {
                         saveAndApply(WidgetOptions())
                         Toasts.show("Tampilan widget dikembalikan ke bawaan")
@@ -1023,7 +1023,7 @@ fun AccountSecuritySettingsPage(scope: ScreenScope) {
                         title = "Keluar",
                         subtitle = "Datamu tetap tersimpan di akun",
                         leading = {
-                            Icon(AuIcons.Logout, null, tint = Color(0xFFFF6B6B), modifier = Modifier.size(22.dp))
+                            Icon(AuIcons.Logout, null, tint = c.error, modifier = Modifier.size(22.dp))
                         },
                         enabled = user != null,
                         onClick = {
@@ -1072,12 +1072,12 @@ fun AccountSecuritySettingsPage(scope: ScreenScope) {
                             Toasts.show("Permintaan ubah password dicatat")
                         }
                     }
-                }) { Text("Simpan", color = Color.White) }
+                }) { Text("Simpan", color = c.accent) }
             },
             dismissButton = {
                 TextButton(onClick = { showPasswordDialog = false }) { Text("Batal", color = c.muted) }
             },
-            containerColor = Color(0xFF18191E),
+            containerColor = c.sheet,
         )
     }
 }

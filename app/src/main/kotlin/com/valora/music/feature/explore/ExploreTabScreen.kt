@@ -100,8 +100,8 @@ fun ExploreTabScreen(scope: ScreenScope, actions: ItemActions) {
                                     .weight(1f)
                                     .height(58.dp)
                                     .clip(RoundedCornerShape(16.dp))
-                                    .background(Color(0xFF171717))
-                                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
+                                    .background(c.surface)
+                                    .border(1.dp, c.line, RoundedCornerShape(16.dp))
                                     .specClick(interactions, scale = 0.97f) {
                                         scope.open(YtScreens.search(genre.query))
                                     }
@@ -159,8 +159,8 @@ private fun ExploreSpotlightCard(track: Track, badge: String, onClick: () -> Uni
             .width(290.dp)
             .aspectRatio(0.92f)
             .clip(shape)
-            .background(Color(0xFF171717))
-            .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
+            .background(c.surface)
+            .border(1.dp, c.line, shape)
             .specClick(interactions, scale = 0.97f, onClick = onClick),
     ) {
         SpecCover(track.thumbnails.pick(480)?.sized(720), Modifier.fillMaxSize(), radius = 24.dp)

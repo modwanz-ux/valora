@@ -132,8 +132,8 @@ internal fun YouTab(scope: ScreenScope) {
         }
     }
 
-    val cardBg = Color(0xFF111114)
-    val borderCol = Color.White.copy(alpha = 0.08f)
+    val cardBg = c.surface
+    val borderCol = c.line
 
     Column(Modifier.fillMaxSize().background(c.background)) {
         ValoraBrandHeader(scope = scope, onBack = { scope.back() })
@@ -181,12 +181,12 @@ internal fun YouTab(scope: ScreenScope) {
                                 .zIndex(3f)
                                 .size(34.dp)
                                 .clip(CircleShape)
-                                .background(Color.White)
+                                .background(c.accent)
                                 .border(2.dp, c.background, CircleShape)
                                 .clickable { avatarPicker.launch("image/*") },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(AuIcons.Image, contentDescription = "Ganti foto", tint = Color(0xFF111114), modifier = Modifier.size(16.dp))
+                            Icon(AuIcons.Image, contentDescription = "Ganti foto", tint = c.onAccent, modifier = Modifier.size(16.dp))
                         }
                     }
                 }
@@ -199,8 +199,8 @@ internal fun YouTab(scope: ScreenScope) {
                         Row(
                             modifier = Modifier
                                 .clip(CircleShape)
-                                .background(Color(0xFF1D1D22))
-                                .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                                .background(c.surfaceHigh)
+                                .border(1.dp, c.line, CircleShape)
                                 .clickable { scope.open(Route.Feature(PUBLIC_PROFILE_SCREEN)) }
                                 .padding(horizontal = 14.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -216,8 +216,8 @@ internal fun YouTab(scope: ScreenScope) {
                         Row(
                             modifier = Modifier
                                 .clip(CircleShape)
-                                .background(Color(0xFF1D1D22))
-                                .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                                .background(c.surfaceHigh)
+                                .border(1.dp, c.line, CircleShape)
                                 .clickable { scope.open(Route.Feature(USER_SEARCH_SCREEN)) }
                                 .padding(horizontal = 14.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -237,8 +237,8 @@ internal fun YouTab(scope: ScreenScope) {
                     Row(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.04f))
-                            .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                            .background(c.surfaceHigh.copy(alpha = 0.7f))
+                            .border(1.dp, c.line, CircleShape)
                             .padding(horizontal = 14.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -316,14 +316,14 @@ internal fun YouTab(scope: ScreenScope) {
                                     Box(
                                         Modifier.fillMaxSize().background(
                                             Brush.horizontalGradient(
-                                                listOf(custom.accentColor.copy(alpha = 0.45f), Color(0xFF1A1A22)),
+                                                listOf(custom.accentColor.copy(alpha = if (c.dark) 0.42f else 0.20f), c.surfaceHigh),
                                             ),
                                         ),
                                     )
                                 }
                                 Box(
                                     Modifier.fillMaxSize().background(
-                                        Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.2f), cardBg)),
+                                        Brush.verticalGradient(listOf(if (c.dark) Color.Black.copy(alpha = 0.2f) else Color.Transparent, cardBg)),
                                     ),
                                 )
                                 Row(
@@ -378,7 +378,7 @@ internal fun YouTab(scope: ScreenScope) {
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 8.dp)
                                 .clip(RoundedCornerShape(28.dp))
-                                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(28.dp)),
+                                .border(1.dp, c.line, RoundedCornerShape(28.dp)),
                         ) {
                             Box(Modifier.fillMaxWidth().height(320.dp)) {
                                 if (custom.bannerPath != null && File(custom.bannerPath).exists()) {
@@ -392,7 +392,7 @@ internal fun YouTab(scope: ScreenScope) {
                                     Box(
                                         Modifier.fillMaxSize().background(
                                             Brush.verticalGradient(
-                                                listOf(custom.accentColor.copy(alpha = 0.55f), Color(0xFF14141A), Color(0xFF0A0A0D)),
+                                                listOf(custom.accentColor.copy(alpha = if (c.dark) 0.48f else 0.22f), c.surface, c.background),
                                             ),
                                         ),
                                     )
@@ -473,7 +473,7 @@ internal fun YouTab(scope: ScreenScope) {
                                                 Brush.verticalGradient(
                                                     listOf(
                                                         custom.accentColor.copy(alpha = 0.38f),
-                                                        Color(0xFF141418),
+                                                        c.surface,
                                                         c.background,
                                                     ),
                                                 ),
@@ -559,7 +559,7 @@ internal fun YouTab(scope: ScreenScope) {
                     ) {
                         ProfileStatCard(
                             icon = AuIcons.HeartFilled,
-                            iconTint = Color.White.copy(alpha = 0.72f),
+                            iconTint = c.text.copy(alpha = 0.78f),
                             value = likedSongs.size.toString(),
                             label = "Favorit",
                             modifier = Modifier.weight(1f),
@@ -567,7 +567,7 @@ internal fun YouTab(scope: ScreenScope) {
                         )
                         ProfileStatCard(
                             icon = AuIcons.PlaylistPlay,
-                            iconTint = Color.White.copy(alpha = 0.72f),
+                            iconTint = c.text.copy(alpha = 0.78f),
                             value = playlists.size.toString(),
                             label = "Playlist",
                             modifier = Modifier.weight(1f),
@@ -575,7 +575,7 @@ internal fun YouTab(scope: ScreenScope) {
                         )
                         ProfileStatCard(
                             icon = AuIcons.History,
-                            iconTint = Color.White.copy(alpha = 0.72f),
+                            iconTint = c.text.copy(alpha = 0.78f),
                             value = playCount.toString(),
                             label = "Riwayat",
                             modifier = Modifier.weight(1f),
@@ -671,10 +671,10 @@ internal fun YouTab(scope: ScreenScope) {
                                 modifier = Modifier
                                     .size(38.dp)
                                     .clip(RoundedCornerShape(11.dp))
-                                    .background(Color(0xFF1B1B20)),
+                                    .background(c.surfaceHigh),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(AuIcons.Globe, contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(19.dp))
+                                Icon(AuIcons.Globe, contentDescription = null, tint = Au.colors.text.copy(alpha = 0.85f), modifier = Modifier.size(19.dp))
                             }
                             Spacer(Modifier.width(14.dp))
                             Column(Modifier.weight(1f)) {
@@ -720,8 +720,8 @@ internal fun YouTab(scope: ScreenScope) {
                                 icon = AuIcons.Logout,
                                 title = "Keluar",
                                 subtitle = "@${user.username}",
-                                titleColor = Color(0xFFFF6B6B),
-                                iconTint = Color(0xFFFF6B6B),
+                                titleColor = c.error,
+                                iconTint = c.error,
                                 showChevron = false,
                                 onClick = { confirmLogout = true },
                             )
@@ -835,7 +835,7 @@ internal fun YouTab(scope: ScreenScope) {
                                         modifier = Modifier
                                             .size(140.dp)
                                             .clip(RoundedCornerShape(14.dp))
-                                            .background(Color(0xFF202026)),
+                                            .background(c.surfaceHigh),
                                     )
                                     Spacer(Modifier.height(8.dp))
                                     Text(
@@ -864,7 +864,7 @@ internal fun YouTab(scope: ScreenScope) {
     if (confirmLogout) {
         AlertDialog(
             onDismissRequest = { confirmLogout = false },
-            containerColor = Color(0xFF1A1A1F),
+            containerColor = c.sheet,
             titleContentColor = c.text,
             textContentColor = c.muted,
             title = { Text("Keluar dari akun?", style = Ts.rowTitle.copy(fontWeight = FontWeight.Bold)) },
@@ -877,7 +877,7 @@ internal fun YouTab(scope: ScreenScope) {
                         LocalAuthManager.logout(ctx)
                     },
                 ) {
-                    Text("Keluar", color = Color(0xFFFF6B6B), fontWeight = FontWeight.SemiBold)
+                    Text("Keluar", color = c.error, fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
@@ -902,8 +902,8 @@ private fun ProfileStatCard(
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(22.dp))
-            .background(Color(0xFF111114))
-            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(22.dp))
+            .background(Au.colors.surface)
+            .border(1.dp, Au.colors.line, RoundedCornerShape(22.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 18.dp, horizontal = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -949,10 +949,10 @@ private fun AccountActionRow(
             modifier = Modifier
                 .size(38.dp)
                 .clip(RoundedCornerShape(11.dp))
-                .background(if (isDestructive) Color(0xFF281417) else Color(0xFF1B1B20)),
+                .background(if (isDestructive) Au.colors.errorContainer else Au.colors.surfaceHigh),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription = null, tint = if (isDestructive) iconTint else Color.White.copy(alpha = 0.85f), modifier = Modifier.size(19.dp))
+            Icon(icon, contentDescription = null, tint = if (isDestructive) iconTint else Au.colors.text.copy(alpha = 0.85f), modifier = Modifier.size(19.dp))
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
@@ -994,13 +994,13 @@ private fun ConnectedServiceRow(
         Box(
             modifier = Modifier
                 .clip(CircleShape)
-                .background(if (connected) Color.White.copy(alpha = 0.1f) else Color.White)
+                .background(if (connected) c.surfaceHigh else c.accent)
                 .padding(horizontal = 12.dp, vertical = 6.dp),
         ) {
             Text(
                 text = pillText,
                 style = Ts.caption.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
-                color = if (connected) c.text else Color.Black,
+                color = if (connected) c.text else c.onAccent,
             )
         }
     }

@@ -644,8 +644,8 @@ fun AppBackgroundSettingsSection(@Suppress("UNUSED_PARAMETER") prefs: Prefs) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.06f))
-                        .border(1.dp, Color.White.copy(alpha = 0.08f), CircleShape)
+                        .background(c.surfaceHigh)
+                        .border(1.dp, c.line, CircleShape)
                         .padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
@@ -661,7 +661,7 @@ fun AppBackgroundSettingsSection(@Suppress("UNUSED_PARAMETER") prefs: Prefs) {
                                 .weight(1f)
                                 .height(40.dp)
                                 .clip(CircleShape)
-                                .background(if (selected) c.text else Color.Transparent)
+                                .background(if (selected) c.accent else Color.Transparent)
                                 .clickable(interactions, null) { AppBackgroundStore.setMode(ctx, option) },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -671,7 +671,7 @@ fun AppBackgroundSettingsSection(@Suppress("UNUSED_PARAMETER") prefs: Prefs) {
                                     fontSize = 14.sp,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 ),
-                                color = if (selected) c.background else c.muted,
+                                color = if (selected) c.onAccent else c.muted,
                                 maxLines = 1,
                             )
                         }

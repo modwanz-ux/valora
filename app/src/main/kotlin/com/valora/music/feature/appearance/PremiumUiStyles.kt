@@ -107,6 +107,9 @@ data class DisplayStyleSpec(
             sheetGroup = surfaceHigh,
             onError = if (dark) Color(0xFF101010) else Color.White,
             errorContainer = if (dark) Color(0xFF2C1719) else Color(0xFFF3DCDF),
+            success = if (dark) Color(0xFF34D399) else Color(0xFF15803D),
+            warning = if (dark) Color(0xFFFBBF24) else Color(0xFFB45309),
+            info = if (dark) Color(0xFF38BDF8) else Color(0xFF0369A1),
         )
 
     fun toShapes(): Shapes {

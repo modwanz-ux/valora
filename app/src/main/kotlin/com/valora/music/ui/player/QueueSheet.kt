@@ -307,8 +307,8 @@ internal fun QueueDock(
             .windowInsetsPadding(WindowInsets.navigationBars)
             .padding(horizontal = 18.dp, vertical = 8.dp)
             .clip(RoundedCornerShape(22.dp))
-            .background(Color(0xFF141414).copy(alpha = 0.72f))
-            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
+            .background(c.sheet.copy(alpha = 0.88f))
+            .border(1.dp, c.line, RoundedCornerShape(22.dp))
             .padding(horizontal = 6.dp, vertical = 4.dp)
             .height(58.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1728,9 +1728,9 @@ private fun androidx.compose.foundation.layout.BoxScope.QueueMessageHost(message
         val shown = remember { mutableStateOf(message) }
         if (message != null) shown.value = message
         val m = shown.value ?: return@AnimatedVisibility
-        val bg = if (glass) Color(0xFF1C1C1E).copy(alpha = 0.92f) else c.surfaceHigh
-        val ink = if (glass) Color.White else c.text
-        val border = if (glass) Color.White.copy(alpha = 0.14f) else c.text.copy(alpha = 0.08f)
+        val bg = if (glass) c.sheet.copy(alpha = 0.96f) else c.surfaceHigh
+        val ink = c.text
+        val border = c.line
         val shape = RoundedCornerShape(20.dp)
         Row(
             Modifier

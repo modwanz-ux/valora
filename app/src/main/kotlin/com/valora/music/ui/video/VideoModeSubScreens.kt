@@ -1067,9 +1067,9 @@ private fun VideoSwitchRow(
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,
-                checkedTrackColor = ShortsRed,
+                checkedTrackColor = palette.accent,
                 uncheckedThumbColor = Color.White,
-                uncheckedTrackColor = if (palette.isDark) Color(0xFF333333) else Color(0xFFCCCCCC),
+                uncheckedTrackColor = palette.surfaceVariant,
                 uncheckedBorderColor = Color.Transparent,
             ),
         )

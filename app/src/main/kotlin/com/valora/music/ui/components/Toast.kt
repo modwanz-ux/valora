@@ -153,9 +153,9 @@ fun ToastHost(bottomInset: androidx.compose.ui.unit.Dp) {
 @Composable
 private fun CenterPanel(m: Toasts.Message) {
     val glass = Au.look.glass
-    val bg = if (glass) Color(0xFF1C1C1E).copy(alpha = 0.88f) else Au.colors.surfaceHigh
-    val ink = if (glass) Color.White else Au.colors.text
-    val border = if (glass) Color.White.copy(alpha = 0.14f) else Au.colors.text.copy(alpha = 0.08f)
+    val bg = if (glass) Au.colors.sheet.copy(alpha = 0.94f) else Au.colors.surfaceHigh
+    val ink = Au.colors.text
+    val border = Au.colors.line
     val failure = m.failure ?: Toasts.looksLikeFailure(m.text)
     val shape = RoundedCornerShape(22.dp)
     // the glyph pops from 0.6 (spring damping 0.45, iOS 0.32, stiffness 380)
@@ -202,9 +202,9 @@ private fun DrawnCheck(color: Color) {
 @Composable
 private fun Banner(m: Toasts.Message) {
     val glass = Au.look.glass
-    val bg = if (glass) Color(0xFF1C1C1E).copy(alpha = 0.92f) else Au.colors.surfaceHigh
-    val ink = if (glass) Color.White else Au.colors.text
-    val border = if (glass) Color.White.copy(alpha = 0.14f) else Au.colors.text.copy(alpha = 0.08f)
+    val bg = if (glass) Au.colors.sheet.copy(alpha = 0.96f) else Au.colors.surfaceHigh
+    val ink = Au.colors.text
+    val border = Au.colors.line
     val shape = RoundedCornerShape(20.dp)
     Row(
         Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth().heightIn(min = 52.dp).clip(shape).background(bg).border(if (glass) 0.5.dp else 1.dp, border, shape)
