@@ -146,7 +146,14 @@ fun BoxScope.TabTopBar(title: String, collapse: () -> Float, scrolled: () -> Flo
                 Box(Modifier.matchParentSize().topFadeGlass { scrolled() / barPx })
             }
         } else {
-            Box(Modifier.matchParentSize().background(page))
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .drawBehind {
+                        val a = (scrolled() / barPx).coerceIn(0f, 1f)
+                        if (a > 0f) drawRect(page.copy(alpha = a))
+                    },
+            )
         }
         Box(Modifier.fillMaxWidth().statusBarsPadding().height(TopBarHeight).padding(start = 16.dp, end = 16.dp), contentAlignment = Alignment.CenterStart) {
             Text(

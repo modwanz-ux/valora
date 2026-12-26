@@ -283,7 +283,7 @@ object LocalAuthManager {
         return res.code in 200..299 && res.json?.optBoolean("ok") == true
     }
 
-    fun syncProfileToCloud(context: Context, payload: JSONObject): Boolean {
+    fun syncProfileToCloud(context: Context, payload: JSONObject, expectedMutationSeq: Long? = null): Boolean {
         val appCtx = context.applicationContext
         val token = getSavedToken(appCtx)
         if (token.isEmpty()) return false
@@ -293,6 +293,9 @@ object LocalAuthManager {
             return false
         }
         if (res.code in 200..299 && res.json?.optBoolean("ok") == true) {
+            if (expectedMutationSeq != null && ProfileCustomizationStore.hasNewerLocalMutation(expectedMutationSeq)) {
+                return true
+            }
             val accObj = res.json.optJSONObject("account")
             if (accObj != null) {
                 val synced = parseAndPersistAccount(appCtx, token, accObj, downloadBannerIfMissing = false)
@@ -399,7 +402,9 @@ object LocalAuthManager {
         val banner = obj.optString("bannerUrl", "").takeIf { it.isNotBlank() && it != "null" }
         val ringId = ProfileRingCatalog.resolve(obj.optString("ringId", ProfileRingCatalog.DEFAULT_ID)).id
         val badgeId = obj.optString("badgeId", "none").takeIf { it.isNotBlank() && it != "null" } ?: "none"
-        val layoutId = obj.optString("layoutId", "klasik").takeIf { it.isNotBlank() && it != "null" } ?: "klasik"
+        val layoutId = obj.optString("layoutId", "").takeIf { it.isNotBlank() && it != "null" }
+            ?: obj.optString("layout_id", "").takeIf { it.isNotBlank() && it != "null" }
+            ?: "klasik"
         val patternId = obj.optString("patternId", "otomatis").takeIf { it.isNotBlank() && it != "null" } ?: "otomatis"
         val accentIdx = obj.optInt("accentColorIndex", 0).coerceIn(0, 8)
         val bgOpacity = obj.optDouble("bgOpacity", 0.65).toFloat().coerceIn(0f, 1f)
@@ -469,7 +474,8 @@ object LocalAuthManager {
             bannerRemoved = accObj.has("bannerUrl") && bannerUrl == null,
             ringId = accObj.optString("ringId", "").takeIf { it.isNotBlank() && it != "null" },
             badgeId = accObj.optString("badgeId", "").takeIf { it.isNotBlank() && it != "null" },
-            layoutId = accObj.optString("layoutId", "").takeIf { it.isNotBlank() && it != "null" },
+            layoutId = accObj.optString("layoutId", "").takeIf { it.isNotBlank() && it != "null" }
+                ?: accObj.optString("layout_id", "").takeIf { it.isNotBlank() && it != "null" },
             patternId = accObj.optString("patternId", "").takeIf { it.isNotBlank() && it != "null" },
             accentColorIndex = if (accObj.has("accentColorIndex")) accObj.optInt("accentColorIndex", 0) else null,
             bgOpacity = if (accObj.has("bgOpacity")) accObj.optDouble("bgOpacity", 0.65).toFloat() else null,

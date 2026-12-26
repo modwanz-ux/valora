@@ -410,21 +410,39 @@ private fun PublicOwnerProfileDialog(
             return@Dialog
         }
 
-        val ringSpec = ProfileRingCatalog.resolve(u.ringId)
-        val accent = PROFILE_ACCENT_SWATCHES.getOrElse(u.accentColorIndex) { ringSpec.tier.accentColor }
-        val badgeOpt = PROFILE_BADGE_OPTIONS.firstOrNull { it.id == u.badgeId }
-        val displayHandle = if (!badgeOpt?.symbol.isNullOrBlank() && (isSelf || u.publicVisible)) {
+        val selfCustom = if (isSelf) {
+            LaunchedEffect(username) { ProfileCustomizationStore.reloadForUser(ctx, username) }
+            ProfileCustomizationStore.state
+        } else {
+            null
+        }
+        val effectiveRingId = selfCustom?.ringSpec?.id ?: u.ringId
+        val effectiveAccentIdx = selfCustom?.accentColorIndex ?: u.accentColorIndex
+        val effectiveBadgeId = selfCustom?.badgeId ?: u.badgeId
+        val effectiveLayoutId = selfCustom?.layoutId ?: u.layoutId
+        val effectivePatternId = selfCustom?.patternId ?: u.patternId
+        val effectiveBgOpacity = selfCustom?.bgOpacity ?: u.bgOpacity
+        val effectiveFlameStyle = if (selfCustom != null) selfCustom.flameStyle else u.flameStyle
+        val effectiveBio = if (selfCustom != null && selfCustom.bio.isNotBlank()) selfCustom.bio else u.bio
+        val effectivePublicVisible = selfCustom?.publicVisible ?: u.publicVisible
+
+        val ringSpec = ProfileRingCatalog.resolve(effectiveRingId)
+        val accent = PROFILE_ACCENT_SWATCHES.getOrElse(effectiveAccentIdx) { ringSpec.tier.accentColor }
+        val badgeOpt = PROFILE_BADGE_OPTIONS.firstOrNull { it.id == effectiveBadgeId }
+        val displayHandle = if (!badgeOpt?.symbol.isNullOrBlank() && (isSelf || effectivePublicVisible)) {
             "@${u.username} ${badgeOpt?.symbol}"
         } else {
             "@${u.username}"
         }
         val joined = formatJoinDate(u.createdAt)
-        val showDetails = isSelf || u.publicVisible
-        val ownerLayout = if (showDetails) u.layoutId else "minimal"
-        val flameLevel = u.flameStyle?.takeIf { it in Flames.DAYS.indices }
+        val showDetails = isSelf || effectivePublicVisible
+        val ownerLayout = if (showDetails) effectiveLayoutId else "minimal"
+        val flameLevel = effectiveFlameStyle?.takeIf { it in Flames.DAYS.indices }
 
         val bannerComposable: @Composable (Modifier) -> Unit = { mod ->
-            val model = rememberDecodedImage(u.bannerUrl)
+            val remoteModel = rememberDecodedImage(u.bannerUrl)
+            val localBannerFile = selfCustom?.bannerPath?.takeIf { it.isNotBlank() && File(it).exists() }?.let { File(it) }
+            val model: Any? = localBannerFile ?: remoteModel
             Box(mod) {
                 if (showDetails && model != null) {
                     AsyncImage(
@@ -449,12 +467,12 @@ private fun PublicOwnerProfileDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .background(Color.White)
+                        .background(c.accent)
                         .clickable(onClick = onOpenOwnProfile)
                         .padding(vertical = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("Buka profilku", style = Ts.rowTitleSmall.copy(fontWeight = FontWeight.SemiBold), color = Color.Black)
+                    Text("Buka profilku", style = Ts.rowTitleSmall.copy(fontWeight = FontWeight.SemiBold), color = c.onAccent)
                 }
             } else {
                 Box(
@@ -487,9 +505,9 @@ private fun PublicOwnerProfileDialog(
                     Text("Profil ini bersifat privat", style = Ts.caption, color = c.muted)
                 }
             } else {
-                if (u.bio.isNotBlank()) {
+                if (effectiveBio.isNotBlank()) {
                     Spacer(Modifier.height(6.dp))
-                    Text(u.bio, style = Ts.caption.copy(fontSize = 12.sp), color = c.text.copy(alpha = 0.85f), maxLines = 3)
+                    Text(effectiveBio, style = Ts.caption.copy(fontSize = 12.sp), color = c.text.copy(alpha = 0.85f), maxLines = 3)
                 }
                 Spacer(Modifier.height(10.dp))
                 Row(
@@ -577,14 +595,24 @@ private fun PublicOwnerProfileDialog(
             }
 
             "minimal" -> {
-                Column(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(26.dp))
                         .background(c.surface)
-                        .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(26.dp))
-                        .padding(20.dp),
+                        .border(1.dp, c.line, RoundedCornerShape(26.dp)),
                 ) {
+                    ProfilePatternBackdrop(
+                        patternId = effectivePatternId,
+                        accent = accent,
+                        opacity = effectiveBgOpacity,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                    ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         ProfileRing(ringId = ringSpec.id, size = 68.dp) {
                             RemoteImageOrInitial(u.avatarUrl, selfAvatarPath, u.initial, "@${u.username}", 22)
@@ -609,18 +637,29 @@ private fun PublicOwnerProfileDialog(
                     ownerMetaSection()
                     Spacer(Modifier.height(16.dp))
                     footerButton()
+                    }
                 }
             }
 
             "kartu" -> {
-                Column(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(26.dp))
                         .background(c.surface)
-                        .border(1.dp, accent.copy(alpha = 0.32f), RoundedCornerShape(26.dp))
-                        .padding(14.dp),
+                        .border(1.dp, accent.copy(alpha = 0.36f), RoundedCornerShape(26.dp)),
                 ) {
+                    ProfilePatternBackdrop(
+                        patternId = effectivePatternId,
+                        accent = accent,
+                        opacity = effectiveBgOpacity,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                    ) {
                     Box(Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(18.dp))) {
                         bannerComposable(Modifier.fillMaxSize())
                         Box(
@@ -657,18 +696,26 @@ private fun PublicOwnerProfileDialog(
                     }
                     Spacer(Modifier.height(14.dp))
                     footerButton()
+                    }
                 }
             }
 
             else -> {
                 // Layout Klasik
-                Column(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(26.dp))
                         .background(c.surface)
-                        .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(26.dp)),
+                        .border(1.dp, c.line, RoundedCornerShape(26.dp)),
                 ) {
+                    ProfilePatternBackdrop(
+                        patternId = effectivePatternId,
+                        accent = accent,
+                        opacity = effectiveBgOpacity,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                    Column(Modifier.fillMaxWidth()) {
                     Box(Modifier.fillMaxWidth().height(112.dp)) {
                         bannerComposable(Modifier.fillMaxSize())
                         Box(
@@ -706,6 +753,7 @@ private fun PublicOwnerProfileDialog(
                         ownerMetaSection()
                         Spacer(Modifier.height(16.dp))
                         footerButton()
+                    }
                     }
                 }
             }

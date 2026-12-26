@@ -18,6 +18,8 @@ import java.io.ByteArrayOutputStream
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 
 const val PUBLIC_PROFILE_SCREEN = "valora_public_profile"
 
@@ -144,9 +146,13 @@ object ProfileCustomizationStore {
     private const val PREF_PREFIX = "valora_profile_custom_v2_"
 
     private var loadedUserKey: String? = null
+    private val syncExecutor = Executors.newSingleThreadExecutor()
+    private val localMutationSeq = AtomicLong(0L)
 
     var state by mutableStateOf(ProfileCustomizationState())
         private set
+
+    internal fun hasNewerLocalMutation(expectedSeq: Long): Boolean = localMutationSeq.get() != expectedSeq
 
     private fun userKeyFor(username: String?): String {
         val clean = username?.trim()?.lowercase()?.replace(Regex("[^a-z0-9._]"), "_").orEmpty()
@@ -266,6 +272,7 @@ object ProfileCustomizationStore {
         init(context)
         val appCtx = context.applicationContext
         val key = currentUserKey()
+        val seq = localMutationSeq.incrementAndGet()
         val next = transform(state)
         state = next
         persistToPrefs(appCtx, key, next)
@@ -284,9 +291,10 @@ object ProfileCustomizationStore {
                 val bestStreak = maxOf(Streak.state.value?.count ?: 0, Streak.state.value?.longest ?: 0)
                 put("streakDays", bestStreak)
             }
-            Thread {
-                runCatching { LocalAuthManager.syncProfileToCloud(appCtx, payload) }
-            }.start()
+            syncExecutor.execute {
+                if (localMutationSeq.get() != seq) return@execute
+                runCatching { LocalAuthManager.syncProfileToCloud(appCtx, payload, expectedMutationSeq = seq) }
+            }
         }
     }
 

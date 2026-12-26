@@ -833,13 +833,50 @@ private fun PublicProfileLivePreviewCard(
             modifier = Modifier.matchParentSize(),
         )
 
+        // Poster mode uses full-bleed banner backdrop behind avatar & bold title
+        if (isPoster && custom.showBanner) {
+            Box(Modifier.fillMaxWidth().height(230.dp)) {
+                if (custom.bannerPath != null && File(custom.bannerPath).exists()) {
+                    AsyncImage(
+                        model = File(custom.bannerPath),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(
+                                        accent.copy(alpha = 0.62f * custom.bgOpacity + 0.18f),
+                                        c.surfaceHigh,
+                                    ),
+                                ),
+                            ),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Black.copy(alpha = 0.12f), c.surface.copy(alpha = 0.72f), c.surface),
+                            ),
+                        ),
+                )
+            }
+        }
+
         Column(Modifier.fillMaxWidth()) {
-            // Optional banner header
-            if (custom.showBanner) {
+            // Optional banner header (hidden in Minimal; full-bleed handled above in Poster)
+            if (custom.showBanner && !isMinimal && !isPoster) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(if (isPoster) 118.dp else 86.dp),
+                        .then(if (isKartu) Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp).clip(RoundedCornerShape(16.dp)) else Modifier)
+                        .height(if (isKartu) 82.dp else 88.dp),
                 ) {
                     if (custom.bannerPath != null && File(custom.bannerPath).exists()) {
                         AsyncImage(
@@ -862,28 +899,35 @@ private fun PublicProfileLivePreviewCard(
                                 ),
                         )
                     }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(Color.Transparent, c.surface.copy(alpha = 0.92f)),
+                    if (!isKartu) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(Color.Transparent, c.surface.copy(alpha = 0.92f)),
+                                    ),
                                 ),
-                            ),
-                    )
+                        )
+                    }
                 }
             }
 
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .padding(
+                        start = if (isKartu) 12.dp else 16.dp,
+                        end = if (isKartu) 12.dp else 16.dp,
+                        top = if (isPoster) 76.dp else 14.dp,
+                        bottom = 14.dp,
+                    )
                     .then(
                         if (isKartu) {
                             Modifier
                                 .clip(RoundedCornerShape(18.dp))
-                                .background(Color.Black.copy(alpha = 0.35f))
-                                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
+                                .background(c.surfaceHigh.copy(alpha = 0.88f))
+                                .border(1.dp, accent.copy(alpha = 0.34f), RoundedCornerShape(18.dp))
                                 .padding(14.dp)
                         } else {
                             Modifier
@@ -897,15 +941,18 @@ private fun PublicProfileLivePreviewCard(
                         Spacer(Modifier.width(12.dp))
                         Column {
                             Text(displayName, style = Ts.rowTitle.copy(fontWeight = FontWeight.Bold), color = c.text)
-                            Text("VALORA · Profil publik", style = Ts.caption, color = c.muted)
+                            Text("VALORA · Layout Minimal", style = Ts.caption, color = c.muted)
                         }
                     }
                 } else {
-                    PreviewAvatar(custom.ringId, avatarPath, initial, if (isPoster) 74.dp else 64.dp)
+                    PreviewAvatar(custom.ringId, avatarPath, initial, if (isPoster) 78.dp else 64.dp)
                     Spacer(Modifier.height(10.dp))
                     Text(
                         text = displayName,
-                        style = Ts.rowTitle.copy(fontSize = if (isPoster) 19.sp else 16.sp, fontWeight = FontWeight.Bold),
+                        style = Ts.rowTitle.copy(
+                            fontSize = if (isPoster) 20.sp else 16.sp,
+                            fontWeight = if (isPoster) FontWeight.ExtraBold else FontWeight.Bold,
+                        ),
                         color = c.text,
                     )
                 }
@@ -1081,7 +1128,7 @@ private fun PreviewStatPill(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun ProfilePatternBackdrop(
+internal fun ProfilePatternBackdrop(
     patternId: String,
     accent: Color,
     opacity: Float,

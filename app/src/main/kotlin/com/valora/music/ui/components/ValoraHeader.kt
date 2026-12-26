@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -44,6 +45,7 @@ import androidx.compose.ui.window.Dialog
 import coil3.compose.AsyncImage
 import com.valora.music.feature.account.local.LocalAuthManager
 import com.valora.music.feature.you.ProfileCustomizationStore
+import com.valora.music.feature.you.ProfilePatternBackdrop
 import com.valora.music.feature.you.ProfileRing
 import com.valora.music.feature.you.USER_SEARCH_SCREEN
 import java.io.File
@@ -294,36 +296,209 @@ private fun ValoraProfileQuickDialog(
                 }
             }
 
-            // Card 1: Logged-in user profile with live "X favorit · Y riwayat"
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(cardBg)
-                    .border(1.dp, borderCol, RoundedCornerShape(18.dp))
-                    .clickable(onClick = onProfile)
-                    .padding(horizontal = 14.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ProfileRing(ringId = ringId, size = 46.dp) {
-                    val avatarPath = user?.avatarPath
-                    if (avatarPath != null && File(avatarPath).exists()) {
-                        AsyncImage(
-                            model = File(avatarPath),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize().clip(CircleShape),
+            // Card 1: Logged-in user profile adapting live to selected Profile Layout (Klasik | Kartu | Minimal | Poster)
+            val custom = ProfileCustomizationStore.state
+            val badgeSym = custom.badgeOption.symbol
+            val handleLabel = if (user != null) {
+                if (!badgeSym.isNullOrBlank()) "@${user.username} $badgeSym" else "@${user.username}"
+            } else {
+                "Profil & Statistik"
+            }
+            val statsLabel = "${likedSongs.size} favorit · $playCount riwayat"
+            val bannerFile = custom.bannerPath?.takeIf { custom.showBanner && it.isNotBlank() }?.let(::File)?.takeIf { it.exists() }
+            val avatarContent: @Composable () -> Unit = {
+                val avatarPath = user?.avatarPath
+                if (avatarPath != null && File(avatarPath).exists()) {
+                    AsyncImage(
+                        model = File(avatarPath),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize().clip(CircleShape),
+                    )
+                } else {
+                    Text(user?.initial ?: "V", style = Ts.rowTitle.copy(fontWeight = FontWeight.Bold), color = c.text)
+                }
+            }
+
+            when (custom.layoutId) {
+                "poster" -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(cardBg)
+                            .border(1.dp, custom.accentColor.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
+                            .clickable(onClick = onProfile),
+                    ) {
+                        if (bannerFile != null) {
+                            AsyncImage(
+                                model = bannerFile,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.matchParentSize(),
+                            )
+                        } else {
+                            ProfilePatternBackdrop(
+                                patternId = custom.patternId,
+                                accent = custom.accentColor,
+                                opacity = custom.bgOpacity,
+                                modifier = Modifier.matchParentSize(),
+                            )
+                        }
+                        Box(
+                            Modifier
+                                .matchParentSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(Color.Black.copy(alpha = 0.15f), Color.Black.copy(alpha = 0.78f)),
+                                    ),
+                                ),
                         )
-                    } else {
-                        Text(user?.initial ?: "V", style = Ts.rowTitle.copy(fontWeight = FontWeight.Bold), color = c.text)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 18.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            ProfileRing(ringId = ringId, size = 58.dp, content = avatarContent)
+                            Spacer(Modifier.height(8.dp))
+                            Text(handleLabel, style = Ts.rowTitle.copy(fontSize = 17.sp, fontWeight = FontWeight.ExtraBold), color = Color.White)
+                            Text(statsLabel, style = Ts.caption, color = Color.White.copy(alpha = 0.80f))
+                        }
                     }
                 }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(if (user != null) "@${user.username}" else "Profil & Statistik", style = Ts.rowTitle, color = c.text)
-                    Text("${likedSongs.size} favorit · $playCount riwayat", style = Ts.caption, color = c.muted)
+
+                "kartu" -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(cardBg)
+                            .border(1.dp, custom.accentColor.copy(alpha = 0.36f), RoundedCornerShape(20.dp))
+                            .clickable(onClick = onProfile),
+                    ) {
+                        ProfilePatternBackdrop(
+                            patternId = custom.patternId,
+                            accent = custom.accentColor,
+                            opacity = custom.bgOpacity,
+                            modifier = Modifier.matchParentSize(),
+                        )
+                        Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(54.dp)
+                                    .clip(RoundedCornerShape(12.dp)),
+                            ) {
+                                if (bannerFile != null) {
+                                    AsyncImage(
+                                        model = bannerFile,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                } else {
+                                    Box(
+                                        Modifier.fillMaxSize().background(
+                                            Brush.horizontalGradient(listOf(custom.accentColor.copy(alpha = 0.45f), c.surface)),
+                                        ),
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(c.surface.copy(alpha = 0.90f))
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                ProfileRing(ringId = ringId, size = 44.dp, content = avatarContent)
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(handleLabel, style = Ts.rowTitle, color = c.text)
+                                    Text(statsLabel, style = Ts.caption, color = c.muted)
+                                }
+                                Icon(AuIcons.ChevronRight, contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
                 }
-                Icon(AuIcons.ChevronRight, contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))
+
+                "minimal" -> {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(cardBg)
+                            .border(1.dp, borderCol, RoundedCornerShape(18.dp))
+                            .clickable(onClick = onProfile)
+                            .padding(horizontal = 14.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ProfileRing(ringId = ringId, size = 46.dp, content = avatarContent)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(handleLabel, style = Ts.rowTitle, color = c.text)
+                            Text(statsLabel, style = Ts.caption, color = c.muted)
+                        }
+                        Icon(AuIcons.ChevronRight, contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))
+                    }
+                }
+
+                else -> {
+                    // Layout Klasik
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(cardBg)
+                            .border(1.dp, borderCol, RoundedCornerShape(20.dp))
+                            .clickable(onClick = onProfile),
+                    ) {
+                        ProfilePatternBackdrop(
+                            patternId = custom.patternId,
+                            accent = custom.accentColor,
+                            opacity = custom.bgOpacity,
+                            modifier = Modifier.matchParentSize(),
+                        )
+                        Column(Modifier.fillMaxWidth()) {
+                            Box(Modifier.fillMaxWidth().height(54.dp)) {
+                                if (bannerFile != null) {
+                                    AsyncImage(
+                                        model = bannerFile,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                } else {
+                                    Box(
+                                        Modifier.fillMaxSize().background(
+                                            Brush.verticalGradient(listOf(custom.accentColor.copy(alpha = 0.38f), cardBg)),
+                                        ),
+                                    )
+                                }
+                                Box(
+                                    Modifier.fillMaxSize().background(
+                                        Brush.verticalGradient(listOf(Color.Transparent, cardBg)),
+                                    ),
+                                )
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                ProfileRing(ringId = ringId, size = 50.dp, content = avatarContent)
+                                Spacer(Modifier.height(6.dp))
+                                Text(handleLabel, style = Ts.rowTitle, color = c.text)
+                                Text(statsLabel, style = Ts.caption, color = c.muted)
+                            }
+                        }
+                    }
+                }
             }
 
             // Card 1b: Cari pengguna
