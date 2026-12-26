@@ -1,6 +1,7 @@
 package com.valora.music.feature.appearance
 
 import android.os.Build
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +16,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -75,6 +78,7 @@ internal object LookPage {
             group(R.string.look_group_theme) {
                 row(R.string.look_page_theme)
                 row(R.string.look_color)
+                row(R.string.look_premium_ui_style)
                 row(R.string.look_display_style)
                 row(R.string.look_icon_style)
                 row(R.string.look_ios_motion)
@@ -110,9 +114,11 @@ internal object LookPage {
         val context = LocalContext.current
         val prefs = context.graph.prefs
         val style by prefs.state(LookPrefs.Style)
+        val premiumUiId by prefs.state(LookPrefs.PremiumUiStyle)
         val launcher by prefs.state(LookPrefs.LauncherIcon)
         val slider by prefs.state(LookPrefs.Slider)
         val density by prefs.state(LookPrefs.Density)
+        var uiStyleDialog by remember { mutableStateOf(false) }
         var iconDialog by remember { mutableStateOf(false) }
         var sliderDialog by remember { mutableStateOf(false) }
         var densityDialog by remember { mutableStateOf(false) }
@@ -122,6 +128,7 @@ internal object LookPage {
         PageColumn(scope) {
             SettingsSection(R.string.look_group_theme) {
                 ActionRow(R.string.look_page_theme, icon = AuIcons.Contrast) { scope.screen.open(Route.Settings("look_theme")) }
+                SettingsRow(stringResource(R.string.look_premium_ui_style), icon = AuIcons.Sparkles, onClick = { uiStyleDialog = true }, value = PremiumUiStyles.byId(premiumUiId).name)
                 ChoiceRow(
                     prefs, LookPrefs.Color, R.string.look_color, ColorMode.entries,
                     { stringResource(when (it) { ColorMode.NEUTRAL -> R.string.look_color_neutral; ColorMode.COVER -> R.string.look_color_cover; ColorMode.CUSTOM -> R.string.look_color_custom }) },
@@ -203,6 +210,7 @@ internal object LookPage {
             }
             Spacer(Modifier.height(12.dp))
         }
+        if (uiStyleDialog) PremiumUiStyleDialog { uiStyleDialog = false }
         if (iconDialog) LauncherIconDialog { iconDialog = false }
         if (sliderDialog) SliderStyleDialog { sliderDialog = false }
         if (densityDialog) DensityDialog { densityDialog = false }
@@ -255,7 +263,39 @@ private fun LauncherIconDialog(onDismiss: () -> Unit) {
         ),
         onDismiss,
     ) {
-        LazyVerticalGrid(GridCells.Fixed(4), modifier = Modifier.heightIn(max = 380.dp), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Live Home-Screen Preview Banner (large + small icon clarity check before applying)
+        val previewIcon = remember(picked) { LauncherIcons.all.firstOrNull { it.id == picked } ?: LauncherIcons.all.first() }
+        val previewBmp = remember(previewIcon.id) {
+            runCatching { ResourcesCompat.getDrawable(context.resources, previewIcon.mipmap, context.theme)?.toBitmap(192, 192)?.asImageBitmap() }.getOrNull()
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(c.surfaceHigh)
+                .border(1.dp, c.line, RoundedCornerShape(16.dp))
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (previewBmp != null) {
+                androidx.compose.foundation.Image(previewBmp, null, modifier = Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(previewIcon.label), style = Au.type.item.copy(fontSize = 14.sp), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.look_app_icon_preview_hint), style = Au.type.caption.copy(fontSize = 11.sp), color = c.muted, maxLines = 1)
+            }
+            // Compact launcher-size preview
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                if (previewBmp != null) {
+                    androidx.compose.foundation.Image(previewBmp, null, modifier = Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)))
+                }
+                Spacer(Modifier.height(2.dp))
+                Text("Valora", fontSize = 9.sp, color = c.muted, maxLines = 1)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        LazyVerticalGrid(GridCells.Fixed(4), modifier = Modifier.heightIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(LauncherIcons.all, key = { it.id }) { icon ->
                 val bitmap = remember(icon.id) {
                     runCatching { ResourcesCompat.getDrawable(context.resources, icon.mipmap, context.theme)?.toBitmap(144, 144)?.asImageBitmap() }.getOrNull()

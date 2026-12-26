@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Hexagonal cyber frame -->
+    <path android:pathData="M54,19 L83,36 L83,72 L54,89 L25,72 L25,36 Z"
+        android:fillColor="#1400F5D4" android:strokeColor="#FF00F5D4" android:strokeWidth="2.0" android:strokeLineJoin="round"/>
+    <!-- Inner HUD corner ticks -->
+    <path android:pathData="M34,34 L42,34 M34,34 L34,42 M74,34 L66,34 M74,34 L74,42 M34,74 L42,74 M34,74 L34,66 M74,74 L66,74 M74,74 L74,66"
+        android:strokeColor="#8838BDF8" android:strokeWidth="1.6" android:strokeLineCap="round"/>
+    <!-- Dual-tone neon V -->
+    <group android:scaleX="0.098" android:scaleY="0.098" android:translateX="28.9" android:translateY="30.5">
+        <path android:pathData="M386,88 L256,388" android:strokeColor="#FF00F5D4" android:strokeWidth="82" android:strokeLineCap="round" />
+        <path android:pathData="M126,88 L256,388" android:strokeColor="#FFFFFFFF" android:strokeWidth="82" android:strokeLineCap="round" />
+    </group>
+</vector>

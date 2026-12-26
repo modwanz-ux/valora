@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import com.valora.music.feature.appearance.ColorMode
 import com.valora.music.feature.appearance.DisplayStyle
 import com.valora.music.feature.appearance.LookPrefs
+import com.valora.music.feature.appearance.PremiumUiStyles
 import com.valora.music.feature.appearance.ThemeMode
 import com.valora.music.graph
 import com.materialkolor.PaletteStyle
@@ -239,29 +240,35 @@ internal fun kustomScheme(k: androidx.compose.material3.ColorScheme, dark: Boole
  */
 private val OldLineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
 
-private fun TextStyle.withFont(family: FontFamily, shift: Int): TextStyle {
+private fun TextStyle.withFont(family: FontFamily, shift: Int, trackingDeltaSp: Float = 0f): TextStyle {
     val w = (fontWeight ?: FontWeight.Normal).weight
-    return copy(fontFamily = family, fontWeight = FontWeight((w + shift * 100).coerceIn(100, 900)), lineHeightStyle = OldLineHeightStyle)
+    val ls = if (trackingDeltaSp != 0f) {
+        val base = if (letterSpacing == TextUnit.Unspecified) 0f else letterSpacing.value
+        (base + trackingDeltaSp).sp
+    } else {
+        letterSpacing
+    }
+    return copy(fontFamily = family, fontWeight = FontWeight((w + shift * 100).coerceIn(100, 900)), letterSpacing = ls, lineHeightStyle = OldLineHeightStyle)
 }
 
-internal fun typeFor(family: FontFamily, shift: Int): Type {
+internal fun typeFor(family: FontFamily, shift: Int, trackingDeltaSp: Float = 0f): Type {
     val t = Type()
     return Type(
         // the large page title keeps its Bold 700 whatever the weight shift (spec 2.3)
-        display = t.display.withFont(family, 0),
-        hero = t.hero.withFont(family, shift),
-        headline = t.headline.withFont(family, shift),
-        title = t.title.withFont(family, shift),
-        item = t.item.withFont(family, shift),
-        body = t.body.withFont(family, shift),
-        small = t.small.withFont(family, shift),
-        label = t.label.withFont(family, shift),
-        pageTitle = t.pageTitle.withFont(family, shift),
-        playerHeadline = t.playerHeadline.withFont(family, shift),
-        itemSmall = t.itemSmall.withFont(family, shift),
-        caption = t.caption.withFont(family, shift),
-        button = t.button.withFont(family, shift),
-        chip = t.chip.withFont(family, shift),
+        display = t.display.withFont(family, 0, trackingDeltaSp),
+        hero = t.hero.withFont(family, shift, trackingDeltaSp),
+        headline = t.headline.withFont(family, shift, trackingDeltaSp),
+        title = t.title.withFont(family, shift, trackingDeltaSp),
+        item = t.item.withFont(family, shift, trackingDeltaSp),
+        body = t.body.withFont(family, shift, trackingDeltaSp),
+        small = t.small.withFont(family, shift, trackingDeltaSp),
+        label = t.label.withFont(family, shift, trackingDeltaSp),
+        pageTitle = t.pageTitle.withFont(family, shift, trackingDeltaSp),
+        playerHeadline = t.playerHeadline.withFont(family, shift, trackingDeltaSp),
+        itemSmall = t.itemSmall.withFont(family, shift, trackingDeltaSp),
+        caption = t.caption.withFont(family, shift, trackingDeltaSp),
+        button = t.button.withFont(family, shift, trackingDeltaSp),
+        chip = t.chip.withFont(family, shift, trackingDeltaSp),
     )
 }
 
@@ -274,32 +281,40 @@ fun ValoraTheme(content: @Composable () -> Unit) {
     val fontId by prefs.state(LookPrefs.Font)
     val weightShift by prefs.state(LookPrefs.FontWeightShift)
     val style by prefs.state(LookPrefs.Style)
+    val premiumUiId by prefs.state(LookPrefs.PremiumUiStyle)
     val ios by prefs.state(LookPrefs.IosMotion)
     val densityChoice by prefs.state(LookPrefs.Density)
 
+    val activePremium = remember(premiumUiId) { PremiumUiStyles.activeOrNull(premiumUiId) }
     val systemDark = isSystemInDarkTheme()
-    val dark = when (themeMode) {
+    val dark = activePremium?.dark ?: when (themeMode) {
         ThemeMode.SYSTEM -> systemDark
         ThemeMode.LIGHT -> false
         ThemeMode.DARK, ThemeMode.BLACK -> true
     }
-    val pureBlack = themeMode == ThemeMode.BLACK
-    val cover = if (colorMode == ColorMode.COVER) CoverColor.current else null
+    val pureBlack = activePremium?.pureBlack ?: (themeMode == ThemeMode.BLACK)
+    val cover = if (activePremium == null && colorMode == ColorMode.COVER) CoverColor.current else null
     // Kustom (1.5): the MaterialKolor scheme of the seed (SPEC_2025, TonalSpot); every Material slot comes from it,
     // surfaces included; no scheme without a seed (0 or the marker)
     // Sampul: the playing cover's colour is the seed (beta 30)
-    val seed = kustomSeed(colorMode, custom) ?: cover?.toArgb()
+    val seed = if (activePremium == null) kustomSeed(colorMode, custom) ?: cover?.toArgb() else null
     val kustom =
         if (seed != null) {
             rememberKustomBase(seed, dark)
         } else {
             null
         }
-    val glassStyle = style == DisplayStyle.GLASS
-    val palette = remember(dark, pureBlack, colorMode, cover, kustom) { paletteFor(dark, pureBlack, colorMode, cover, kustom) }
-    val type = remember(fontId, weightShift) { typeFor(fontFamilyOf(AppFont.of(fontId)), weightShift.coerceIn(-3, 3)) }
-    val material = rememberGlassMaterial(style == DisplayStyle.GLASS)
-    val look = remember(style, ios, material) { LookState(glass = style == DisplayStyle.GLASS, iosMotion = ios, material = material) }
+    val glassStyle = activePremium?.glass ?: (style == DisplayStyle.GLASS)
+    val palette = remember(activePremium, dark, pureBlack, colorMode, cover, kustom) {
+        activePremium?.toPalette() ?: paletteFor(dark, pureBlack, colorMode, cover, kustom)
+    }
+    val resolvedFont = activePremium?.fontFamily ?: fontFamilyOf(AppFont.of(fontId))
+    val resolvedWeight = (weightShift + (activePremium?.weightDelta ?: 0)).coerceIn(-3, 3)
+    val resolvedTracking = activePremium?.trackingDeltaSp ?: 0f
+    val type = remember(resolvedFont, resolvedWeight, resolvedTracking) { typeFor(resolvedFont, resolvedWeight, resolvedTracking) }
+    val material = rememberGlassMaterial(glassStyle)
+    val look = remember(glassStyle, ios, material) { LookState(glass = glassStyle, iosMotion = ios, material = material) }
+    val themeShapes = remember(activePremium) { activePremium?.toShapes() ?: AuShape.Material }
 
     val density = LocalDensity.current
     val scale = densityChoice.scale
@@ -355,7 +370,7 @@ fun ValoraTheme(content: @Composable () -> Unit) {
     // Material ripples stay (spec 8.1); with iOS-style motion every list gets the rubber-band overscroll (8.6)
     val platformOverscroll = androidx.compose.foundation.LocalOverscrollFactory.current
     CompositionLocalProvider(LocalDensity provides scaled) {
-        MaterialTheme(colorScheme = scheme, typography = m3Type, shapes = AuShape.Material) {
+        MaterialTheme(colorScheme = scheme, typography = m3Type, shapes = themeShapes) {
             CompositionLocalProvider(
                 LocalPalette provides palette,
                 LocalType provides type,

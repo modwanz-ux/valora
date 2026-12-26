@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Outer vinyl disc & concentric micro-grooves -->
+    <path android:pathData="M54,18 A36,36 0 1 0 54,90 A36,36 0 1 0 54,18 Z"
+        android:fillColor="#161616" android:strokeColor="#38D4AF37" android:strokeWidth="1.6"/>
+    <path android:pathData="M54,23 A31,31 0 1 0 54,85 A31,31 0 1 0 54,23 Z"
+        android:strokeColor="#28FFFFFF" android:strokeWidth="0.9"/>
+    <path android:pathData="M54,28 A26,26 0 1 0 54,80 A26,26 0 1 0 54,28 Z"
+        android:strokeColor="#1FFFFFFF" android:strokeWidth="0.8"/>
+    <!-- Specular vinyl light wedge -->
+    <path android:pathData="M54,54 L28,28 A36,36 0 0 1 48,18.5 Z" android:fillColor="#22FFD57A"/>
+    <path android:pathData="M54,54 L80,80 A36,36 0 0 1 60,89.5 Z" android:fillColor="#18FFD57A"/>
+    <!-- Gold center label ring -->
+    <path android:pathData="M54,35 A19,19 0 1 0 54,73 A19,19 0 1 0 54,35 Z"
+        android:fillColor="#D4AF37"/>
+    <group android:scaleX="0.068" android:scaleY="0.068" android:translateX="36.6" android:translateY="38.2">
+        <path android:pathData="M386,88 L256,388" android:strokeColor="#FF111111" android:strokeWidth="88" android:strokeLineCap="round" />
+        <path android:pathData="M126,88 L256,388" android:strokeColor="#FF111111" android:strokeWidth="88" android:strokeLineCap="round" />
+    </group>
+</vector>

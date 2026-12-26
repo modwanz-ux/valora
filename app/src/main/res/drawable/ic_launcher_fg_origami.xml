@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Layered origami paper diamond facets -->
+    <path android:pathData="M54,18 L88,54 L54,90 L20,54 Z" android:fillColor="#22000000"/>
+    <path android:pathData="M54,18 L88,54 L54,54 Z" android:fillColor="#28FFFFFF"/>
+    <path android:pathData="M20,54 L54,54 L54,90 Z" android:fillColor="#18000000"/>
+    <!-- Soundwave pulse bars flanking the V -->
+    <path android:pathData="M29,48 L29,60 M79,48 L79,60"
+        android:strokeColor="#CCFFFFFF" android:strokeWidth="3.0" android:strokeLineCap="round"/>
+    <!-- Crisp white V -->
+    <group android:scaleX="0.098" android:scaleY="0.098" android:translateX="28.9" android:translateY="30.5">
+        <path android:pathData="M386,88 L256,388" android:strokeColor="#FFFFFFFF" android:strokeWidth="82" android:strokeLineCap="round" />
+        <path android:pathData="M126,88 L256,388" android:strokeColor="#FFFFF3E6" android:strokeWidth="82" android:strokeLineCap="round" />
+    </group>
+</vector>

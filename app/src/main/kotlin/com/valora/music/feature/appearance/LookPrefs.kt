@@ -57,6 +57,8 @@ enum class UiDensity(val scale: Float) {
 object LookPrefs {
     // theme group
     val Style = Pref.enum("look_display_style", DisplayStyle.GLASS)
+    /** Active flagship UI theme style id (25 styles in [PremiumUiStyles]). */
+    val PremiumUiStyle = Pref.string("look_premium_ui_style", PremiumUiStyles.DEFAULT_ID)
     val Icons = Pref.enum("look_icon_style", IconStyle.IOS)
 
     /** The same key as [Icons], read raw: null = nobody picked an icon style yet. */
