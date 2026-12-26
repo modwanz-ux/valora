@@ -307,8 +307,8 @@ internal fun QueueDock(
             .windowInsetsPadding(WindowInsets.navigationBars)
             .padding(horizontal = 18.dp, vertical = 8.dp)
             .clip(RoundedCornerShape(22.dp))
-            .background(c.sheet.copy(alpha = 0.88f))
-            .border(1.dp, c.line, RoundedCornerShape(22.dp))
+            .background(Au.colors.sheet.copy(alpha = 0.88f))
+            .border(1.dp, Au.colors.line, RoundedCornerShape(22.dp))
             .padding(horizontal = 6.dp, vertical = 4.dp)
             .height(58.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -555,8 +555,8 @@ private fun ColoredDotTileGrid(tiles: List<Triple<String, Color, () -> Unit>>) {
                             .weight(1f)
                             .height(58.dp)
                             .clip(RoundedCornerShape(16.dp))
-                            .background(c.surface)
-                            .border(1.dp, c.line, RoundedCornerShape(16.dp))
+                            .background(Au.colors.surface)
+                            .border(1.dp, Au.colors.line, RoundedCornerShape(16.dp))
                             .specClick(interactions, scale = 0.97f, onClick = onClick)
                             .padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,

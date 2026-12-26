@@ -159,8 +159,8 @@ private fun ExploreSpotlightCard(track: Track, badge: String, onClick: () -> Uni
             .width(290.dp)
             .aspectRatio(0.92f)
             .clip(shape)
-            .background(c.surface)
-            .border(1.dp, c.line, shape)
+            .background(Au.colors.surface)
+            .border(1.dp, Au.colors.line, shape)
             .specClick(interactions, scale = 0.97f, onClick = onClick),
     ) {
         SpecCover(track.thumbnails.pick(480)?.sized(720), Modifier.fillMaxSize(), radius = 24.dp)
