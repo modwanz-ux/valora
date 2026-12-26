@@ -1770,7 +1770,7 @@ fun MusicToVideoDialog(
                     }
 
                     // FLOATING LYRICS OVERLAY (terintegrasi di preview & export MP4)
-                    StudioSectionCard("FLOATING LYRICS") {
+                    StudioSectionCard("LIRIK MENGAMBANG") {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             StudioPillButton("Aktif", config.showFloatingLyrics, Modifier.weight(1f)) {
                                 config = config.copy(showFloatingLyrics = true)
@@ -1793,9 +1793,9 @@ fun MusicToVideoDialog(
                         Spacer(Modifier.height(6.dp))
                         Text(
                             if (config.showFloatingLyrics) {
-                                "Menampilkan kapsul Floating Lyrics melayang dengan sampul bulat, highlight karaoke, dan progress bar di preview & hasil MP4."
+                                "Menampilkan kapsul Lirik mengambang melayang dengan sampul bulat, highlight karaoke, dan progress bar di preview & hasil MP4."
                             } else {
-                                "Aktifkan untuk menambahkan kapsul Floating Lyrics melayang yang sinkron dengan audio ke dalam video."
+                                "Aktifkan untuk menambahkan kapsul Lirik mengambang melayang yang sinkron dengan audio ke dalam video."
                             },
                             color = Color(0x80FFFFFF),
                             fontSize = 12.sp,

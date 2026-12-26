@@ -212,7 +212,7 @@
     <string name="look_qris">Kode QRIS</string>
     <string name="look_qris_hint">Pindai dengan e-wallet atau m-banking. Nominal bebas.</string>
     <string name="look_save_qris">Simpan QRIS</string>
-    <string name="look_qris_saved">QRIS tersimpan di Pictures/Valora</string>
+    <string name="look_qris_saved">QRIS berhasil di simpan ke gallery</string>
     <string name="look_qris_save_failed">Gagal menyimpan QRIS</string>
     <string name="look_support_note">Sukarela, semua fitur tetap gratis.</string>
     <string name="look_licences">Lisensi sumber terbuka</string>

@@ -325,7 +325,9 @@ private fun SupportDialog(onDismiss: () -> Unit) {
                             runCatching { shareQris(context) }
                         } else {
                             val ok = runCatching { saveQris(context) }.getOrDefault(false)
-                            Toasts.show(context.getString(if (ok) R.string.look_qris_saved else R.string.look_qris_save_failed))
+                            val msg = context.getString(if (ok) R.string.look_qris_saved else R.string.look_qris_save_failed)
+                            android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                            Toasts.show(msg)
                         }
                     },
                     contentAlignment = Alignment.Center,

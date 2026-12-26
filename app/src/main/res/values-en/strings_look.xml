@@ -212,7 +212,7 @@
     <string name="look_qris">QRIS code</string>
     <string name="look_qris_hint">Scan with an e-wallet or banking app. Any amount.</string>
     <string name="look_save_qris">Save QRIS</string>
-    <string name="look_qris_saved">QRIS saved to Pictures/Valora</string>
+    <string name="look_qris_saved">QRIS berhasil di simpan ke gallery</string>
     <string name="look_qris_save_failed">Couldn\'t save the QRIS</string>
     <string name="look_support_note">Optional. Every feature stays free.</string>
     <string name="look_licences">Open-source licences</string>

@@ -134,12 +134,12 @@
     <string name="lyrics_enable_binilyrics">BiniLyrics</string>
     <string name="lyrics_enable_lrcred">lrc.red</string>
     <string name="lyrics_enable_unison">Unison</string>
-    <string name="lyrics_floating_title">Floating Lyrics</string>
+    <string name="lyrics_floating_title">Lirik mengambang</string>
     <string name="lyrics_floating_on">On</string>
     <string name="lyrics_floating_off">Off</string>
     <string name="lyrics_floating_close">Close</string>
     <string name="lyrics_floating_dont_show">Don\'t show again</string>
-    <string name="lyrics_floating_enabled_toast">Floating Lyrics active when you leave VALORA</string>
-    <string name="lyrics_floating_disabled_toast">Floating lyrics are off. You can turn them back on in the player menu.</string>
-    <string name="lyrics_floating_permission_toast">Allow VALORA to display over other apps for Floating Lyrics</string>
+    <string name="lyrics_floating_enabled_toast">Lirik mengambang active when you leave VALORA</string>
+    <string name="lyrics_floating_disabled_toast">Lirik mengambang is off. You can turn it back on in the player menu.</string>
+    <string name="lyrics_floating_permission_toast">Allow VALORA to display over other apps for Lirik mengambang</string>
 </resources>
