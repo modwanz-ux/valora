@@ -9,10 +9,8 @@ import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,13 +19,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -76,30 +72,16 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-enum class BannerAspectRatio(val id: String, val label: String, val ratio: Float?) {
-    FULL("full", "Penuh", null),
-    R9_16("9:16", "9 : 16", 9f / 16f),
-    R16_9("16:9", "16 : 9", 16f / 9f),
-    R1_1("1:1", "1 : 1", 1f),
-    R4_5("4:5", "4 : 5", 4f / 5f);
-
-    companion object {
-        fun fromId(id: String?): BannerAspectRatio =
-            entries.firstOrNull { it.id == id } ?: FULL
-    }
-}
-
 /**
  * Interactive pinch-to-zoom & drag-to-pan crop dialog for Profile Avatar (1:1 circle)
- * and Profile Banner/Sampul (Penuh, 9:16, 16:9, 1:1, 4:5).
+ * and static Profile Banner photos (hero card aspect ratio).
  */
 @Composable
 fun ValoraImageCropDialog(
     uri: Uri,
     isAvatar: Boolean,
-    initialAspectRatio: BannerAspectRatio = BannerAspectRatio.FULL,
     onDismiss: () -> Unit,
-    onConfirm: (jpegBytes: ByteArray, chosenRatio: BannerAspectRatio) -> Unit,
+    onConfirm: (jpegBytes: ByteArray) -> Unit,
 ) {
     val ctx = LocalContext.current
     val c = Au.colors
@@ -108,10 +90,6 @@ fun ValoraImageCropDialog(
     var sourceBitmap by remember(uri) { mutableStateOf<Bitmap?>(null) }
     var loadFailed by remember(uri) { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
-
-    var selectedRatio by remember(uri, isAvatar, initialAspectRatio) {
-        mutableStateOf(if (isAvatar) BannerAspectRatio.R1_1 else initialAspectRatio)
-    }
 
     var zoom by remember(uri) { mutableFloatStateOf(1f) }
     var offsetX by remember(uri) { mutableFloatStateOf(0f) }
@@ -127,12 +105,6 @@ fun ValoraImageCropDialog(
         }
     }
 
-    LaunchedEffect(selectedRatio) {
-        zoom = 1f
-        offsetX = 0f
-        offsetY = 0f
-    }
-
     Dialog(
         onDismissRequest = { if (!saving) onDismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
@@ -144,7 +116,6 @@ fun ValoraImageCropDialog(
                 .statusBarsPadding()
                 .navigationBarsPadding(),
         ) {
-            // Top Header
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -189,7 +160,6 @@ fun ValoraImageCropDialog(
                 }
             }
 
-            // Crop Viewport
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -215,10 +185,9 @@ fun ValoraImageCropDialog(
                     else -> {
                         val bmpW = bmp.width.toFloat().coerceAtLeast(1f)
                         val bmpH = bmp.height.toFloat().coerceAtLeast(1f)
-                        val bmpRatio = bmpW / bmpH
-                        val targetRatio = if (isAvatar) 1f else (selectedRatio.ratio ?: bmpRatio)
+                        // Avatar = 1:1 circle; Sampul = 1:1 square hero proportion matching the DeveloperBanner card
+                        val targetRatio = 1f
 
-                        // Compute centered crop frame inside viewport with comfortable margin
                         val pad = with(density) { 16.dp.toPx() }
                         val availW = (viewW - pad * 2f).coerceAtLeast(64f)
                         val availH = (viewH - pad * 2f).coerceAtLeast(64f)
@@ -232,7 +201,6 @@ fun ValoraImageCropDialog(
                             cropH = cropW / targetRatio
                         }
 
-                        // Base displayed image dimensions at zoom=1f so image ALWAYS covers the crop frame completely
                         val baseScale = max(cropW / bmpW, cropH / bmpH)
                         val baseDispW = bmpW * baseScale
                         val baseDispH = bmpH * baseScale
@@ -248,7 +216,7 @@ fun ValoraImageCropDialog(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .pointerInput(bmp, targetRatio, cropW, cropH) {
+                                .pointerInput(bmp, cropW, cropH) {
                                     detectTransformGestures { _, pan, gestureZoom, _ ->
                                         val nextZoom = (zoom * gestureZoom).coerceIn(1f, 5f)
                                         val (cx, cy) = clampOffsets(offsetX + pan.x, offsetY + pan.y, nextZoom)
@@ -276,7 +244,6 @@ fun ValoraImageCropDialog(
                                     },
                             )
 
-                            // Scrim + crop frame + rule-of-thirds overlay
                             val frameBorderColor = c.accent
                             Canvas(Modifier.fillMaxSize()) {
                                 val left = (size.width - cropW) / 2f
@@ -289,12 +256,11 @@ fun ValoraImageCropDialog(
                                     if (isAvatar) {
                                         addOval(rect)
                                     } else {
-                                        addRoundRect(RoundRect(rect, CornerRadius(14.dp.toPx(), 14.dp.toPx())))
+                                        addRoundRect(RoundRect(rect, CornerRadius(16.dp.toPx(), 16.dp.toPx())))
                                     }
                                 }
                                 drawPath(scrimPath, color = Color.Black.copy(alpha = 0.64f))
 
-                                // Rule of thirds lines
                                 val gridColor = Color.White.copy(alpha = 0.25f)
                                 for (i in 1..2) {
                                     val x = left + cropW * (i / 3f)
@@ -303,7 +269,6 @@ fun ValoraImageCropDialog(
                                     drawLine(gridColor, Offset(left, y), Offset(left + cropW, y), strokeWidth = 1f)
                                 }
 
-                                // Frame outline
                                 if (isAvatar) {
                                     drawOval(
                                         color = frameBorderColor,
@@ -316,15 +281,13 @@ fun ValoraImageCropDialog(
                                         color = frameBorderColor,
                                         topLeft = Offset(left, top),
                                         size = Size(cropW, cropH),
-                                        cornerRadius = CornerRadius(14.dp.toPx(), 14.dp.toPx()),
+                                        cornerRadius = CornerRadius(16.dp.toPx(), 16.dp.toPx()),
                                         style = Stroke(width = 2.dp.toPx()),
                                     )
                                 }
                             }
                         }
 
-                        // Save trigger callback stored cleanly via outer button below
-                        // We attach the crop parameters into a holder remembered for this frame
                         CropActionHolder.current = {
                             if (!saving) {
                                 saving = true
@@ -344,7 +307,7 @@ fun ValoraImageCropDialog(
                                     }
                                     saving = false
                                     if (bytes != null) {
-                                        onConfirm(bytes, selectedRatio)
+                                        onConfirm(bytes)
                                     }
                                 }
                             }
@@ -353,41 +316,6 @@ fun ValoraImageCropDialog(
                 }
             }
 
-            // Aspect ratio selector chips (for Banner / Sampul)
-            if (!isAvatar) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    BannerAspectRatio.entries.forEach { ratioOpt ->
-                        val active = selectedRatio == ratioOpt
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(if (active) c.accent else Color.White.copy(alpha = 0.09f))
-                                .border(
-                                    1.dp,
-                                    if (active) c.accent else Color.White.copy(alpha = 0.14f),
-                                    CircleShape,
-                                )
-                                .clickable(enabled = !saving) { selectedRatio = ratioOpt }
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
-                        ) {
-                            Text(
-                                text = ratioOpt.label,
-                                style = Ts.caption.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
-                                color = if (active) c.onAccent else Color.White,
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Bottom Action Buttons
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -481,7 +409,6 @@ private fun cropBitmapToJpeg(
     val dispW = baseDispW * zoom
     val dispH = baseDispH * zoom
 
-    // Center of crop box relative to top-left of displayed image:
     val imgLeft = -dispW / 2f + offsetX
     val imgTop = -dispH / 2f + offsetY
     val cropLeftInDisp = -cropW / 2f - imgLeft

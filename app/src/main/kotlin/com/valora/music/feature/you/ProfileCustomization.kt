@@ -3,6 +3,7 @@ package com.valora.music.feature.you
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -32,12 +33,6 @@ data class ProfileBadgeOption(
 )
 
 @Immutable
-data class ProfileLayoutOption(
-    val id: String,
-    val label: String,
-)
-
-@Immutable
 data class ProfilePatternOption(
     val id: String,
     val label: String,
@@ -50,13 +45,6 @@ val PROFILE_BADGE_OPTIONS = listOf(
     ProfileBadgeOption("epik", "Epik", "❖", ProfileRingTier.EPIK.id),
     ProfileBadgeOption("mistik", "Mistik", "✧", ProfileRingTier.MISTIK.id),
     ProfileBadgeOption("legenda", "Legenda", "♛", ProfileRingTier.LEGENDA.id),
-)
-
-val PROFILE_LAYOUT_OPTIONS = listOf(
-    ProfileLayoutOption("klasik", "Klasik"),
-    ProfileLayoutOption("kartu", "Kartu"),
-    ProfileLayoutOption("minimal", "Minimal"),
-    ProfileLayoutOption("poster", "Poster"),
 )
 
 val PROFILE_PATTERN_OPTIONS = listOf(
@@ -87,8 +75,6 @@ data class ProfileCustomizationState(
     val ringId: String = ProfileRingCatalog.DEFAULT_ID,
     val badgeId: String = "none",
     val claimedRewards: Set<String> = emptySet(),
-    val layoutId: String = "klasik",
-    val bannerAspectRatio: String = "full",
     val patternId: String = "otomatis",
     val accentColorIndex: Int = 0,
     val bgOpacity: Float = 0.65f,
@@ -183,8 +169,6 @@ object ProfileCustomizationStore {
             ringId = savedRingId,
             badgeId = prefs.getString("badge_id", "none") ?: "none",
             claimedRewards = savedClaimed.toSet(),
-            layoutId = prefs.getString("layout_id", "klasik") ?: "klasik",
-            bannerAspectRatio = prefs.getString("banner_aspect_ratio", "full") ?: "full",
             patternId = prefs.getString("pattern_id", "otomatis") ?: "otomatis",
             accentColorIndex = prefs.getInt("accent_idx", 0).coerceIn(0, PROFILE_ACCENT_SWATCHES.lastIndex),
             bgOpacity = prefs.getFloat("bg_opacity", 0.65f).coerceIn(0f, 1f),
@@ -232,8 +216,6 @@ object ProfileCustomizationStore {
         bannerRemoved: Boolean,
         ringId: String?,
         badgeId: String?,
-        layoutId: String?,
-        bannerAspectRatio: String? = null,
         patternId: String?,
         accentColorIndex: Int?,
         bgOpacity: Float?,
@@ -257,8 +239,6 @@ object ProfileCustomizationStore {
             bannerPath = if (hasBannerField) resolvedBanner else cur.bannerPath,
             ringId = resolvedRing,
             badgeId = badgeId ?: cur.badgeId,
-            layoutId = layoutId ?: cur.layoutId,
-            bannerAspectRatio = bannerAspectRatio ?: cur.bannerAspectRatio,
             patternId = patternId ?: cur.patternId,
             accentColorIndex = accentColorIndex?.coerceIn(0, PROFILE_ACCENT_SWATCHES.lastIndex) ?: cur.accentColorIndex,
             bgOpacity = bgOpacity?.coerceIn(0f, 1f) ?: cur.bgOpacity,
@@ -284,8 +264,6 @@ object ProfileCustomizationStore {
             val payload = JSONObject().apply {
                 put("ringId", next.ringSpec.id)
                 put("badgeId", next.badgeId)
-                put("layoutId", next.layoutId)
-                put("bannerAspectRatio", next.bannerAspectRatio)
                 put("patternId", next.patternId)
                 put("accentColorIndex", next.accentColorIndex)
                 put("bgOpacity", next.bgOpacity.toDouble())
@@ -310,8 +288,6 @@ object ProfileCustomizationStore {
             .putString("ring_id", next.ringId)
             .putString("badge_id", next.badgeId)
             .putStringSet("claimed_rewards", next.claimedRewards)
-            .putString("layout_id", next.layoutId)
-            .putString("banner_aspect_ratio", next.bannerAspectRatio)
             .putString("pattern_id", next.patternId)
             .putInt("accent_idx", next.accentColorIndex)
             .putFloat("bg_opacity", next.bgOpacity)
@@ -332,12 +308,88 @@ object ProfileCustomizationStore {
     }
 
     fun saveBannerFromUri(context: Context, uri: Uri): String? {
-        init(context)
-        val bytes = decodeAndCompressBanner(context.applicationContext, uri) ?: return null
-        return saveBannerBytes(context, bytes, null)
+        return saveBannerMediaFromUri(context, uri)
     }
 
-    fun saveBannerBytes(context: Context, bytes: ByteArray, aspectRatioId: String? = null): String? {
+    /**
+     * Saves a Video (MP4/WebM/etc.), Animated GIF, or Static Image URI as the user's profile banner.
+     * Videos and GIFs are stored directly with their original extension so animation/looping plays natively.
+     */
+    fun saveBannerMediaFromUri(context: Context, uri: Uri): String? {
+        init(context)
+        val appCtx = context.applicationContext
+        val mime = runCatching { appCtx.contentResolver.getType(uri) }.getOrNull()?.lowercase().orEmpty()
+        val key = currentUserKey()
+        LocalAuthManager.markLocalBannerChanged()
+        val dir = File(appCtx.filesDir, "valora_banners").apply { mkdirs() }
+
+        if (mime.startsWith("video/")) {
+            val ext = when {
+                mime.contains("webm") -> "webm"
+                mime.contains("3gp") -> "3gp"
+                mime.contains("mkv") || mime.contains("matroska") -> "mkv"
+                else -> "mp4"
+            }
+            val dest = File(dir, "banner_${key}_${System.currentTimeMillis()}.$ext")
+            val copied = runCatching {
+                val maxBytes = 35L * 1024L * 1024L
+                appCtx.contentResolver.openInputStream(uri)?.use { input ->
+                    dest.outputStream().use { output ->
+                        val buf = ByteArray(16 * 1024)
+                        var total = 0L
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n <= 0) break
+                            total += n
+                            if (total > maxBytes) {
+                                return@runCatching false
+                            }
+                            output.write(buf, 0, n)
+                        }
+                    }
+                } ?: return@runCatching false
+                dest.exists() && dest.length() > 0L
+            }.getOrDefault(false)
+            if (!copied) {
+                runCatching { dest.delete() }
+                return null
+            }
+            state.bannerPath?.let { old -> if (old != dest.absolutePath) runCatching { File(old).delete() } }
+            update(appCtx, syncCloud = false) { it.copy(bannerPath = dest.absolutePath) }
+            // Extract a crisp preview frame to upload to cloud so other users still see a banner preview
+            val thumbBytes = extractVideoPreviewFrame(dest.absolutePath)
+            if (thumbBytes != null) {
+                runCatching { LocalAuthManager.uploadBannerToCloud(appCtx, thumbBytes, "image/jpeg") }
+            }
+            return dest.absolutePath
+        }
+
+        if (mime == "image/gif") {
+            val raw = runCatching { appCtx.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+                ?: return null
+            if (raw.isEmpty() || raw.size > 20 * 1024 * 1024) return null
+            val dest = File(dir, "banner_${key}_${System.currentTimeMillis()}.gif")
+            val ok = runCatching {
+                dest.writeBytes(raw)
+                dest.exists() && dest.length() > 0L
+            }.getOrDefault(false)
+            if (!ok) return null
+            state.bannerPath?.let { old -> if (old != dest.absolutePath) runCatching { File(old).delete() } }
+            update(appCtx, syncCloud = false) { it.copy(bannerPath = dest.absolutePath) }
+            if (raw.size <= 3 * 1024 * 1024) {
+                runCatching { LocalAuthManager.uploadBannerToCloud(appCtx, raw, "image/gif") }
+            } else {
+                val fallback = decodeAndCompressBanner(appCtx, uri)
+                if (fallback != null) runCatching { LocalAuthManager.uploadBannerToCloud(appCtx, fallback, "image/jpeg") }
+            }
+            return dest.absolutePath
+        }
+
+        val bytes = decodeAndCompressBanner(appCtx, uri) ?: return null
+        return saveBannerBytes(appCtx, bytes)
+    }
+
+    fun saveBannerBytes(context: Context, bytes: ByteArray): String? {
         init(context)
         val appCtx = context.applicationContext
         val key = currentUserKey()
@@ -350,15 +402,36 @@ object ProfileCustomizationStore {
         }.getOrDefault(false)
         if (!ok) return null
         state.bannerPath?.let { old -> if (old != dest.absolutePath) runCatching { File(old).delete() } }
-        update(appCtx, syncCloud = aspectRatioId != null) { cur ->
-            cur.copy(
-                bannerPath = dest.absolutePath,
-                bannerAspectRatio = aspectRatioId ?: cur.bannerAspectRatio,
-            )
-        }
-        runCatching { LocalAuthManager.uploadBannerToCloud(appCtx, bytes) }
+        update(appCtx, syncCloud = false) { it.copy(bannerPath = dest.absolutePath) }
+        runCatching { LocalAuthManager.uploadBannerToCloud(appCtx, bytes, "image/jpeg") }
         return dest.absolutePath
     }
+
+    private fun extractVideoPreviewFrame(videoPath: String): ByteArray? = runCatching {
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(videoPath)
+            val frame = retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: return@runCatching null
+            val scale = minOf(1f, 1080f / maxOf(frame.width, frame.height).coerceAtLeast(1))
+            val scaled = if (scale < 0.99f) {
+                Bitmap.createScaledBitmap(
+                    frame,
+                    (frame.width * scale).toInt().coerceAtLeast(1),
+                    (frame.height * scale).toInt().coerceAtLeast(1),
+                    true,
+                )
+            } else {
+                frame
+            }
+            val out = ByteArrayOutputStream()
+            scaled.compress(Bitmap.CompressFormat.JPEG, 82, out)
+            if (scaled !== frame) scaled.recycle()
+            frame.recycle()
+            out.toByteArray()
+        } finally {
+            runCatching { retriever.release() }
+        }
+    }.getOrNull()
 
     fun removeBanner(context: Context) {
         init(context)

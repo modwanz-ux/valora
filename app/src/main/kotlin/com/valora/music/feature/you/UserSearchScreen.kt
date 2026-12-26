@@ -420,10 +420,6 @@ private fun PublicOwnerProfileDialog(
         val effectiveRingId = selfCustom?.ringSpec?.id ?: u.ringId
         val effectiveAccentIdx = selfCustom?.accentColorIndex ?: u.accentColorIndex
         val effectiveBadgeId = selfCustom?.badgeId ?: u.badgeId
-        val effectiveLayoutId = selfCustom?.layoutId ?: u.layoutId
-        val effectiveBannerRatio = BannerAspectRatio.fromId(selfCustom?.bannerAspectRatio ?: u.bannerAspectRatio)
-        val effectivePatternId = selfCustom?.patternId ?: u.patternId
-        val effectiveBgOpacity = selfCustom?.bgOpacity ?: u.bgOpacity
         val effectiveFlameStyle = if (selfCustom != null) selfCustom.flameStyle else u.flameStyle
         val effectiveBio = if (selfCustom != null && selfCustom.bio.isNotBlank()) selfCustom.bio else u.bio
         val effectivePublicVisible = selfCustom?.publicVisible ?: u.publicVisible
@@ -438,332 +434,164 @@ private fun PublicOwnerProfileDialog(
         }
         val joined = formatJoinDate(u.createdAt)
         val showDetails = isSelf || effectivePublicVisible
-        val ownerLayout = if (showDetails) effectiveLayoutId else "minimal"
         val flameLevel = effectiveFlameStyle?.takeIf { it in Flames.DAYS.indices }
+        val remoteBannerModel = rememberDecodedImage(u.bannerUrl)
 
-        val bannerComposable: @Composable (Modifier, ContentScale) -> Unit = { mod, scale ->
-            val remoteModel = rememberDecodedImage(u.bannerUrl)
-            val localBannerFile = selfCustom?.bannerPath?.takeIf { it.isNotBlank() && File(it).exists() }?.let { File(it) }
-            val model: Any? = localBannerFile ?: remoteModel
-            Box(mod) {
-                if (showDetails && model != null) {
-                    AsyncImage(
-                        model = model,
-                        contentDescription = "Banner @${u.username}",
-                        contentScale = scale,
-                        modifier = if (scale == ContentScale.FillWidth) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
-                    )
-                } else {
-                    Box(
-                        (if (scale == ContentScale.FillWidth) Modifier.fillMaxWidth().height(112.dp) else Modifier.fillMaxSize())
-                            .background(
-                                Brush.verticalGradient(listOf(accent.copy(alpha = if (c.dark) 0.42f else 0.20f), c.surface)),
-                            ),
-                    )
-                }
-            }
-        }
-
-        val footerButton: @Composable () -> Unit = {
-            if (isSelf) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
+                .background(c.surface)
+                .border(1.dp, c.line, RoundedCornerShape(24.dp)),
+        ) {
+            // Unified DeveloperBanner-style Hero: full-bleed Photo/GIF/Video, name bottom-left, ringed avatar bottom-right
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(272.dp)
+                    .background(Color.Black),
+            ) {
+                ProfileBannerMedia(
+                    localPath = if (showDetails) selfCustom?.bannerPath else null,
+                    remoteModel = if (showDetails) remoteBannerModel else null,
+                    fallbackBrush = Brush.verticalGradient(
+                        listOf(accent.copy(alpha = if (c.dark) 0.44f else 0.22f), c.surface),
+                    ),
+                    contentDescription = "Sampul @${u.username}",
+                    modifier = Modifier.fillMaxSize(),
+                )
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(c.accent)
-                        .clickable(onClick = onOpenOwnProfile)
-                        .padding(vertical = 12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("Buka profilku", style = Ts.rowTitleSmall.copy(fontWeight = FontWeight.SemiBold), color = c.onAccent)
-                }
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(c.surfaceHigh)
-                        .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
-                        .clickable(onClick = onDismiss)
-                        .padding(vertical = 12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("Tutup", style = Ts.rowTitleSmall.copy(fontWeight = FontWeight.SemiBold), color = c.text)
-                }
-            }
-        }
-
-        val ownerMetaSection: @Composable () -> Unit = {
-            if (!showDetails) {
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.06f))
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(AuIcons.Lock, contentDescription = null, tint = c.muted, modifier = Modifier.size(13.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Profil ini bersifat privat", style = Ts.caption, color = c.muted)
-                }
-            } else {
-                if (effectiveBio.isNotBlank()) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(effectiveBio, style = Ts.caption.copy(fontSize = 12.sp), color = c.text.copy(alpha = 0.85f), maxLines = 3)
-                }
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(c.surfaceHigh)
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(ringSpec.name, style = Ts.caption.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold), color = ringSpec.tier.accentColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("Cincin ${ringSpec.tier.label}", style = Ts.caption.copy(fontSize = 10.sp), color = c.muted)
-                    }
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(c.surfaceHigh)
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        val flameLabel = if (flameLevel != null) stringResource(Flames.NAMES[flameLevel]) else "${u.streakDays} hari"
-                        Text(flameLabel, style = Ts.caption.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold), color = c.text, maxLines = 1)
-                        Text("Gaya api", style = Ts.caption.copy(fontSize = 10.sp), color = c.muted)
-                    }
-                }
-                if (joined != null) {
-                    Spacer(Modifier.height(8.dp))
-                    Text("Bergabung $joined · Layout ${ownerLayout.replaceFirstChar { it.uppercase() }}", style = Ts.caption.copy(fontSize = 11.sp), color = c.muted)
-                }
-            }
-        }
-
-        // Dynamic owner layout: poster | kartu | minimal | klasik
-        when (ownerLayout) {
-            "poster" -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(26.dp))
-                        .background(c.surface)
-                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(26.dp)),
-                ) {
-                    bannerComposable(Modifier.matchParentSize(), ContentScale.Crop)
-                    Box(
-                        Modifier.matchParentSize().background(
-                            Brush.verticalGradient(listOf(Color.Transparent, c.surface.copy(alpha = 0.58f), c.surface.copy(alpha = 0.94f))),
+                    Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(
+                            0.0f to Color.Transparent,
+                            0.38f to Color.Transparent,
+                            0.72f to c.surface.copy(alpha = 0.85f),
+                            0.92f to c.surface,
+                            1.0f to c.surface,
                         ),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(12.dp)
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.5f))
-                            .clickable(onClick = onDismiss),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(AuIcons.Close, contentDescription = "Tutup", tint = Color.White, modifier = Modifier.size(16.dp))
-                    }
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 128.dp, start = 20.dp, end = 20.dp, bottom = 20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        ProfileRing(ringId = ringSpec.id, size = 94.dp) {
-                            RemoteImageOrInitial(u.avatarUrl, selfAvatarPath, u.initial, "@${u.username}", 30)
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(displayHandle, style = Ts.rowTitle.copy(fontSize = 22.sp, fontWeight = FontWeight.ExtraBold), color = Color.White)
-                            if (u.isAdmin) { Spacer(Modifier.width(6.dp)); AdminRoleBadge() }
-                        }
-                        ownerMetaSection()
-                        Spacer(Modifier.height(16.dp))
-                        footerButton()
-                    }
-                }
-            }
-
-            "minimal" -> {
+                    ),
+                )
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(26.dp))
-                        .background(c.surface)
-                        .border(1.dp, c.line, RoundedCornerShape(26.dp)),
+                        .align(Alignment.TopEnd)
+                        .padding(12.dp)
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.50f))
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    ProfilePatternBackdrop(
-                        patternId = effectivePatternId,
-                        accent = accent,
-                        opacity = effectiveBgOpacity,
-                        modifier = Modifier.matchParentSize(),
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp),
-                    ) {
+                    Icon(AuIcons.Close, contentDescription = "Tutup", tint = Color.White, modifier = Modifier.size(16.dp))
+                }
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 18.dp, top = 16.dp, bottom = 16.dp, end = 114.dp),
+                ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        ProfileRing(ringId = ringSpec.id, size = 68.dp) {
-                            RemoteImageOrInitial(u.avatarUrl, selfAvatarPath, u.initial, "@${u.username}", 22)
-                        }
-                        Spacer(Modifier.width(14.dp))
-                        Column(Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(displayHandle, style = Ts.rowTitle.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                if (u.isAdmin) { Spacer(Modifier.width(6.dp)); AdminRoleBadge() }
-                            }
-                            if (joined != null) {
-                                Text("Bergabung $joined", style = Ts.caption, color = c.muted)
-                            }
-                        }
-                        Box(
-                            modifier = Modifier.size(30.dp).clip(CircleShape).clickable(onClick = onDismiss),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(AuIcons.Close, contentDescription = "Tutup", tint = c.muted, modifier = Modifier.size(16.dp))
+                        Text(
+                            text = displayHandle,
+                            style = Ts.rowTitle.copy(fontSize = 21.sp, fontWeight = FontWeight.Bold),
+                            color = c.text,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (u.isAdmin) {
+                            Spacer(Modifier.width(6.dp))
+                            AdminRoleBadge()
                         }
                     }
-                    ownerMetaSection()
-                    Spacer(Modifier.height(16.dp))
-                    footerButton()
+                    if (joined != null) {
+                        Text("Bergabung $joined", style = Ts.caption.copy(fontSize = 12.sp), color = c.muted)
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(16.dp),
+                ) {
+                    ProfileRing(ringId = ringSpec.id, size = 84.dp) {
+                        RemoteImageOrInitial(u.avatarUrl, selfAvatarPath, u.initial, "@${u.username}", 26)
                     }
                 }
             }
 
-            "kartu" -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(26.dp))
-                        .background(c.surface)
-                        .border(1.dp, accent.copy(alpha = 0.36f), RoundedCornerShape(26.dp)),
-                ) {
-                    Column(Modifier.fillMaxWidth()) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .then(if (effectiveBannerRatio.ratio != null) Modifier.aspectRatio(effectiveBannerRatio.ratio) else Modifier),
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 18.dp, end = 18.dp, bottom = 18.dp),
+            ) {
+                if (!showDetails) {
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(c.surfaceHigh)
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(AuIcons.Lock, contentDescription = null, tint = c.muted, modifier = Modifier.size(13.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Profil ini bersifat privat", style = Ts.caption, color = c.muted)
+                    }
+                } else {
+                    if (effectiveBio.isNotBlank()) {
+                        Text(effectiveBio, style = Ts.caption.copy(fontSize = 12.sp), color = c.text.copy(alpha = 0.85f), maxLines = 3)
+                        Spacer(Modifier.height(10.dp))
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(c.surfaceHigh)
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            bannerComposable(
-                                if (effectiveBannerRatio.ratio != null) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
-                                if (effectiveBannerRatio.ratio == null) ContentScale.FillWidth else ContentScale.Crop,
-                            )
-                            Box(
-                                Modifier.matchParentSize().background(
-                                    Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent, c.surface)),
-                                ),
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(12.dp)
-                                    .size(30.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.Black.copy(alpha = 0.5f))
-                                    .clickable(onClick = onDismiss),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(AuIcons.Close, contentDescription = "Tutup", tint = Color.White, modifier = Modifier.size(15.dp))
-                            }
+                            Text(ringSpec.name, style = Ts.caption.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold), color = ringSpec.tier.accentColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("Cincin ${ringSpec.tier.label}", style = Ts.caption.copy(fontSize = 10.sp), color = c.muted)
                         }
                         Column(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .background(c.surface)
-                                .padding(start = 18.dp, end = 18.dp, bottom = 18.dp),
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(c.surfaceHigh)
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            ProfileRing(ringId = ringSpec.id, size = 82.dp) {
-                                RemoteImageOrInitial(u.avatarUrl, selfAvatarPath, u.initial, "@${u.username}", 26)
-                            }
-                            Spacer(Modifier.height(10.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(displayHandle, style = Ts.rowTitle.copy(fontSize = 19.sp, fontWeight = FontWeight.Bold), color = c.text)
-                                if (u.isAdmin) { Spacer(Modifier.width(6.dp)); AdminRoleBadge() }
-                            }
-                            ownerMetaSection()
-                            Spacer(Modifier.height(14.dp))
-                            footerButton()
+                            val flameLabel = if (flameLevel != null) stringResource(Flames.NAMES[flameLevel]) else "${u.streakDays} hari"
+                            Text(flameLabel, style = Ts.caption.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold), color = c.text, maxLines = 1)
+                            Text("Gaya api", style = Ts.caption.copy(fontSize = 10.sp), color = c.muted)
                         }
                     }
                 }
-            }
-
-            else -> {
-                // Layout Klasik
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(26.dp))
-                        .background(c.surface)
-                        .border(1.dp, c.line, RoundedCornerShape(26.dp)),
-                ) {
-                    ProfilePatternBackdrop(
-                        patternId = effectivePatternId,
-                        accent = accent,
-                        opacity = effectiveBgOpacity,
-                        modifier = Modifier.matchParentSize(),
-                    )
-                    Column(Modifier.fillMaxWidth()) {
+                Spacer(Modifier.height(14.dp))
+                if (isSelf) {
                     Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .then(if (effectiveBannerRatio.ratio != null) Modifier.aspectRatio(effectiveBannerRatio.ratio) else Modifier),
-                    ) {
-                        bannerComposable(
-                            if (effectiveBannerRatio.ratio != null) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
-                            if (effectiveBannerRatio.ratio == null) ContentScale.FillWidth else ContentScale.Crop,
-                        )
-                        Box(
-                            Modifier.matchParentSize().background(
-                                Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent, c.surface.copy(alpha = 0.85f))),
-                            ),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(12.dp)
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.45f))
-                                .clickable(onClick = onDismiss),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(AuIcons.Close, contentDescription = "Tutup", tint = Color.White, modifier = Modifier.size(16.dp))
-                        }
-                    }
-                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(c.accent)
+                            .clickable(onClick = onOpenOwnProfile)
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        ProfileRing(ringId = ringSpec.id, size = 86.dp) {
-                            RemoteImageOrInitial(u.avatarUrl, selfAvatarPath, u.initial, "@${u.username}", 28)
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(displayHandle, style = Ts.rowTitle.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold), color = c.text)
-                            if (u.isAdmin) { Spacer(Modifier.width(8.dp)); AdminRoleBadge() }
-                        }
-                        ownerMetaSection()
-                        Spacer(Modifier.height(16.dp))
-                        footerButton()
+                        Text("Buka profilku", style = Ts.rowTitleSmall.copy(fontWeight = FontWeight.SemiBold), color = c.onAccent)
                     }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(c.surfaceHigh)
+                            .border(1.dp, c.line, RoundedCornerShape(14.dp))
+                            .clickable(onClick = onDismiss)
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("Tutup", style = Ts.rowTitleSmall.copy(fontWeight = FontWeight.SemiBold), color = c.text)
                     }
                 }
             }

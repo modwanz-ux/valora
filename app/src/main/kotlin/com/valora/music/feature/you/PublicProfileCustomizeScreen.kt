@@ -424,66 +424,6 @@ internal fun PublicProfileCustomizeScreen(scope: ScreenScope) {
                 }
             }
 
-            // | Layout
-            item(key = "layout") {
-                Column(Modifier.padding(horizontal = 20.dp)) {
-                    ProfileSectionHeading("Layout")
-                    Spacer(Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        PROFILE_LAYOUT_OPTIONS.forEach { opt ->
-                            val selected = custom.layoutId == opt.id
-                            LayoutOptionCard(
-                                option = opt,
-                                selected = selected,
-                                accent = custom.accentColor,
-                                modifier = Modifier.weight(1f),
-                                onClick = { ProfileCustomizationStore.update(ctx) { it.copy(layoutId = opt.id) } },
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    Text(
-                        text = "Rasio sampul",
-                        style = Ts.rowTitleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = c.text,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        BannerAspectRatio.entries.forEach { ratioOpt ->
-                            val active = custom.bannerAspectRatio == ratioOpt.id
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(if (active) c.accent else c.surfaceHigh)
-                                    .border(
-                                        1.dp,
-                                        if (active) c.accent else c.line,
-                                        CircleShape,
-                                    )
-                                    .clickable {
-                                        ProfileCustomizationStore.update(ctx) { it.copy(bannerAspectRatio = ratioOpt.id) }
-                                    }
-                                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                            ) {
-                                Text(
-                                    text = ratioOpt.label,
-                                    style = Ts.caption.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
-                                    color = if (active) c.onAccent else c.text,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
             // | Latar belakang
             item(key = "background") {
                 Column(Modifier.padding(horizontal = 20.dp)) {
@@ -850,154 +790,91 @@ private fun PublicProfileLivePreviewCard(
 ) {
     val c = Au.colors
     val accent = custom.accentColor
-    val isMinimal = custom.layoutId == "minimal"
-    val isPoster = custom.layoutId == "poster"
-    val isKartu = custom.layoutId == "kartu"
     val badgeSymbol = custom.badgeOption.symbol
     val displayName = if (badgeSymbol != null) "@$username $badgeSymbol" else "@$username"
 
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(22.dp))
             .background(c.surface)
-            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(24.dp)),
+            .border(1.dp, c.line, RoundedCornerShape(22.dp)),
     ) {
-        // Pattern & color backdrop
-        ProfilePatternBackdrop(
-            patternId = custom.patternId,
-            accent = accent,
-            opacity = custom.bgOpacity,
-            modifier = Modifier.matchParentSize(),
-        )
-
-        val bannerRatio = BannerAspectRatio.fromId(custom.bannerAspectRatio)
-        val bannerFile = custom.bannerPath?.takeIf { it.isNotBlank() && File(it).exists() }?.let(::File)
-
-        // Poster mode uses full-card banner backdrop filling the entire card cleanly
-        if (isPoster && custom.showBanner) {
-            Box(Modifier.matchParentSize()) {
-                if (bannerFile != null) {
-                    AsyncImage(
-                        model = bannerFile,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.linearGradient(
-                                    listOf(
-                                        accent.copy(alpha = 0.62f * custom.bgOpacity + 0.18f),
-                                        c.surfaceHigh,
-                                    ),
-                                ),
-                            ),
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.Black.copy(alpha = 0.12f), c.surface.copy(alpha = 0.58f), c.surface.copy(alpha = 0.92f)),
-                            ),
+        // Unified Hero Card matching DeveloperBanner style: full-bleed Photo/GIF/Video, name bottom-left, ringed avatar bottom-right
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(260.dp)
+                .background(Color.Black),
+        ) {
+            if (custom.showBanner) {
+                ProfileBannerMedia(
+                    localPath = custom.bannerPath,
+                    fallbackBrush = Brush.linearGradient(
+                        listOf(
+                            accent.copy(alpha = 0.55f * custom.bgOpacity + 0.18f),
+                            c.surfaceHigh,
+                            c.surface,
                         ),
+                    ),
+                    modifier = Modifier.fillMaxSize(),
                 )
+            } else {
+                ProfilePatternBackdrop(
+                    patternId = custom.patternId,
+                    accent = accent,
+                    opacity = custom.bgOpacity,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color.Transparent,
+                            0.38f to Color.Transparent,
+                            0.72f to c.surface.copy(alpha = 0.85f),
+                            0.92f to c.surface,
+                            1.0f to c.surface,
+                        ),
+                    ),
+            )
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 114.dp),
+            ) {
+                Text(
+                    text = displayName,
+                    style = Ts.rowTitle.copy(fontSize = 21.sp, fontWeight = FontWeight.Bold),
+                    color = c.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = if (custom.bio.isNotBlank()) custom.bio else "VALORA · Profil publik",
+                    style = Ts.caption.copy(fontSize = 12.sp),
+                    color = c.muted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(16.dp),
+            ) {
+                PreviewAvatar(custom.ringId, avatarPath, initial, 84.dp)
             }
         }
 
-        Column(Modifier.fillMaxWidth()) {
-            // Optional banner header (hidden in Minimal; full-card backdrop handled above in Poster)
-            if (custom.showBanner && !isMinimal && !isPoster) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(
-                            when {
-                                bannerRatio.ratio != null -> Modifier.aspectRatio(bannerRatio.ratio)
-                                bannerFile != null -> Modifier
-                                else -> Modifier.height(if (isKartu) 108.dp else 112.dp)
-                            },
-                        ),
-                ) {
-                    if (bannerFile != null) {
-                        AsyncImage(
-                            model = bannerFile,
-                            contentDescription = null,
-                            contentScale = if (bannerRatio.ratio == null) ContentScale.FillWidth else ContentScale.Crop,
-                            modifier = if (bannerRatio.ratio == null) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .background(
-                                    Brush.linearGradient(
-                                        listOf(
-                                            accent.copy(alpha = 0.55f * custom.bgOpacity + 0.15f),
-                                            c.surfaceHigh,
-                                        ),
-                                    ),
-                                ),
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(Color.Transparent, Color.Transparent, c.surface.copy(alpha = 0.96f)),
-                                ),
-                            ),
-                    )
-                }
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(
-                        if (isKartu) {
-                            Modifier
-                                .background(c.surface)
-                                .padding(horizontal = 16.dp, vertical = 14.dp)
-                        } else {
-                            Modifier.padding(
-                                start = 16.dp,
-                                end = 16.dp,
-                                top = if (isPoster) 76.dp else 10.dp,
-                                bottom = 14.dp,
-                            )
-                        },
-                    ),
-                horizontalAlignment = if (isMinimal) Alignment.Start else Alignment.CenterHorizontally,
-            ) {
-                if (isMinimal) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        PreviewAvatar(custom.ringId, avatarPath, initial, 56.dp)
-                        Spacer(Modifier.width(12.dp))
-                        Column {
-                            Text(displayName, style = Ts.rowTitle.copy(fontWeight = FontWeight.Bold), color = c.text)
-                            Text("VALORA · Layout Minimal", style = Ts.caption, color = c.muted)
-                        }
-                    }
-                } else {
-                    PreviewAvatar(custom.ringId, avatarPath, initial, if (isPoster) 78.dp else 64.dp)
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        text = displayName,
-                        style = Ts.rowTitle.copy(
-                            fontSize = if (isPoster) 20.sp else 16.sp,
-                            fontWeight = if (isPoster) FontWeight.ExtraBold else FontWeight.Bold,
-                        ),
-                        color = c.text,
-                    )
-                }
-
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+            horizontalAlignment = Alignment.Start,
+        ) {
                 // Theme song pill
                 if (custom.showThemeSong && !custom.themeSongTitle.isNullOrBlank()) {
                     Spacer(Modifier.height(10.dp))
@@ -1126,7 +1003,6 @@ private fun PublicProfileLivePreviewCard(
                         }
                     }
                 }
-            }
         }
     }
 }
@@ -1259,97 +1135,6 @@ internal fun ProfilePatternBackdrop(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun LayoutOptionCard(
-    option: ProfileLayoutOption,
-    selected: Boolean,
-    accent: Color,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val c = Au.colors
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(if (selected) c.surfaceHigher else c.surface)
-            .border(
-                width = if (selected) 1.5.dp else 1.dp,
-                color = if (selected) Color.White else Color.White.copy(alpha = 0.08f),
-                shape = RoundedCornerShape(16.dp),
-            )
-            .clickable(onClick = onClick)
-            .padding(8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        // Miniature wireframe preview
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(54.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(c.surfaceHigh)
-                .padding(6.dp),
-        ) {
-            when (option.id) {
-                "klasik" -> {
-                    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        Box(Modifier.size(16.dp).clip(CircleShape).background(accent))
-                        Spacer(Modifier.height(5.dp))
-                        Box(Modifier.fillMaxWidth(0.7f).height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.55f)))
-                        Spacer(Modifier.height(4.dp))
-                        Box(Modifier.fillMaxWidth(0.9f).height(8.dp).clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = 0.16f)))
-                    }
-                }
-                "kartu" -> {
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .clip(RoundedCornerShape(7.dp))
-                            .background(Color.White.copy(alpha = 0.08f))
-                            .padding(5.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(Modifier.size(14.dp).clip(CircleShape).background(accent))
-                            Spacer(Modifier.height(4.dp))
-                            Box(Modifier.fillMaxWidth(0.75f).height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.5f)))
-                        }
-                    }
-                }
-                "minimal" -> {
-                    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(16.dp).clip(CircleShape).background(accent))
-                        Spacer(Modifier.width(5.dp))
-                        Column(Modifier.weight(1f)) {
-                            Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.55f)))
-                            Spacer(Modifier.height(4.dp))
-                            Box(Modifier.fillMaxWidth(0.65f).height(3.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.25f)))
-                        }
-                    }
-                }
-                else -> {
-                    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.fillMaxWidth().height(18.dp).clip(RoundedCornerShape(4.dp)).background(accent.copy(alpha = 0.45f)))
-                        Spacer(Modifier.height(5.dp))
-                        Box(Modifier.size(14.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.85f)))
-                        Spacer(Modifier.height(4.dp))
-                        Box(Modifier.fillMaxWidth(0.6f).height(4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.45f)))
-                    }
-                }
-            }
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = option.label,
-            style = Ts.caption.copy(
-                fontSize = 11.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            ),
-            color = if (selected) c.text else c.muted,
-        )
     }
 }
 

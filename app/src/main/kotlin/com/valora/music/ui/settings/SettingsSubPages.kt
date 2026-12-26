@@ -972,7 +972,7 @@ fun AccountSecuritySettingsPage(scope: ScreenScope) {
             uri = uri,
             isAvatar = true,
             onDismiss = { pendingAvatarUri = null },
-            onConfirm = { bytes, _ ->
+            onConfirm = { bytes ->
                 pendingAvatarUri = null
                 cs.launch {
                     val saved = withContext(Dispatchers.IO) { LocalAuthManager.saveAvatarBytes(ctx, bytes) }

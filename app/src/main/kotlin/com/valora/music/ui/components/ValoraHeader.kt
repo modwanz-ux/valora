@@ -45,7 +45,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.window.Dialog
 import coil3.compose.AsyncImage
 import com.valora.music.feature.account.local.LocalAuthManager
-import com.valora.music.feature.you.BannerAspectRatio
+import com.valora.music.feature.you.ProfileBannerMedia
 import com.valora.music.feature.you.ProfileCustomizationStore
 import com.valora.music.feature.you.ProfilePatternBackdrop
 import com.valora.music.feature.you.ProfileRing
@@ -298,7 +298,7 @@ private fun ValoraProfileQuickDialog(
                 }
             }
 
-            // Card 1: Logged-in user profile adapting live to selected Profile Layout (Klasik | Kartu | Minimal | Poster)
+            // Card 1: Unified DeveloperBanner-style Hero Profile (full-bleed Photo/GIF/Video, name bottom-left, ringed avatar bottom-right)
             val custom = ProfileCustomizationStore.state
             val badgeSym = custom.badgeOption.symbol
             val handleLabel = if (user != null) {
@@ -307,222 +307,69 @@ private fun ValoraProfileQuickDialog(
                 "Profil & Statistik"
             }
             val statsLabel = "${likedSongs.size} favorit · $playCount riwayat"
-            val bannerFile = custom.bannerPath?.takeIf { custom.showBanner && it.isNotBlank() }?.let(::File)?.takeIf { it.exists() }
-            val avatarContent: @Composable () -> Unit = {
-                val avatarPath = user?.avatarPath
-                if (avatarPath != null && File(avatarPath).exists()) {
-                    AsyncImage(
-                        model = File(avatarPath),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize().clip(CircleShape),
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(220.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color.Black)
+                    .clickable(onClick = onProfile),
+            ) {
+                ProfileBannerMedia(
+                    localPath = if (custom.showBanner) custom.bannerPath else null,
+                    fallbackBrush = Brush.verticalGradient(
+                        listOf(custom.accentColor.copy(alpha = 0.42f), cardBg),
+                    ),
+                    contentDescription = "Sampul profil",
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                0.0f to Color.Transparent,
+                                0.38f to Color.Transparent,
+                                0.72f to c.sheet.copy(alpha = 0.85f),
+                                0.94f to c.sheet,
+                                1.0f to c.sheet,
+                            ),
+                        ),
+                )
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 14.dp, top = 14.dp, bottom = 14.dp, end = 98.dp),
+                ) {
+                    Text(
+                        text = handleLabel,
+                        style = Ts.rowTitle.copy(fontSize = 19.sp, fontWeight = FontWeight.Bold),
+                        color = c.text,
+                        maxLines = 1,
                     )
-                } else {
-                    Text(user?.initial ?: "V", style = Ts.rowTitle.copy(fontWeight = FontWeight.Bold), color = c.text)
+                    Text(
+                        text = statsLabel,
+                        style = Ts.caption.copy(fontSize = 12.sp),
+                        color = c.muted,
+                        maxLines = 1,
+                    )
                 }
-            }
-
-            when (custom.layoutId) {
-                "poster" -> {
-                    val quickBannerRatio = BannerAspectRatio.fromId(custom.bannerAspectRatio)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(
-                                when {
-                                    quickBannerRatio.ratio != null -> Modifier.aspectRatio(quickBannerRatio.ratio)
-                                    bannerFile != null -> Modifier
-                                    else -> Modifier.height(152.dp)
-                                },
-                            )
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(cardBg)
-                            .border(1.dp, custom.accentColor.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
-                            .clickable(onClick = onProfile),
-                    ) {
-                        if (bannerFile != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(14.dp),
+                ) {
+                    ProfileRing(ringId = ringId, size = 72.dp) {
+                        val avatarPath = user?.avatarPath
+                        if (avatarPath != null && File(avatarPath).exists()) {
                             AsyncImage(
-                                model = bannerFile,
+                                model = File(avatarPath),
                                 contentDescription = null,
-                                contentScale = if (quickBannerRatio.ratio == null) ContentScale.FillWidth else ContentScale.Crop,
-                                modifier = if (quickBannerRatio.ratio == null) Modifier.fillMaxWidth() else Modifier.matchParentSize(),
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize().clip(CircleShape),
                             )
                         } else {
-                            ProfilePatternBackdrop(
-                                patternId = custom.patternId,
-                                accent = custom.accentColor,
-                                opacity = custom.bgOpacity,
-                                modifier = Modifier.matchParentSize(),
-                            )
-                        }
-                        Box(
-                            Modifier
-                                .matchParentSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.25f), Color.Black.copy(alpha = 0.84f)),
-                                    ),
-                                ),
-                        )
-                        Column(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 16.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            ProfileRing(ringId = ringId, size = 56.dp, content = avatarContent)
-                            Spacer(Modifier.height(8.dp))
-                            Text(handleLabel, style = Ts.rowTitle.copy(fontSize = 17.sp, fontWeight = FontWeight.ExtraBold), color = Color.White)
-                            Text(statsLabel, style = Ts.caption, color = Color.White.copy(alpha = 0.82f))
-                        }
-                    }
-                }
-
-                "kartu" -> {
-                    val quickBannerRatio = BannerAspectRatio.fromId(custom.bannerAspectRatio)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(
-                                when {
-                                    quickBannerRatio.ratio != null -> Modifier.aspectRatio(quickBannerRatio.ratio)
-                                    bannerFile != null -> Modifier
-                                    else -> Modifier.height(144.dp)
-                                },
-                            )
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(cardBg)
-                            .border(1.dp, custom.accentColor.copy(alpha = 0.36f), RoundedCornerShape(20.dp))
-                            .clickable(onClick = onProfile),
-                    ) {
-                        if (bannerFile != null) {
-                            AsyncImage(
-                                model = bannerFile,
-                                contentDescription = null,
-                                contentScale = if (quickBannerRatio.ratio == null) ContentScale.FillWidth else ContentScale.Crop,
-                                modifier = if (quickBannerRatio.ratio == null) Modifier.fillMaxWidth() else Modifier.matchParentSize(),
-                            )
-                        } else {
-                            ProfilePatternBackdrop(
-                                patternId = custom.patternId,
-                                accent = custom.accentColor,
-                                opacity = custom.bgOpacity,
-                                modifier = Modifier.matchParentSize(),
-                            )
-                        }
-                        // Seamless gradient blending the full-bleed banner directly into the profile bar with zero gap
-                        Box(
-                            Modifier
-                                .matchParentSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        0.0f to Color.Transparent,
-                                        0.48f to Color.Black.copy(alpha = 0.14f),
-                                        0.76f to Color.Black.copy(alpha = 0.72f),
-                                        1.0f to Color.Black.copy(alpha = 0.92f),
-                                    ),
-                                ),
-                        )
-                        Row(
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ProfileRing(ringId = ringId, size = 46.dp, content = avatarContent)
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(handleLabel, style = Ts.rowTitle.copy(fontWeight = FontWeight.Bold), color = Color.White)
-                                Text(statsLabel, style = Ts.caption, color = Color.White.copy(alpha = 0.80f))
-                            }
-                            Icon(AuIcons.ChevronRight, contentDescription = null, tint = Color.White.copy(alpha = 0.80f), modifier = Modifier.size(18.dp))
-                        }
-                    }
-                }
-
-                "minimal" -> {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(cardBg)
-                            .border(1.dp, borderCol, RoundedCornerShape(18.dp))
-                            .clickable(onClick = onProfile)
-                            .padding(horizontal = 14.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ProfileRing(ringId = ringId, size = 46.dp, content = avatarContent)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(handleLabel, style = Ts.rowTitle, color = c.text)
-                            Text(statsLabel, style = Ts.caption, color = c.muted)
-                        }
-                        Icon(AuIcons.ChevronRight, contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))
-                    }
-                }
-
-                else -> {
-                    // Layout Klasik
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(cardBg)
-                            .border(1.dp, borderCol, RoundedCornerShape(20.dp))
-                            .clickable(onClick = onProfile),
-                    ) {
-                        ProfilePatternBackdrop(
-                            patternId = custom.patternId,
-                            accent = custom.accentColor,
-                            opacity = custom.bgOpacity,
-                            modifier = Modifier.matchParentSize(),
-                        )
-                        Column(Modifier.fillMaxWidth()) {
-                            val quickBannerRatio = BannerAspectRatio.fromId(custom.bannerAspectRatio)
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .then(
-                                        when {
-                                            quickBannerRatio.ratio != null -> Modifier.aspectRatio(quickBannerRatio.ratio)
-                                            bannerFile != null -> Modifier
-                                            else -> Modifier.height(64.dp)
-                                        },
-                                    ),
-                            ) {
-                                if (bannerFile != null) {
-                                    AsyncImage(
-                                        model = bannerFile,
-                                        contentDescription = null,
-                                        contentScale = if (quickBannerRatio.ratio == null) ContentScale.FillWidth else ContentScale.Crop,
-                                        modifier = if (quickBannerRatio.ratio == null) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
-                                    )
-                                } else {
-                                    Box(
-                                        Modifier.matchParentSize().background(
-                                            Brush.verticalGradient(listOf(custom.accentColor.copy(alpha = 0.38f), cardBg)),
-                                        ),
-                                    )
-                                }
-                                Box(
-                                    Modifier.matchParentSize().background(
-                                        Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent, cardBg.copy(alpha = 0.85f))),
-                                    ),
-                                )
-                            }
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                ProfileRing(ringId = ringId, size = 50.dp, content = avatarContent)
-                                Spacer(Modifier.height(6.dp))
-                                Text(handleLabel, style = Ts.rowTitle, color = c.text)
-                                Text(statsLabel, style = Ts.caption, color = c.muted)
-                            }
+                            Text(user?.initial ?: "V", style = Ts.rowTitle.copy(fontWeight = FontWeight.Bold), color = c.text)
                         }
                     }
                 }

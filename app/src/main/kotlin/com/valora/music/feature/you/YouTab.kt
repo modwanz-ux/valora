@@ -115,8 +115,22 @@ internal fun YouTab(scope: ScreenScope) {
         if (uri != null) pendingAvatarUri = uri
     }
 
-    val bannerPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) pendingBannerUri = uri
+    val bannerPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val mime = runCatching { ctx.contentResolver.getType(uri) }.getOrNull()?.lowercase().orEmpty()
+            if (mime.startsWith("video/") || mime == "image/gif") {
+                uiScope.launch {
+                    val path = withContext(Dispatchers.IO) { ProfileCustomizationStore.saveBannerMediaFromUri(ctx, uri) }
+                    Toast.makeText(
+                        ctx,
+                        if (path != null) "Sampul profil diperbarui" else "Gagal memuat sampul (maks. 35 MB)",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            } else {
+                pendingBannerUri = uri
+            }
+        }
     }
 
     pendingAvatarUri?.let { uri ->
@@ -124,7 +138,7 @@ internal fun YouTab(scope: ScreenScope) {
             uri = uri,
             isAvatar = true,
             onDismiss = { pendingAvatarUri = null },
-            onConfirm = { bytes, _ ->
+            onConfirm = { bytes ->
                 pendingAvatarUri = null
                 uiScope.launch {
                     val path = withContext(Dispatchers.IO) { LocalAuthManager.saveAvatarBytes(ctx, bytes) }
@@ -142,14 +156,11 @@ internal fun YouTab(scope: ScreenScope) {
         ValoraImageCropDialog(
             uri = uri,
             isAvatar = false,
-            initialAspectRatio = BannerAspectRatio.fromId(custom.bannerAspectRatio),
             onDismiss = { pendingBannerUri = null },
-            onConfirm = { bytes, chosenRatio ->
+            onConfirm = { bytes ->
                 pendingBannerUri = null
                 uiScope.launch {
-                    val path = withContext(Dispatchers.IO) {
-                        ProfileCustomizationStore.saveBannerBytes(ctx, bytes, chosenRatio.id)
-                    }
+                    val path = withContext(Dispatchers.IO) { ProfileCustomizationStore.saveBannerBytes(ctx, bytes) }
                     Toast.makeText(
                         ctx,
                         if (path != null) "Sampul profil diperbarui" else "Gagal memperbarui sampul profil",
@@ -285,322 +296,90 @@ internal fun YouTab(scope: ScreenScope) {
                     }
                 }
 
-                when (custom.layoutId) {
-                    "minimal" -> {
-                        // Layout Minimal: bersih, sederhana, fokus identitas & informasi penting
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 14.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                avatarWithCamera(84.dp)
-                                Spacer(Modifier.width(16.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            text = nameText,
-                                            style = Ts.rowTitle.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold),
-                                            color = c.text,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        if (user?.isAdmin == true) {
-                                            Spacer(Modifier.width(8.dp))
-                                            AdminRoleBadge()
-                                        }
-                                    }
-                                    Spacer(Modifier.height(6.dp))
-                                    syncPill()
-                                }
-                            }
-                            Spacer(Modifier.height(14.dp))
-                            actionPills()
-                        }
-                    }
-
-                    "kartu" -> {
-                        // Layout Kartu: pendekatan kartu modern terpisah dengan banner terintegrasi di dalam kartu
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 10.dp)
-                                .clip(RoundedCornerShape(26.dp))
-                                .background(cardBg)
-                                .border(1.dp, custom.accentColor.copy(alpha = 0.25f), RoundedCornerShape(26.dp)),
-                        ) {
-                            val bannerRatio = BannerAspectRatio.fromId(custom.bannerAspectRatio)
-                            val bannerFile = custom.bannerPath?.takeIf { it.isNotBlank() && File(it).exists() }?.let(::File)
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .then(
-                                        when {
-                                            bannerRatio.ratio != null -> Modifier.aspectRatio(bannerRatio.ratio)
-                                            bannerFile != null -> Modifier
-                                            else -> Modifier.height(148.dp)
-                                        },
-                                    ),
-                            ) {
-                                if (bannerFile != null) {
-                                    AsyncImage(
-                                        model = bannerFile,
-                                        contentDescription = "Banner profil",
-                                        contentScale = if (bannerRatio.ratio == null) ContentScale.FillWidth else ContentScale.Crop,
-                                        modifier = if (bannerRatio.ratio == null) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
-                                    )
-                                } else {
-                                    Box(
-                                        Modifier.matchParentSize().background(
-                                            Brush.horizontalGradient(
-                                                listOf(custom.accentColor.copy(alpha = if (c.dark) 0.42f else 0.20f), c.surfaceHigh),
-                                            ),
-                                        ),
-                                    )
-                                }
-                                Box(
-                                    Modifier.matchParentSize().background(
-                                        Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent, cardBg.copy(alpha = 0.85f))),
-                                    ),
-                                )
-                                Row(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(12.dp)
-                                        .clip(CircleShape)
-                                        .background(Color.Black.copy(alpha = 0.55f))
-                                        .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
-                                        .clickable { bannerPicker.launch("image/*") }
-                                        .padding(horizontal = 11.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Icon(AuIcons.Image, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
-                                    Spacer(Modifier.width(5.dp))
-                                    Text("Ubah banner", style = Ts.caption.copy(fontSize = 11.sp), color = Color.White)
-                                }
-                            }
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 18.dp, end = 18.dp, bottom = 18.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                avatarWithCamera(104.dp)
-                                Spacer(Modifier.height(10.dp))
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = nameText,
-                                        style = Ts.rowTitle.copy(fontSize = 21.sp, fontWeight = FontWeight.Bold),
-                                        color = c.text,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    if (user?.isAdmin == true) {
-                                        Spacer(Modifier.width(8.dp))
-                                        AdminRoleBadge()
-                                    }
-                                }
-                                Spacer(Modifier.height(6.dp))
-                                syncPill()
-                                Spacer(Modifier.height(12.dp))
-                                actionPills()
-                            }
-                        }
-                    }
-
-                    "poster" -> {
-                        // Layout Poster: banner tinggi penuh & tipografi poster berani
+                // Unified Hero Profile Card matching DeveloperBanner style (full-bleed Photo/GIF/Video, name bottom-left, ringed avatar bottom-right)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(350.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Color.Black),
+                    ) {
+                        ProfileBannerMedia(
+                            localPath = custom.bannerPath,
+                            fallbackBrush = Brush.verticalGradient(
+                                listOf(
+                                    custom.accentColor.copy(alpha = if (c.dark) 0.45f else 0.25f),
+                                    c.surface,
+                                    c.background,
+                                ),
+                            ),
+                            contentDescription = "Sampul profil",
+                            modifier = Modifier.fillMaxSize(),
+                        )
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 8.dp)
-                                .clip(RoundedCornerShape(28.dp))
-                                .border(1.dp, c.line, RoundedCornerShape(28.dp)),
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        0.0f to Color.Transparent,
+                                        0.38f to Color.Transparent,
+                                        0.72f to c.background.copy(alpha = 0.85f),
+                                        0.92f to c.background,
+                                        1.0f to c.background,
+                                    ),
+                                ),
+                        )
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(12.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.52f))
+                                .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                                .clickable { bannerPicker.launch(arrayOf("image/*", "video/*")) }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            val bannerRatio = BannerAspectRatio.fromId(custom.bannerAspectRatio)
-                            val bannerFile = custom.bannerPath?.takeIf { it.isNotBlank() && File(it).exists() }?.let(::File)
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .then(
-                                        when {
-                                            bannerRatio.ratio != null -> Modifier.aspectRatio(bannerRatio.ratio)
-                                            else -> Modifier.height(340.dp)
-                                        },
-                                    ),
-                            ) {
-                                if (bannerFile != null) {
-                                    AsyncImage(
-                                        model = bannerFile,
-                                        contentDescription = "Banner poster",
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                } else {
-                                    Box(
-                                        Modifier.fillMaxSize().background(
-                                            Brush.verticalGradient(
-                                                listOf(custom.accentColor.copy(alpha = if (c.dark) 0.48f else 0.22f), c.surface, c.background),
-                                            ),
-                                        ),
-                                    )
-                                }
-                                Box(
-                                    Modifier.fillMaxSize().background(
-                                        Brush.verticalGradient(
-                                            listOf(Color.Black.copy(alpha = 0.10f), Color.Black.copy(alpha = 0.45f), Color.Black.copy(alpha = 0.88f)),
-                                        ),
-                                    ),
+                            Icon(AuIcons.Image, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Ubah sampul", style = Ts.caption.copy(fontSize = 11.sp), color = Color.White)
+                        }
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 126.dp),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = nameText,
+                                    style = Ts.rowTitle.copy(fontSize = 23.sp, fontWeight = FontWeight.Bold),
+                                    color = c.text,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
-                                Row(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(14.dp)
-                                        .clip(CircleShape)
-                                        .background(Color.Black.copy(alpha = 0.55f))
-                                        .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
-                                        .clickable { bannerPicker.launch("image/*") }
-                                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Icon(AuIcons.Image, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Ubah banner", style = Ts.caption.copy(fontSize = 12.sp), color = Color.White)
-                                }
-                                Column(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 18.dp, vertical = 20.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                ) {
-                                    avatarWithCamera(114.dp)
-                                    Spacer(Modifier.height(12.dp))
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            text = nameText,
-                                            style = Ts.rowTitle.copy(fontSize = 25.sp, fontWeight = FontWeight.ExtraBold),
-                                            color = Color.White,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        if (user?.isAdmin == true) {
-                                            Spacer(Modifier.width(8.dp))
-                                            AdminRoleBadge()
-                                        }
-                                    }
-                                    Spacer(Modifier.height(6.dp))
-                                    syncPill()
-                                    Spacer(Modifier.height(12.dp))
-                                    actionPills()
+                                if (user?.isAdmin == true) {
+                                    Spacer(Modifier.width(8.dp))
+                                    AdminRoleBadge()
                                 }
                             }
+                            Spacer(Modifier.height(6.dp))
+                            syncPill()
+                        }
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(16.dp),
+                        ) {
+                            avatarWithCamera(98.dp)
                         }
                     }
-
-                    else -> {
-                        // Layout Klasik (default)
-                        Box(Modifier.fillMaxWidth()) {
-                            val bannerRatio = BannerAspectRatio.fromId(custom.bannerAspectRatio)
-                            val bannerFile = custom.bannerPath?.takeIf { it.isNotBlank() && File(it).exists() }?.let(::File)
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .then(
-                                        when {
-                                            bannerRatio.ratio != null -> Modifier.aspectRatio(bannerRatio.ratio)
-                                            bannerFile != null -> Modifier
-                                            else -> Modifier.height(216.dp)
-                                        },
-                                    ),
-                            ) {
-                                if (bannerFile != null) {
-                                    AsyncImage(
-                                        model = bannerFile,
-                                        contentDescription = "Banner profil",
-                                        contentScale = if (bannerRatio.ratio == null) ContentScale.FillWidth else ContentScale.Crop,
-                                        modifier = if (bannerRatio.ratio == null) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
-                                    )
-                                } else {
-                                    Box(
-                                        modifier = Modifier
-                                            .matchParentSize()
-                                            .background(
-                                                Brush.verticalGradient(
-                                                    listOf(
-                                                        custom.accentColor.copy(alpha = 0.38f),
-                                                        c.surface,
-                                                        c.background,
-                                                    ),
-                                                ),
-                                            ),
-                                    )
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(
-                                            Brush.verticalGradient(
-                                                listOf(
-                                                    Color.Black.copy(alpha = 0.35f),
-                                                    Color.Black.copy(alpha = 0.25f),
-                                                    c.background,
-                                                ),
-                                            ),
-                                        ),
-                                )
-                                Row(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(top = 12.dp, end = 16.dp)
-                                        .clip(CircleShape)
-                                        .background(Color.Black.copy(alpha = 0.55f))
-                                        .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
-                                        .clickable { bannerPicker.launch("image/*") }
-                                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Icon(AuIcons.Image, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        text = "Ubah banner",
-                                        style = Ts.caption.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
-                                        color = Color.White,
-                                    )
-                                }
-                            }
-
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 136.dp, start = 20.dp, end = 20.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                avatarWithCamera(112.dp)
-                                Spacer(Modifier.height(12.dp))
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = nameText,
-                                        style = Ts.rowTitle.copy(fontSize = 21.sp, fontWeight = FontWeight.Bold),
-                                        color = c.text,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    if (user?.isAdmin == true) {
-                                        Spacer(Modifier.width(8.dp))
-                                        AdminRoleBadge()
-                                    }
-                                }
-                                Spacer(Modifier.height(6.dp))
-                                syncPill()
-                                Spacer(Modifier.height(12.dp))
-                                actionPills()
-                            }
-                        }
-                    }
+                    Spacer(Modifier.height(14.dp))
+                    actionPills()
                 }
             }
 
@@ -702,7 +481,7 @@ internal fun YouTab(scope: ScreenScope) {
                             icon = AuIcons.Image,
                             title = "Ganti banner profil",
                             subtitle = "Foto lebar di puncak profilmu",
-                            onClick = { bannerPicker.launch("image/*") },
+                            onClick = { bannerPicker.launch(arrayOf("image/*", "video/*")) },
                         )
                         HorizontalDivider(color = borderCol, modifier = Modifier.padding(horizontal = 16.dp))
                         AccountActionRow(

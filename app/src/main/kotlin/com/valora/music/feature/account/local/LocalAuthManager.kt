@@ -49,8 +49,6 @@ data class PublicValoraUser(
     val bannerUrl: String? = null,
     val ringId: String = ProfileRingCatalog.DEFAULT_ID,
     val badgeId: String = "none",
-    val layoutId: String = "klasik",
-    val bannerAspectRatio: String = "full",
     val patternId: String = "otomatis",
     val accentColorIndex: Int = 0,
     val bgOpacity: Float = 0.65f,
@@ -286,16 +284,16 @@ object LocalAuthManager {
         return true
     }
 
-    fun uploadBannerToCloud(context: Context, jpegBytes: ByteArray?): Boolean {
+    fun uploadBannerToCloud(context: Context, bytes: ByteArray?, mimeType: String = "image/jpeg"): Boolean {
         val appCtx = context.applicationContext
         val token = getSavedToken(appCtx)
         if (token.isEmpty()) return false
-        val body = if (jpegBytes == null) {
+        val body = if (bytes == null) {
             JSONObject().put("remove", true)
         } else {
             JSONObject().apply {
-                put("imageBase64", Base64.encodeToString(jpegBytes, Base64.NO_WRAP))
-                put("mimeType", "image/jpeg")
+                put("imageBase64", Base64.encodeToString(bytes, Base64.NO_WRAP))
+                put("mimeType", mimeType)
             }
         }
         val res = apiRequest("POST", "/api/auth/banner", body = body, token = token)
@@ -425,12 +423,6 @@ object LocalAuthManager {
         val banner = obj.optString("bannerUrl", "").takeIf { it.isNotBlank() && it != "null" }
         val ringId = ProfileRingCatalog.resolve(obj.optString("ringId", ProfileRingCatalog.DEFAULT_ID)).id
         val badgeId = obj.optString("badgeId", "none").takeIf { it.isNotBlank() && it != "null" } ?: "none"
-        val layoutId = obj.optString("layoutId", "").takeIf { it.isNotBlank() && it != "null" }
-            ?: obj.optString("layout_id", "").takeIf { it.isNotBlank() && it != "null" }
-            ?: "klasik"
-        val bannerAspectRatio = obj.optString("bannerAspectRatio", "").takeIf { it.isNotBlank() && it != "null" }
-            ?: obj.optString("banner_aspect_ratio", "").takeIf { it.isNotBlank() && it != "null" }
-            ?: "full"
         val patternId = obj.optString("patternId", "otomatis").takeIf { it.isNotBlank() && it != "null" } ?: "otomatis"
         val accentIdx = obj.optInt("accentColorIndex", 0).coerceIn(0, 8)
         val bgOpacity = obj.optDouble("bgOpacity", 0.65).toFloat().coerceIn(0f, 1f)
@@ -445,8 +437,6 @@ object LocalAuthManager {
             bannerUrl = banner,
             ringId = ringId,
             badgeId = badgeId,
-            layoutId = layoutId,
-            bannerAspectRatio = bannerAspectRatio,
             patternId = patternId,
             accentColorIndex = accentIdx,
             bgOpacity = bgOpacity,
@@ -512,10 +502,6 @@ object LocalAuthManager {
             bannerRemoved = accObj.has("bannerUrl") && bannerUrl == null,
             ringId = accObj.optString("ringId", "").takeIf { it.isNotBlank() && it != "null" },
             badgeId = accObj.optString("badgeId", "").takeIf { it.isNotBlank() && it != "null" },
-            layoutId = accObj.optString("layoutId", "").takeIf { it.isNotBlank() && it != "null" }
-                ?: accObj.optString("layout_id", "").takeIf { it.isNotBlank() && it != "null" },
-            bannerAspectRatio = accObj.optString("bannerAspectRatio", "").takeIf { it.isNotBlank() && it != "null" }
-                ?: accObj.optString("banner_aspect_ratio", "").takeIf { it.isNotBlank() && it != "null" },
             patternId = accObj.optString("patternId", "").takeIf { it.isNotBlank() && it != "null" },
             accentColorIndex = if (accObj.has("accentColorIndex")) accObj.optInt("accentColorIndex", 0) else null,
             bgOpacity = if (accObj.has("bgOpacity")) accObj.optDouble("bgOpacity", 0.65).toFloat() else null,
