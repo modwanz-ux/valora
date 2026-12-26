@@ -44,7 +44,7 @@ object AppearanceFeature : Feature {
             }
         }
         // ambient mode draws glass or flat like the rest of the app
-        com.valora.music.feature.ambient.AmbientHooks.glass = { runCatching { prefs.now(LookPrefs.Style) == DisplayStyle.GLASS }.getOrDefault(true) }
+        com.valora.music.feature.ambient.AmbientHooks.glass = { runCatching { prefs.now(LookPrefs.Style).isGlass }.getOrDefault(true) }
         graph.scope.launch {
             prefs.flow(LookPrefs.Icons).collect { style -> withContext(Dispatchers.Main) { IconFamily.style = style } }
         }

@@ -219,7 +219,7 @@ fun AppRoot(graph: AppGraph, player: PlayerConnection, onExit: () -> Unit) {
     }
     val hasCustomBg = com.valora.music.feature.appearance.AppBackgroundStore.state.isCustomActive
     val highRefresh = com.valora.music.feature.performance.PerfMode.current.highRefresh
-    val glassStyle = style == DisplayStyle.GLASS
+    val glassStyle = style.isGlass
     val powerSave = rememberPowerSave()
 
     // the sheet's thresholds (fully open, past half, closed) are read in small scopes of their own below, never in this

@@ -2,11 +2,63 @@ package com.valora.music.feature.appearance
 
 import com.valora.music.core.settings.Pref
 
-/** Flat = opaque surfaces without blur; Glass = translucent bars and controls. */
-enum class DisplayStyle { FLAT, GLASS }
+/** 25 Music UI display styles selectable directly from 'Gaya tampilan'. */
+enum class DisplayStyle(val label: String, val isGlass: Boolean) {
+    FLAT("Datar", false),
+    GLASS("Kaca", true),
+    OBSIDIAN_LIQUID("Obsidian Liquid", true),
+    SPATIAL_FROST("Spatial Frost", true),
+    MIDNIGHT_VINYL("Midnight Vinyl", false),
+    CYBER_PULSE("Cyber Pulse", true),
+    VELVET_ROSE("Velvet Rosé", true),
+    EMERALD_HIFI("Emerald Hi-Fi", false),
+    SOLAR_AMBER("Solar Amber", false),
+    ARCTIC_PORCELAIN("Arctic Porcelain", true),
+    SAKURA_SILK("Sakura Silk", true),
+    NORDIC_SLATE("Nordic Slate", true),
+    CRIMSON_STAGE("Crimson Stage", false),
+    MATCHA_ZEN("Matcha Zen", false),
+    SYNTHWAVE_84("Synthwave '84", true),
+    CHAMPAGNE_LUXE("Champagne Luxe", true),
+    DEEP_ABYSS("Deep Abyss", true),
+    MONOCHROME_INK("Monochrome Ink", false),
+    TERRACOTTA_WARM("Terracotta Warm", false),
+    LAVENDER_MIST("Lavender Mist", true),
+    CARBON_PRO("Carbon Pro", false),
+    IVORY_EDITORIAL("Ivory Editorial", false),
+    AURORA_BOREALIS("Aurora Borealis", true),
+    TITANIUM_MATTE("Titanium Matte", false),
+    COFFEE_HOUSE("Coffee House", false),
+}
 
-/** In-app icon family. */
-enum class IconStyle { LINE, IOS, ROUND }
+/** 25 in-app icon styles selectable directly from 'Gaya ikon' (baseGroup: 0=Line, 1=iOS, 2=Round). */
+enum class IconStyle(val label: String, val subtitle: String, val baseGroup: Int) {
+    LINE("Garis", "Lucide standar", 0),
+    IOS("iOS", "Ionicons lembut", 1),
+    ROUND("Bulat", "Material padat", 2),
+    HAIRLINE("Hairline", "Garis ultra-tipis", 0),
+    BOLD_LINE("Tebal", "Garis tegas 2.8", 0),
+    SHARP_TECH("Tajam", "Sudut miter presisi", 0),
+    SOFT_PILL("Lembut", "Ujung bulat halus", 1),
+    DUOTONE_SOFT("Duotone", "Isian 22% + garis", 0),
+    DUOTONE_IOS("iOS Duotone", "Ionicons berlapis", 1),
+    DUOTONE_BOLD("Duotone Tebal", "Isian 28% + tebal", 0),
+    SOLID_MINIMAL("Minimal Solid", "Siluet penuh bersih", 2),
+    SQUIRCLE_BADGE("Lencana", "Bingkai kotak bulat", 1),
+    CIRCLE_RING("Cincin", "Bingkai lingkaran", 0),
+    CIRCLE_FILLED("Kapsul", "Latar bulat lembut", 1),
+    DIAMOND_FRAME("Berlian", "Bingkai wajik", 0),
+    NEON_DOUBLE("Neon Ganda", "Halo cahaya ganda", 0),
+    EDITORIAL_SLIM("Editorial", "Tipis klasik 1.35", 0),
+    RETRO_PIXEL("Retro", "Ujung kotak bevel", 0),
+    BRUTALIST("Brutalis", "Ekstra tebal tegas", 0),
+    STUDIO_PRO("Studio Pro", "iOS + cincin mikro", 1),
+    COMPACT_MICRO("Mikro", "Skala ramping 0.84x", 0),
+    EXPRESSIVE_XL("Ekspresif", "Skala penuh tebal", 1),
+    GLASS_FROST("Kaca Buram", "Latar kaca halus", 1),
+    MONO_INK("Tinta Mono", "Kontras solid tinggi", 2),
+    DYNAMIC_SLANT("Dinamis", "Miring kinetik", 0),
+}
 
 /** Where the accent colour comes from. */
 enum class ColorMode { NEUTRAL, COVER, CUSTOM }
@@ -57,15 +109,13 @@ enum class UiDensity(val scale: Float) {
 object LookPrefs {
     // theme group
     val Style = Pref.enum("look_display_style", DisplayStyle.GLASS)
-    /** Active flagship UI theme style id (25 styles in [PremiumUiStyles]). */
-    val PremiumUiStyle = Pref.string("look_premium_ui_style", PremiumUiStyles.DEFAULT_ID)
     val Icons = Pref.enum("look_icon_style", IconStyle.IOS)
 
     /** The same key as [Icons], read raw: null = nobody picked an icon style yet. */
     val IconsPicked = Pref.optString("look_icon_style")
 
     /** The icon style of a phone where nobody picked one: iOS in Kaca (the default look), Bulat in Datar. Pure, tested. */
-    fun defaultIcons(style: DisplayStyle): IconStyle = if (style == DisplayStyle.GLASS) IconStyle.IOS else IconStyle.ROUND
+    fun defaultIcons(style: DisplayStyle): IconStyle = if (style.isGlass) IconStyle.IOS else IconStyle.ROUND
 
     /**
      * The old glass switches and [HighRefreshRate]: switches of the performance mode now (Performa, FEATURES 25.8).

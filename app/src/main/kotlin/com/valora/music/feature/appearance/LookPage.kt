@@ -1,7 +1,6 @@
 package com.valora.music.feature.appearance
 
 import android.os.Build
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,8 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -78,7 +75,6 @@ internal object LookPage {
             group(R.string.look_group_theme) {
                 row(R.string.look_page_theme)
                 row(R.string.look_color)
-                row(R.string.look_premium_ui_style)
                 row(R.string.look_display_style)
                 row(R.string.look_icon_style)
                 row(R.string.look_ios_motion)
@@ -114,21 +110,21 @@ internal object LookPage {
         val context = LocalContext.current
         val prefs = context.graph.prefs
         val style by prefs.state(LookPrefs.Style)
-        val premiumUiId by prefs.state(LookPrefs.PremiumUiStyle)
+        val iconStyle by prefs.state(LookPrefs.Icons)
         val launcher by prefs.state(LookPrefs.LauncherIcon)
         val slider by prefs.state(LookPrefs.Slider)
         val density by prefs.state(LookPrefs.Density)
-        var uiStyleDialog by remember { mutableStateOf(false) }
+        var displayStyleDialog by remember { mutableStateOf(false) }
+        var iconStyleDialog by remember { mutableStateOf(false) }
         var iconDialog by remember { mutableStateOf(false) }
         var sliderDialog by remember { mutableStateOf(false) }
         var densityDialog by remember { mutableStateOf(false) }
         var openThemeAfterCustom by remember { mutableStateOf(false) }
-        val glass = style == DisplayStyle.GLASS
+        val glass = style.isGlass
 
         PageColumn(scope) {
             SettingsSection(R.string.look_group_theme) {
                 ActionRow(R.string.look_page_theme, icon = AuIcons.Contrast) { scope.screen.open(Route.Settings("look_theme")) }
-                SettingsRow(stringResource(R.string.look_premium_ui_style), icon = AuIcons.Sparkles, onClick = { uiStyleDialog = true }, value = PremiumUiStyles.byId(premiumUiId).name)
                 ChoiceRow(
                     prefs, LookPrefs.Color, R.string.look_color, ColorMode.entries,
                     { stringResource(when (it) { ColorMode.NEUTRAL -> R.string.look_color_neutral; ColorMode.COVER -> R.string.look_color_cover; ColorMode.CUSTOM -> R.string.look_color_custom }) },
@@ -146,19 +142,8 @@ internal object LookPage {
                         scope.screen.open(Route.Settings("look_theme"))
                     }
                 }
-                ChoiceRow(
-                    prefs, LookPrefs.Style, R.string.look_display_style, listOf(DisplayStyle.FLAT, DisplayStyle.GLASS),
-                    { stringResource(if (it == DisplayStyle.GLASS) R.string.look_style_glass else R.string.look_style_flat) },
-                    icon = AuIcons.Layers,
-                    // switching to Kaca also picks the iOS icons (the owner's choice); they can be changed again below
-                    onPicked = { picked ->
-                        if (picked == DisplayStyle.GLASS && style != DisplayStyle.GLASS) prefs.put(LookPrefs.Icons, IconStyle.IOS)
-                        prefs.put(LookPrefs.Style, picked)
-                    },
-                )
-                ChoiceRow(prefs, LookPrefs.Icons, R.string.look_icon_style, listOf(IconStyle.LINE, IconStyle.IOS, IconStyle.ROUND), {
-                    stringResource(when (it) { IconStyle.LINE -> R.string.look_icons_line; IconStyle.IOS -> R.string.look_icons_ios; IconStyle.ROUND -> R.string.look_icons_round })
-                }, icon = AuIcons.Grid)
+                SettingsRow(stringResource(R.string.look_display_style), icon = AuIcons.Layers, onClick = { displayStyleDialog = true }, value = style.label)
+                SettingsRow(stringResource(R.string.look_icon_style), icon = AuIcons.Grid, onClick = { iconStyleDialog = true }, value = iconStyle.label)
                 SwitchRow(prefs, LookPrefs.IosMotion, R.string.look_ios_motion, icon = AuIcons.GraphicEq)
                 // the glass blur, the glass lens and the refresh rate are switches of the performance mode (Performa)
                 com.valora.music.feature.performance.PerfLinkRow { scope.screen.open(Route.Settings("performance")) }
@@ -210,7 +195,8 @@ internal object LookPage {
             }
             Spacer(Modifier.height(12.dp))
         }
-        if (uiStyleDialog) PremiumUiStyleDialog { uiStyleDialog = false }
+        if (displayStyleDialog) DisplayStyleDialog { displayStyleDialog = false }
+        if (iconStyleDialog) IconStyleDialog { iconStyleDialog = false }
         if (iconDialog) LauncherIconDialog { iconDialog = false }
         if (sliderDialog) SliderStyleDialog { sliderDialog = false }
         if (densityDialog) DensityDialog { densityDialog = false }
@@ -263,39 +249,7 @@ private fun LauncherIconDialog(onDismiss: () -> Unit) {
         ),
         onDismiss,
     ) {
-        // Live Home-Screen Preview Banner (large + small icon clarity check before applying)
-        val previewIcon = remember(picked) { LauncherIcons.all.firstOrNull { it.id == picked } ?: LauncherIcons.all.first() }
-        val previewBmp = remember(previewIcon.id) {
-            runCatching { ResourcesCompat.getDrawable(context.resources, previewIcon.mipmap, context.theme)?.toBitmap(192, 192)?.asImageBitmap() }.getOrNull()
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(c.surfaceHigh)
-                .border(1.dp, c.line, RoundedCornerShape(16.dp))
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (previewBmp != null) {
-                androidx.compose.foundation.Image(previewBmp, null, modifier = Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)))
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(previewIcon.label), style = Au.type.item.copy(fontSize = 14.sp), color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(stringResource(R.string.look_app_icon_preview_hint), style = Au.type.caption.copy(fontSize = 11.sp), color = c.muted, maxLines = 1)
-            }
-            // Compact launcher-size preview
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                if (previewBmp != null) {
-                    androidx.compose.foundation.Image(previewBmp, null, modifier = Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)))
-                }
-                Spacer(Modifier.height(2.dp))
-                Text("Valora", fontSize = 9.sp, color = c.muted, maxLines = 1)
-            }
-        }
-        Spacer(Modifier.height(10.dp))
-        LazyVerticalGrid(GridCells.Fixed(4), modifier = Modifier.heightIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyVerticalGrid(GridCells.Fixed(4), modifier = Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(LauncherIcons.all, key = { it.id }) { icon ->
                 val bitmap = remember(icon.id) {
                     runCatching { ResourcesCompat.getDrawable(context.resources, icon.mipmap, context.theme)?.toBitmap(144, 144)?.asImageBitmap() }.getOrNull()

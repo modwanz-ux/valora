@@ -143,7 +143,7 @@ internal object PerfPage {
         val c = now.choices
         val d = PerfMode.device
         val style by prefs.state(LookPrefs.Style)
-        val flat = style == DisplayStyle.FLAT
+        val flat = !style.isGlass
         val icons = switchIcons
         val customBlur by prefs.state(PerfPrefs.GlassBlur)
 

@@ -281,11 +281,10 @@ fun ValoraTheme(content: @Composable () -> Unit) {
     val fontId by prefs.state(LookPrefs.Font)
     val weightShift by prefs.state(LookPrefs.FontWeightShift)
     val style by prefs.state(LookPrefs.Style)
-    val premiumUiId by prefs.state(LookPrefs.PremiumUiStyle)
     val ios by prefs.state(LookPrefs.IosMotion)
     val densityChoice by prefs.state(LookPrefs.Density)
 
-    val activePremium = remember(premiumUiId) { PremiumUiStyles.activeOrNull(premiumUiId) }
+    val activePremium = remember(style) { PremiumUiStyles.themeOverrideOrNull(style) }
     val systemDark = isSystemInDarkTheme()
     val dark = activePremium?.dark ?: when (themeMode) {
         ThemeMode.SYSTEM -> systemDark
@@ -304,7 +303,7 @@ fun ValoraTheme(content: @Composable () -> Unit) {
         } else {
             null
         }
-    val glassStyle = activePremium?.glass ?: (style == DisplayStyle.GLASS)
+    val glassStyle = activePremium?.glass ?: style.isGlass
     val palette = remember(activePremium, dark, pureBlack, colorMode, cover, kustom) {
         activePremium?.toPalette() ?: paletteFor(dark, pureBlack, colorMode, cover, kustom)
     }

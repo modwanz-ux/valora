@@ -10,7 +10,6 @@ import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.group
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
-import com.valora.music.feature.appearance.IconStyle
 import com.valora.music.ui.icons.IconFamily
 
 /**
@@ -23,10 +22,10 @@ internal object ChordIcons {
     /** The guitar in the chosen family (reading it in a composable follows family changes). */
     val guitar: ImageVector
         get() =
-            when (IconFamily.style) {
-                IconStyle.ROUND -> bulat
-                IconStyle.LINE -> garis
-                IconStyle.IOS -> ios
+            when (IconFamily.style.baseGroup) {
+                2 -> bulat
+                1 -> ios
+                else -> garis
             }
 
     private val ink = SolidColor(Color.Black)

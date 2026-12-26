@@ -245,12 +245,4 @@
     <string name="look_panel_title">Panel kontrol</string>
     <string name="look_panel_volume">Volume</string>
     <string name="look_panel_left">%1$s tersisa</string>
-    <string name="look_icon_vinyl_pro">Vinyl Pro</string>
-    <string name="look_icon_prism">Prisma</string>
-    <string name="look_icon_cyber">Cyber</string>
-    <string name="look_icon_chrome">Krom</string>
-    <string name="look_icon_origami">Origami</string>
-    <string name="look_premium_ui_style">Gaya tampilan UI</string>
-    <string name="look_premium_ui_apply">Terapkan</string>
-    <string name="look_app_icon_preview_hint">Pratinjau di layar utama</string>
 </resources>

@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,28 +44,29 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.valora.music.R
 import com.valora.music.graph
+import com.valora.music.ui.icons.IconFamily
 import com.valora.music.ui.settings.AuAlert
 import com.valora.music.ui.settings.DialogAction
 import com.valora.music.ui.theme.Au
 import com.valora.music.ui.theme.Palette
 
 /**
- * 25 Flagship Premium Music UI Styles for VALORA.
+ * 25 Flagship Music UI Display Styles bound directly to [DisplayStyle] ("Gaya tampilan").
  *
- * Each style defines a complete visual identity: curated surface/background/text/accent palette,
- * glass vs solid matte surface treatment, corner geometry scale, typography family/tracking/weight feel,
- * and motion feel. Applied reactively in ValoraTheme with zero app restart.
+ * [DisplayStyle.FLAT] and [DisplayStyle.GLASS] keep [overrideTheme] = false so they inherit
+ * the user's base Theme + Color settings cleanly. The other 23 flagship styles apply a complete
+ * curated visual identity (palette, glass/matte treatment, corner geometry, typography feel)
+ * reactively across every screen with zero app restart.
  */
 @Immutable
-data class PremiumUiTheme(
-    val id: String,
-    val name: String,
+data class DisplayStyleSpec(
+    val style: DisplayStyle,
     val tagline: String,
     val category: String,
-    val dark: Boolean,
+    val overrideTheme: Boolean = true,
+    val dark: Boolean = true,
     val pureBlack: Boolean = false,
-    val glass: Boolean = true,
-    val iosMotion: Boolean = true,
+    val glass: Boolean = style.isGlass,
     val cornerScale: Float = 1f,
     val fontFamily: FontFamily? = null,
     val weightDelta: Int = 0,
@@ -80,6 +82,8 @@ data class PremiumUiTheme(
     val onAccent: Color,
     val tertiary: Color,
 ) {
+    val name: String get() = style.label
+
     fun toPalette(): Palette =
         Palette(
             background = background,
@@ -106,7 +110,7 @@ data class PremiumUiTheme(
         )
 
     fun toShapes(): Shapes {
-        val s = cornerScale.coerceIn(0.4f, 1.45f)
+        val s = cornerScale.coerceIn(0.45f, 1.45f)
         return Shapes(
             extraSmall = RoundedCornerShape((4f * s).dp),
             small = RoundedCornerShape((8f * s).dp),
@@ -118,35 +122,52 @@ data class PremiumUiTheme(
 }
 
 object PremiumUiStyles {
-    const val DEFAULT_ID = "default"
+    val categories: List<String> = listOf("Semua", "Dasar", "Signature", "Glass & Neon", "Audiophile", "Editorial", "Atmosphere")
 
-    val categories: List<String> = listOf("Semua", "Signature", "Glass & Neon", "Audiophile", "Editorial", "Atmosphere")
-
-    val all: List<PremiumUiTheme> = listOf(
-        // 1. Default (inherits user's base Theme + Color + Glass settings)
-        PremiumUiTheme(
-            id = DEFAULT_ID,
-            name = "Valora Bawaan",
-            tagline = "Ikuti tema & warna dasar",
-            category = "Signature",
+    val all: List<DisplayStyleSpec> = listOf(
+        // 1. Datar (Base flat mode — inherits user Theme & Color)
+        DisplayStyleSpec(
+            style = DisplayStyle.FLAT,
+            tagline = "Matte bersih sesuai tema dasar",
+            category = "Dasar",
+            overrideTheme = false,
+            dark = true,
+            glass = false,
+            cornerScale = 0.95f,
+            background = Color(0xFF121212),
+            surface = Color(0xFF1B1B1B),
+            surfaceHigh = Color(0xFF242424),
+            surfaceHigher = Color(0xFF2F2F2F),
+            text = Color(0xFFFFFFFF),
+            muted = Color(0xFFA0A0A0),
+            faint = Color(0xFF6B6B6B),
+            accent = Color(0xFFE5E5E5),
+            onAccent = Color(0xFF121212),
+            tertiary = Color(0xFF94A3B8),
+        ),
+        // 2. Kaca (Base glass mode — inherits user Theme & Color)
+        DisplayStyleSpec(
+            style = DisplayStyle.GLASS,
+            tagline = "Kaca buram sesuai tema dasar",
+            category = "Dasar",
+            overrideTheme = false,
             dark = true,
             glass = true,
-            cornerScale = 1.0f,
-            background = Color(0xFF101010),
-            surface = Color(0xFF171717),
-            surfaceHigh = Color(0xFF202020),
-            surfaceHigher = Color(0xFF2A2A2A),
+            cornerScale = 1.1f,
+            background = Color(0xFF101216),
+            surface = Color(0xFF181B22),
+            surfaceHigh = Color(0xFF222731),
+            surfaceHigher = Color(0xFF2E3542),
             text = Color(0xFFFFFFFF),
-            muted = Color(0xFFA2A2A2),
-            faint = Color(0xFF6E6E6E),
+            muted = Color(0xFFA4AAB8),
+            faint = Color(0xFF6F7685),
             accent = Color(0xFFFFFFFF),
-            onAccent = Color(0xFF101010),
+            onAccent = Color(0xFF101216),
             tertiary = Color(0xFF38BDF8),
         ),
-        // 2. Obsidian Liquid
-        PremiumUiTheme(
-            id = "obsidian_glass",
-            name = "Obsidian Liquid",
+        // 3. Obsidian Liquid
+        DisplayStyleSpec(
+            style = DisplayStyle.OBSIDIAN_LIQUID,
             tagline = "AMOLED pekat & perak es",
             category = "Signature",
             dark = true,
@@ -164,10 +185,9 @@ object PremiumUiStyles {
             onAccent = Color(0xFF05070B),
             tertiary = Color(0xFF7DD3FC),
         ),
-        // 3. Spatial Frost
-        PremiumUiTheme(
-            id = "apple_spatial",
-            name = "Spatial Frost",
+        // 4. Spatial Frost
+        DisplayStyleSpec(
+            style = DisplayStyle.SPATIAL_FROST,
             tagline = "Kaca iOS Spatial & rosé",
             category = "Glass & Neon",
             dark = true,
@@ -184,10 +204,9 @@ object PremiumUiStyles {
             onAccent = Color(0xFFFFFFFF),
             tertiary = Color(0xFFFF758F),
         ),
-        // 4. Midnight Vinyl
-        PremiumUiTheme(
-            id = "midnight_vinyl",
-            name = "Midnight Vinyl",
+        // 5. Midnight Vinyl
+        DisplayStyleSpec(
+            style = DisplayStyle.MIDNIGHT_VINYL,
             tagline = "Studio arang & emas analog",
             category = "Audiophile",
             dark = true,
@@ -205,10 +224,9 @@ object PremiumUiStyles {
             onAccent = Color(0xFF18130B),
             tertiary = Color(0xFFD97706),
         ),
-        // 5. Cyber Pulse
-        PremiumUiTheme(
-            id = "cyber_pulse",
-            name = "Cyber Pulse",
+        // 6. Cyber Pulse
+        DisplayStyleSpec(
+            style = DisplayStyle.CYBER_PULSE,
             tagline = "Indigo gelap & cyan elektrik",
             category = "Glass & Neon",
             dark = true,
@@ -227,10 +245,9 @@ object PremiumUiStyles {
             onAccent = Color(0xFF041714),
             tertiary = Color(0xFF38BDF8),
         ),
-        // 6. Velvet Rosé
-        PremiumUiTheme(
-            id = "velvet_rose",
-            name = "Velvet Rosé",
+        // 7. Velvet Rosé
+        DisplayStyleSpec(
+            style = DisplayStyle.VELVET_ROSE,
             tagline = "Burgundy malam & mawar",
             category = "Atmosphere",
             dark = true,
@@ -247,10 +264,9 @@ object PremiumUiStyles {
             onAccent = Color(0xFF260914),
             tertiary = Color(0xFFF472B6),
         ),
-        // 7. Emerald Hi-Fi
-        PremiumUiTheme(
-            id = "emerald_hifi",
-            name = "Emerald Hi-Fi",
+        // 8. Emerald Hi-Fi
+        DisplayStyleSpec(
+            style = DisplayStyle.EMERALD_HIFI,
             tagline = "Mastering hijau zamrud",
             category = "Audiophile",
             dark = true,
@@ -267,10 +283,9 @@ object PremiumUiStyles {
             onAccent = Color(0xFF041B12),
             tertiary = Color(0xFF34D399),
         ),
-        // 8. Solar Amber
-        PremiumUiTheme(
-            id = "solar_amber",
-            name = "Solar Amber",
+        // 9. Solar Amber
+        DisplayStyleSpec(
+            style = DisplayStyle.SOLAR_AMBER,
             tagline = "Hangat tabung amplifier",
             category = "Audiophile",
             dark = true,
@@ -287,10 +302,9 @@ object PremiumUiStyles {
             onAccent = Color(0xFF1E1202),
             tertiary = Color(0xFFFB923C),
         ),
-        // 9. Arctic Porcelain (Light)
-        PremiumUiTheme(
-            id = "arctic_porcelain",
-            name = "Arctic Porcelain",
+        // 10. Arctic Porcelain (Light)
+        DisplayStyleSpec(
+            style = DisplayStyle.ARCTIC_PORCELAIN,
             tagline = "Terang bersih & biru kobalt",
             category = "Editorial",
             dark = false,
@@ -307,10 +321,9 @@ object PremiumUiStyles {
             onAccent = Color(0xFFFFFFFF),
             tertiary = Color(0xFF0EA5E9),
         ),
-        // 10. Sakura Silk (Light)
-        PremiumUiTheme(
-            id = "sakura_silk",
-            name = "Sakura Silk",
+        // 11. Sakura Silk (Light)
+        DisplayStyleSpec(
+            style = DisplayStyle.SAKURA_SILK,
             tagline = "Krem sakura lembut & halus",
             category = "Editorial",
             dark = false,
@@ -327,10 +340,9 @@ object PremiumUiStyles {
             onAccent = Color(0xFFFFFFFF),
             tertiary = Color(0xFFF43F5E),
         ),
-        // 11. Nordic Slate
-        PremiumUiTheme(
-            id = "nordic_slate",
-            name = "Nordic Slate",
+        // 12. Nordic Slate
+        DisplayStyleSpec(
+            style = DisplayStyle.NORDIC_SLATE,
             tagline = "Biru-abu Skandinavia tenang",
             category = "Glass & Neon",
             dark = true,
@@ -348,10 +360,9 @@ object PremiumUiStyles {
             onAccent = Color(0xFF082032),
             tertiary = Color(0xFF38BDF8),
         ),
-        // 12. Crimson Stage
-        PremiumUiTheme(
-            id = "crimson_stage",
-            name = "Crimson Stage",
+        // 13. Crimson Stage
+        DisplayStyleSpec(
+            style = DisplayStyle.CRIMSON_STAGE,
             tagline = "Panggung konser merah tegas",
             category = "Signature",
             dark = true,
@@ -370,10 +381,9 @@ object PremiumUiStyles {
             onAccent = Color(0xFFFFFFFF),
             tertiary = Color(0xFFFB7185),
         ),
-        // 13. Matcha Zen (Light)
-        PremiumUiTheme(
-            id = "matcha_zen",
-            name = "Matcha Zen",
+        // 14. Matcha Zen (Light)
+        DisplayStyleSpec(
+            style = DisplayStyle.MATCHA_ZEN,
             tagline = "Kertas teh hijau & serif",
             category = "Editorial",
             dark = false,
@@ -391,10 +401,9 @@ object PremiumUiStyles {
             onAccent = Color(0xFFFFFFFF),
             tertiary = Color(0xFF4D7C0F),
         ),
-        // 14. Synthwave '84
-        PremiumUiTheme(
-            id = "synthwave_84",
-            name = "Synthwave '84",
+        // 15. Synthwave '84
+        DisplayStyleSpec(
+            style = DisplayStyle.SYNTHWAVE_84,
             tagline = "Ungu malam & magenta retro",
             category = "Glass & Neon",
             dark = true,
@@ -411,10 +420,9 @@ object PremiumUiStyles {
             onAccent = Color(0xFFFFFFFF),
             tertiary = Color(0xFF22D3EE),
         ),
-        // 15. Champagne Luxe
-        PremiumUiTheme(
-            id = "champagne_luxe",
-            name = "Champagne Luxe",
+        // 16. Champagne Luxe
+        DisplayStyleSpec(
+            style = DisplayStyle.CHAMPAGNE_LUXE,
             tagline = "Mewah gelap & sampanye emas",
             category = "Signature",
             dark = true,
@@ -432,10 +440,9 @@ object PremiumUiStyles {
             onAccent = Color(0xFF1C160C),
             tertiary = Color(0xFFE5B869),
         ),
-        // 16. Deep Abyss
-        PremiumUiTheme(
-            id = "deep_abyss",
-            name = "Deep Abyss",
+        // 17. Deep Abyss
+        DisplayStyleSpec(
+            style = DisplayStyle.DEEP_ABYSS,
             tagline = "Laut dalam bioluminesens",
             category = "Atmosphere",
             dark = true,
@@ -452,10 +459,9 @@ object PremiumUiStyles {
             onAccent = Color(0xFF031921),
             tertiary = Color(0xFF38BDF8),
         ),
-        // 17. Monochrome Ink (Light)
-        PremiumUiTheme(
-            id = "monochrome_ink",
-            name = "Monochrome Ink",
+        // 18. Monochrome Ink (Light)
+        DisplayStyleSpec(
+            style = DisplayStyle.MONOCHROME_INK,
             tagline = "Editorial hitam-putih tajam",
             category = "Editorial",
             dark = false,
@@ -473,10 +479,9 @@ object PremiumUiStyles {
             onAccent = Color(0xFFFFFFFF),
             tertiary = Color(0xFF3F3F46),
         ),
-        // 18. Terracotta Warm
-        PremiumUiTheme(
-            id = "terracotta_warm",
-            name = "Terracotta Warm",
+        // 19. Terracotta Warm
+        DisplayStyleSpec(
+            style = DisplayStyle.TERRACOTTA_WARM,
             tagline = "Akustik hangat tanah liat",
             category = "Atmosphere",
             dark = true,
@@ -493,10 +498,9 @@ object PremiumUiStyles {
             onAccent = Color(0xFF210C07),
             tertiary = Color(0xFFF2CC8F),
         ),
-        // 19. Lavender Mist
-        PremiumUiTheme(
-            id = "lavender_mist",
-            name = "Lavender Mist",
+        // 20. Lavender Mist
+        DisplayStyleSpec(
+            style = DisplayStyle.LAVENDER_MIST,
             tagline = "Ungu lembut & kaca pastel",
             category = "Glass & Neon",
             dark = true,
@@ -513,10 +517,9 @@ object PremiumUiStyles {
             onAccent = Color(0xFF1D1338),
             tertiary = Color(0xFFA78BFA),
         ),
-        // 20. Carbon Pro
-        PremiumUiTheme(
-            id = "carbon_pro",
-            name = "Carbon Pro",
+        // 21. Carbon Pro
+        DisplayStyleSpec(
+            style = DisplayStyle.CARBON_PRO,
             tagline = "Instrumen karbon & oranye",
             category = "Audiophile",
             dark = true,
@@ -533,10 +536,9 @@ object PremiumUiStyles {
             onAccent = Color(0xFFFFFFFF),
             tertiary = Color(0xFFFF8A65),
         ),
-        // 21. Ivory Editorial (Light)
-        PremiumUiTheme(
-            id = "ivory_editorial",
-            name = "Ivory Editorial",
+        // 22. Ivory Editorial (Light)
+        DisplayStyleSpec(
+            style = DisplayStyle.IVORY_EDITORIAL,
             tagline = "Majalah musik gading klasik",
             category = "Editorial",
             dark = false,
@@ -554,10 +556,9 @@ object PremiumUiStyles {
             onAccent = Color(0xFFFFFBF3),
             tertiary = Color(0xFFB45309),
         ),
-        // 22. Aurora Borealis
-        PremiumUiTheme(
-            id = "aurora_borealis",
-            name = "Aurora Borealis",
+        // 23. Aurora Borealis
+        DisplayStyleSpec(
+            style = DisplayStyle.AURORA_BOREALIS,
             tagline = "Langit kutub & mint bercahaya",
             category = "Atmosphere",
             dark = true,
@@ -574,10 +575,9 @@ object PremiumUiStyles {
             onAccent = Color(0xFF04221F),
             tertiary = Color(0xFF818CF8),
         ),
-        // 23. Titanium Matte
-        PremiumUiTheme(
-            id = "titanium_matte",
-            name = "Titanium Matte",
+        // 24. Titanium Matte
+        DisplayStyleSpec(
+            style = DisplayStyle.TITANIUM_MATTE,
             tagline = "Matte industrial tanpa blur",
             category = "Signature",
             dark = true,
@@ -594,10 +594,9 @@ object PremiumUiStyles {
             onAccent = Color(0xFF14171C),
             tertiary = Color(0xFF94A3B8),
         ),
-        // 24. Coffee House
-        PremiumUiTheme(
-            id = "coffee_house",
-            name = "Coffee House",
+        // 25. Coffee House
+        DisplayStyleSpec(
+            style = DisplayStyle.COFFEE_HOUSE,
             tagline = "Kopi sangrai & karamel hangat",
             category = "Atmosphere",
             dark = true,
@@ -614,70 +613,50 @@ object PremiumUiStyles {
             onAccent = Color(0xFF1F140B),
             tertiary = Color(0xFFE6B88A),
         ),
-        // 25. Ultra Violet
-        PremiumUiTheme(
-            id = "ultra_violet",
-            name = "Ultra Violet",
-            tagline = "AMOLED & ungu elektrik",
-            category = "Glass & Neon",
-            dark = true,
-            pureBlack = true,
-            glass = true,
-            cornerScale = 1.15f,
-            background = Color(0xFF05030A),
-            surface = Color(0xFF110A21),
-            surfaceHigh = Color(0xFF1B1033),
-            surfaceHigher = Color(0xFF27184A),
-            text = Color(0xFFF7F2FF),
-            muted = Color(0xFFA997CF),
-            faint = Color(0xFF6E5E94),
-            accent = Color(0xFF9333EA),
-            onAccent = Color(0xFFFFFFFF),
-            tertiary = Color(0xFFC084FC),
-        ),
     )
 
-    fun byId(id: String): PremiumUiTheme = all.firstOrNull { it.id == id } ?: all.first()
+    private val byStyleMap: Map<DisplayStyle, DisplayStyleSpec> = all.associateBy { it.style }
 
-    fun activeOrNull(id: String): PremiumUiTheme? = if (id == DEFAULT_ID) null else all.firstOrNull { it.id == id }
+    fun specOf(style: DisplayStyle): DisplayStyleSpec = byStyleMap[style] ?: all.first()
+
+    /** Returns the overriding theme spec for flagship styles, or null for base FLAT / GLASS. */
+    fun themeOverrideOrNull(style: DisplayStyle): DisplayStyleSpec? = byStyleMap[style]?.takeIf { it.overrideTheme }
 }
 
 /**
- * Interactive 25-Style Premium Music UI Picker with live miniature player preview before applying.
- * Applies instantaneously via ValoraTheme with zero restart.
+ * Interactive 25-Style "Gaya tampilan" picker with live miniature VALORA Music interface preview.
+ * Applies instantaneously across all screens without restarting the app.
  */
 @Composable
-internal fun PremiumUiStyleDialog(onDismiss: () -> Unit) {
+internal fun DisplayStyleDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val prefs = context.graph.prefs
-    val currentId by prefs.state(LookPrefs.PremiumUiStyle)
-    var selectedId by remember(currentId) { mutableStateOf(currentId) }
+    val current by prefs.state(LookPrefs.Style)
+    var selected by remember(current) { mutableStateOf(current) }
     var selectedCategory by remember { mutableStateOf("Semua") }
-    val preview = remember(selectedId) { PremiumUiStyles.byId(selectedId) }
+    val preview = remember(selected) { PremiumUiStyles.specOf(selected) }
     val filtered = remember(selectedCategory) {
         if (selectedCategory == "Semua") PremiumUiStyles.all else PremiumUiStyles.all.filter { it.category == selectedCategory }
     }
     val c = Au.colors
 
     AuAlert(
-        stringResource(R.string.look_premium_ui_style),
+        stringResource(R.string.look_display_style),
         null,
         listOf(
             DialogAction(stringResource(R.string.look_cancel)) {},
-            DialogAction(stringResource(R.string.look_premium_ui_apply), main = true) {
-                prefs.put(LookPrefs.PremiumUiStyle, selectedId)
-                if (selectedId != PremiumUiStyles.DEFAULT_ID) {
-                    prefs.put(LookPrefs.Style, if (preview.glass) DisplayStyle.GLASS else DisplayStyle.FLAT)
+            DialogAction(stringResource(R.string.look_ok), main = true) {
+                if (selected == DisplayStyle.GLASS && current != DisplayStyle.GLASS && prefs.now(LookPrefs.IconsPicked) == null) {
+                    prefs.put(LookPrefs.Icons, IconStyle.IOS)
                 }
+                prefs.put(LookPrefs.Style, selected)
             },
         ),
         onDismiss,
     ) {
-        // Live miniature VALORA Music interface preview card
         MiniUiPreviewCard(preview)
         Spacer(Modifier.height(10.dp))
 
-        // Category filter pills
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -701,15 +680,14 @@ internal fun PremiumUiStyleDialog(onDismiss: () -> Unit) {
         }
         Spacer(Modifier.height(10.dp))
 
-        // 2-column visual style gallery (25 styles)
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
             modifier = Modifier.heightIn(max = 285.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(filtered, key = { it.id }) { item ->
-                val isSelected = selectedId == item.id
+            items(filtered, key = { it.style.name }) { item ->
+                val isSelected = selected == item.style
                 val cardR = (14f * item.cornerScale.coerceIn(0.65f, 1.25f)).dp
                 Column(
                     modifier = Modifier
@@ -721,7 +699,7 @@ internal fun PremiumUiStyleDialog(onDismiss: () -> Unit) {
                             color = if (isSelected) c.text else item.text.copy(alpha = 0.16f),
                             shape = RoundedCornerShape(cardR),
                         )
-                        .clickable { selectedId = item.id }
+                        .clickable { selected = item.style }
                         .padding(10.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -759,29 +737,28 @@ internal fun PremiumUiStyleDialog(onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun MiniUiPreviewCard(style: PremiumUiTheme) {
-    val cardCorner = (16f * style.cornerScale.coerceIn(0.6f, 1.3f)).dp
-    val pillCorner = (12f * style.cornerScale.coerceIn(0.6f, 1.3f)).dp
+private fun MiniUiPreviewCard(spec: DisplayStyleSpec) {
+    val cardCorner = (16f * spec.cornerScale.coerceIn(0.6f, 1.3f)).dp
+    val pillCorner = (12f * spec.cornerScale.coerceIn(0.6f, 1.3f)).dp
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(cardCorner))
             .background(
                 Brush.verticalGradient(
-                    listOf(style.surfaceHigh.copy(alpha = if (style.glass) 0.92f else 1f), style.background),
+                    listOf(spec.surfaceHigh.copy(alpha = if (spec.glass) 0.92f else 1f), spec.background),
                 ),
             )
-            .border(1.dp, style.text.copy(alpha = 0.14f), RoundedCornerShape(cardCorner))
+            .border(1.dp, spec.text.copy(alpha = 0.14f), RoundedCornerShape(cardCorner))
             .padding(12.dp),
     ) {
-        // Miniature top header + mode pill
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                style.name,
+                spec.name,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
-                fontFamily = style.fontFamily ?: FontFamily.Default,
-                color = style.text,
+                fontFamily = spec.fontFamily ?: FontFamily.Default,
+                color = spec.text,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -789,67 +766,255 @@ private fun MiniUiPreviewCard(style: PremiumUiTheme) {
             Box(
                 Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(style.accent.copy(alpha = 0.18f))
+                    .background(spec.accent.copy(alpha = 0.18f))
                     .padding(horizontal = 8.dp, vertical = 2.dp),
             ) {
                 Text(
-                    "${if (style.dark) "Gelap" else "Terang"} · ${if (style.glass) "Kaca" else "Datar"}",
+                    if (!spec.overrideTheme) {
+                        "Tema dasar · ${if (spec.glass) "Kaca" else "Datar"}"
+                    } else {
+                        "${if (spec.dark) "Gelap" else "Terang"} · ${if (spec.glass) "Kaca" else "Datar"}"
+                    },
                     fontSize = 9.5.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = style.accent,
+                    color = spec.accent,
                 )
             }
         }
         Spacer(Modifier.height(8.dp))
-
-        // Miniature Now Playing / Mini Player strip
+        // Miniature Music Mini-Player bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(pillCorner))
-                .background(style.surface)
-                .border(1.dp, style.text.copy(alpha = 0.08f), RoundedCornerShape(pillCorner))
-                .padding(8.dp),
+                .background(spec.surface.copy(alpha = if (spec.glass) 0.88f else 1f))
+                .border(1.dp, spec.text.copy(alpha = 0.08f), RoundedCornerShape(pillCorner))
+                .padding(horizontal = 9.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 Modifier
-                    .size(32.dp)
-                    .clip(RoundedCornerShape((8f * style.cornerScale.coerceIn(0.5f, 1.3f)).dp))
-                    .background(Brush.linearGradient(listOf(style.accent, style.tertiary))),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("♪", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = style.onAccent)
-            }
+                    .size(26.dp)
+                    .clip(RoundedCornerShape((8f * spec.cornerScale.coerceIn(0.6f, 1.25f)).dp))
+                    .background(Brush.linearGradient(listOf(spec.accent, spec.tertiary))),
+            )
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    "VALORA Studio Mix",
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    fontFamily = style.fontFamily ?: FontFamily.Default,
-                    color = style.text,
+                    "VALORA Music",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = spec.fontFamily ?: FontFamily.Default,
+                    color = spec.text,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    style.tagline,
+                    spec.tagline,
                     fontSize = 9.5.sp,
-                    color = style.muted,
+                    color = spec.muted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(4.dp))
-                Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50)).background(style.surfaceHigher)) {
-                    Box(Modifier.fillMaxWidth(0.62f).height(3.dp).clip(RoundedCornerShape(50)).background(style.accent))
-                }
             }
-            Spacer(Modifier.width(8.dp))
             Box(
-                Modifier.size(28.dp).clip(CircleShape).background(style.accent),
+                Modifier.size(24.dp).clip(CircleShape).background(spec.accent),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("▶", fontSize = 10.sp, color = style.onAccent)
+                Text("▶", fontSize = 9.sp, color = spec.onAccent)
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        // Miniature progress track
+        Box(
+            Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50)).background(spec.surfaceHigher),
+        ) {
+            Box(Modifier.fillMaxWidth(0.62f).height(3.dp).clip(RoundedCornerShape(50)).background(spec.accent))
+        }
+    }
+}
+
+private val iconPreviewKeys = listOf("home", "search", "music", "heart", "play", "settings")
+private val iconCardKeys = listOf("home", "music", "heart")
+private val iconCategories = listOf("Semua", "Klasik", "Garis", "Duotone", "Bingkai", "Khusus")
+
+private fun iconCategoryOf(style: IconStyle): String =
+    when (style) {
+        IconStyle.LINE, IconStyle.IOS, IconStyle.ROUND -> "Klasik"
+        IconStyle.HAIRLINE, IconStyle.BOLD_LINE, IconStyle.SHARP_TECH, IconStyle.SOFT_PILL, IconStyle.EDITORIAL_SLIM -> "Garis"
+        IconStyle.DUOTONE_SOFT, IconStyle.DUOTONE_IOS, IconStyle.DUOTONE_BOLD, IconStyle.NEON_DOUBLE -> "Duotone"
+        IconStyle.SQUIRCLE_BADGE, IconStyle.CIRCLE_RING, IconStyle.CIRCLE_FILLED, IconStyle.DIAMOND_FRAME, IconStyle.STUDIO_PRO, IconStyle.GLASS_FROST -> "Bingkai"
+        IconStyle.SOLID_MINIMAL, IconStyle.RETRO_PIXEL, IconStyle.BRUTALIST, IconStyle.COMPACT_MICRO, IconStyle.EXPRESSIVE_XL, IconStyle.MONO_INK, IconStyle.DYNAMIC_SLANT -> "Khusus"
+    }
+
+/**
+ * Interactive 25-Style "Gaya ikon" picker with live 6-icon vector preview strip before applying.
+ * Applies instantaneously across navigation, player, library, and settings with zero restart.
+ */
+@Composable
+internal fun IconStyleDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = context.graph.prefs
+    val current by prefs.state(LookPrefs.Icons)
+    var selected by remember(current) { mutableStateOf(current) }
+    var selectedCategory by remember { mutableStateOf("Semua") }
+    val filtered = remember(selectedCategory) {
+        if (selectedCategory == "Semua") IconStyle.entries else IconStyle.entries.filter { iconCategoryOf(it) == selectedCategory }
+    }
+    val c = Au.colors
+
+    AuAlert(
+        stringResource(R.string.look_icon_style),
+        null,
+        listOf(
+            DialogAction(stringResource(R.string.look_cancel)) {},
+            DialogAction(stringResource(R.string.look_ok), main = true) {
+                IconFamily.style = selected
+                prefs.put(LookPrefs.Icons, selected)
+            },
+        ),
+        onDismiss,
+    ) {
+        // Live 6-icon vector preview card (standard 24dp + compact 16dp clarity strip)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(c.surfaceHigh)
+                .border(1.dp, c.line, RoundedCornerShape(16.dp))
+                .padding(12.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        selected.label,
+                        style = Au.type.item.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Bold),
+                        color = c.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        selected.subtitle,
+                        style = Au.type.caption.copy(fontSize = 10.5.sp),
+                        color = c.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(c.accentSoft)
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        iconCategoryOf(selected),
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = c.accent,
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(c.surface)
+                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                iconPreviewKeys.forEachIndexed { idx, key ->
+                    val vec = remember(selected, key) { IconFamily.previewOf(selected, key) }
+                    Icon(
+                        imageVector = vec,
+                        contentDescription = null,
+                        tint = if (idx == 0 || idx == 4) c.accent else c.text,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+
+        // Category filter pills
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            iconCategories.forEach { cat ->
+                val active = selectedCategory == cat
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(if (active) c.accent else c.surfaceHigh)
+                        .clickable { selectedCategory = cat }
+                        .padding(horizontal = 11.dp, vertical = 5.dp),
+                ) {
+                    Text(
+                        cat,
+                        style = Au.type.caption.copy(fontSize = 11.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium),
+                        color = if (active) c.onAccent else c.muted,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+
+        // 2-column gallery of all 25 in-app icon styles
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            modifier = Modifier.heightIn(max = 285.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(filtered, key = { it.name }) { item ->
+                val isSelected = selected == item
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (isSelected) c.surfaceHigher else c.surface)
+                        .border(
+                            width = if (isSelected) 2.dp else 1.dp,
+                            color = if (isSelected) c.accent else c.line,
+                            shape = RoundedCornerShape(14.dp),
+                        )
+                        .clickable { selected = item }
+                        .padding(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        iconCardKeys.forEachIndexed { idx, key ->
+                            val vec = remember(item, key) { IconFamily.previewOf(item, key) }
+                            Icon(
+                                imageVector = vec,
+                                contentDescription = null,
+                                tint = if (isSelected && idx == 0) c.accent else c.text,
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        item.label,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = c.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        item.subtitle,
+                        fontSize = 10.sp,
+                        color = c.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

@@ -35,11 +35,6 @@ object LauncherIcons {
             Icon("lavender", "LauncherLavender", R.string.look_icon_lavender, R.mipmap.ic_launcher_lavender),
             Icon("mewah", "LauncherMewah", R.string.look_icon_mewah, R.mipmap.ic_launcher_mewah),
             Icon("cair", "LauncherCair", R.string.look_icon_cair, R.mipmap.ic_launcher_cair),
-            Icon("vinyl_pro", "LauncherVinylPro", R.string.look_icon_vinyl_pro, R.mipmap.ic_launcher_vinyl_pro),
-            Icon("prism", "LauncherPrism", R.string.look_icon_prism, R.mipmap.ic_launcher_prism),
-            Icon("cyber", "LauncherCyber", R.string.look_icon_cyber, R.mipmap.ic_launcher_cyber),
-            Icon("chrome", "LauncherChrome", R.string.look_icon_chrome, R.mipmap.ic_launcher_chrome),
-            Icon("origami", "LauncherOrigami", R.string.look_icon_origami, R.mipmap.ic_launcher_origami),
         )
 
     /** The solid-colour Default (no themed version). */
