@@ -331,7 +331,7 @@ internal object RecapSamples {
         val name = when (who) {
             "none" -> null
             "long" -> "Alexandria Kusumawardhani Putri"
-            else -> "Dapz.Dev"
+            else -> "RIDWAN ZAELANI"
         }
         val photo = if (who == "photo" || who == "long") url(context, "me") else null
         // b58: the genres a sample would get (the owner's own: The 1975, Arctic Monkeys, Djo, Clairo, wave to earth)

@@ -93,8 +93,8 @@ import java.io.File
  * row for the open-source licences.
  */
 internal object AboutPage {
-    private const val TELEGRAM = "https://t.me/ryuzinetshh"
-    private const val TIKTOK = "https://www.tiktok.com/@dappxml29"
+    private const val TELEGRAM = "https://t.me/valoramusic"
+    private const val TIKTOK = "https://www.tiktok.com/@valora"
 
     @Composable
     fun Content(scope: SettingsScope) {
@@ -128,8 +128,8 @@ internal object AboutPage {
             DeveloperBanner()
             Spacer(Modifier.height(4.dp))
             SettingsSection(stringResource(R.string.look_social), top = 0.dp) {
-                com.valora.music.ui.settings.SettingsRow(stringResource(R.string.look_telegram), icon = BrandIcons.Telegram, value = "@ryuzinetshh", onClick = { openUrl(context, TELEGRAM) })
-                com.valora.music.ui.settings.SettingsRow(stringResource(R.string.look_tiktok), icon = BrandIcons.TikTok, value = "@dappxml29", onClick = { openUrl(context, TIKTOK) })
+                com.valora.music.ui.settings.SettingsRow(stringResource(R.string.look_telegram), icon = BrandIcons.Telegram, value = "@valoramusic", onClick = { openUrl(context, TELEGRAM) })
+                com.valora.music.ui.settings.SettingsRow(stringResource(R.string.look_tiktok), icon = BrandIcons.TikTok, value = "@valora", onClick = { openUrl(context, TIKTOK) })
             }
             Spacer(Modifier.height(20.dp))
             // support: a full-width 60 dp ink button, fully round in Kaca, 8 dp corners in Datar
@@ -196,8 +196,8 @@ private fun DeveloperBanner() {
     Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(380.dp).clip(RoundedCornerShape(12.dp)).background(Color.Black)) {
         LoopingVideo(R.raw.dev_banner, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Transparent, 0.38f to Color.Transparent, 0.72f to c.background.copy(alpha = 0.85f), 0.92f to c.background, 1f to c.background)))
-        Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
-            Text("DAPZ.DEV", style = Au.type.display.copy(fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold), color = c.text)
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 128.dp)) {
+            Text("RIDWAN ZAELANI", style = Au.type.display.copy(fontSize = 23.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold), color = c.text)
             Text(stringResource(R.string.look_developer), style = Au.type.small.copy(fontSize = 13.sp, fontWeight = FontWeight.Normal), color = c.muted)
         }
         Image(
@@ -280,7 +280,7 @@ private fun centerCrop(view: TextureView, vw: Int, vh: Int) {
 }
 
 /**
- * "Dukung Valora": the QRIS code on white (86 % of the width), "Nama merchant" / "DAPSTORE", a hint, outlined "Simpan
+ * "Dukung Valora": the QRIS code on white (86 % of the width), "Nama merchant" / "MODWANZ", a hint, outlined "Simpan
  * QRIS" and filled "Bagikan", a small note; no close button. The screen is at full brightness while it is open.
  */
 @Composable
@@ -301,7 +301,7 @@ private fun SupportDialog(onDismiss: () -> Unit) {
             }
             Spacer(Modifier.height(10.dp))
             Text(stringResource(R.string.look_merchant), style = Au.type.caption, color = c.muted)
-            Text("DAPSTORE", style = Au.type.title.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold), color = c.text)
+            Text("MODWANZ", style = Au.type.title.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold), color = c.text)
             Spacer(Modifier.height(6.dp))
             Text(stringResource(R.string.look_qris_hint), style = Au.type.small.copy(fontWeight = FontWeight.Normal), color = c.muted, textAlign = TextAlign.Center)
             Spacer(Modifier.height(14.dp))
