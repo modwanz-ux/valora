@@ -94,7 +94,7 @@ import java.io.File
  */
 internal object AboutPage {
     private const val TELEGRAM = "https://t.me/valoramusic"
-    private const val TIKTOK = "https://www.tiktok.com/@valora"
+    private const val TIKTOK = "https://www.tiktok.com/@valora.msc"
 
     @Composable
     fun Content(scope: SettingsScope) {
@@ -129,7 +129,7 @@ internal object AboutPage {
             Spacer(Modifier.height(4.dp))
             SettingsSection(stringResource(R.string.look_social), top = 0.dp) {
                 com.valora.music.ui.settings.SettingsRow(stringResource(R.string.look_telegram), icon = BrandIcons.Telegram, value = "@valoramusic", onClick = { openUrl(context, TELEGRAM) })
-                com.valora.music.ui.settings.SettingsRow(stringResource(R.string.look_tiktok), icon = BrandIcons.TikTok, value = "@valora", onClick = { openUrl(context, TIKTOK) })
+                com.valora.music.ui.settings.SettingsRow(stringResource(R.string.look_tiktok), icon = BrandIcons.TikTok, value = "@valora.msc", onClick = { openUrl(context, TIKTOK) })
             }
             Spacer(Modifier.height(20.dp))
             // support: a full-width 60 dp ink button, fully round in Kaca, 8 dp corners in Datar
@@ -139,7 +139,7 @@ internal object AboutPage {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
             ) {
-                Icon(AuIcons.HeartFilled, null, tint = c.onAccent, modifier = Modifier.size(22.dp))
+                Icon(BrandIcons.Coffee, null, tint = c.onAccent, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text(stringResource(R.string.look_support), style = Au.type.body.copy(fontWeight = FontWeight.Bold), color = c.onAccent)
@@ -182,6 +182,18 @@ private object BrandIcons {
         glyph(
             "tiktok",
             "M16.6 5.6C15.8 4.7 15.4 3.6 15.4 2.5h-3.1v12.6c0 1.45-1.2 2.6-2.6 2.6s-2.6-1.15-2.6-2.6 1.2-2.6 2.6-2.6c0.3 0 0.55 0.05 0.8 0.1V9.4c-0.25-0.05-0.55-0.05-0.8-0.05-3.15 0-5.7 2.55-5.7 5.75S6.55 20.9 9.7 20.9s5.7-2.55 5.7-5.7V8.8c1.25 0.9 2.75 1.4 4.3 1.4V7.1c-1.2 0-2.35-0.55-3.1-1.5Z",
+        )
+    }
+
+    /** Steaming coffee cup + saucer (monochrome ☕︎). */
+    val Coffee: ImageVector by lazy {
+        glyph(
+            "coffee",
+            "M4 8h12.5a3.5 3.5 0 0 1 0 7H15.8A5.5 5.5 0 0 1 10.5 19H9.5A5.5 5.5 0 0 1 4 13.5V8Z" +
+                "M16 10v3h0.5a1.5 1.5 0 0 0 0-3H16Z" +
+                "M2.5 20.2h15a0.9 0.9 0 0 1 0 1.8h-15a0.9 0.9 0 0 1 0-1.8Z" +
+                "M7.4 2.3c0.5 0.7 0.5 1.5 0 2.2-0.4 0.5-0.4 1.1 0 1.6l-1.1 0.8c-0.7-1-0.7-2.2 0-3.2 0.3-0.4 0.3-0.8 0-1.2l1.1-0.2Z" +
+                "M11.6 2.3c0.5 0.7 0.5 1.5 0 2.2-0.4 0.5-0.4 1.1 0 1.6l-1.1 0.8c-0.7-1-0.7-2.2 0-3.2 0.3-0.4 0.3-0.8 0-1.2l1.1-0.2Z",
         )
     }
 }
