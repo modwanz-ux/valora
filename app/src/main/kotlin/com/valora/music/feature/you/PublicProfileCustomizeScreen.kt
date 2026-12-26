@@ -881,7 +881,7 @@ private fun PublicProfileLivePreviewCard(
                     AsyncImage(
                         model = bannerFile,
                         contentDescription = null,
-                        contentScale = if (bannerRatio.ratio == null) ContentScale.Fit else ContentScale.Crop,
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else {
@@ -916,12 +916,11 @@ private fun PublicProfileLivePreviewCard(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(if (isKartu) Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp).clip(RoundedCornerShape(16.dp)) else Modifier)
                         .then(
                             when {
                                 bannerRatio.ratio != null -> Modifier.aspectRatio(bannerRatio.ratio)
                                 bannerFile != null -> Modifier
-                                else -> Modifier.height(if (isKartu) 100.dp else 112.dp)
+                                else -> Modifier.height(if (isKartu) 108.dp else 112.dp)
                             },
                         ),
                 ) {
@@ -946,38 +945,33 @@ private fun PublicProfileLivePreviewCard(
                                 ),
                         )
                     }
-                    if (!isKartu) {
-                        Box(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(Color.Transparent, Color.Transparent, c.surface.copy(alpha = 0.85f)),
-                                    ),
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(Color.Transparent, Color.Transparent, c.surface.copy(alpha = 0.96f)),
                                 ),
-                        )
-                    }
+                            ),
+                    )
                 }
             }
 
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(
-                        start = if (isKartu) 12.dp else 16.dp,
-                        end = if (isKartu) 12.dp else 16.dp,
-                        top = if (isPoster) 76.dp else 14.dp,
-                        bottom = 14.dp,
-                    )
                     .then(
                         if (isKartu) {
                             Modifier
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(c.surfaceHigh.copy(alpha = 0.88f))
-                                .border(1.dp, accent.copy(alpha = 0.34f), RoundedCornerShape(18.dp))
-                                .padding(14.dp)
+                                .background(c.surface)
+                                .padding(horizontal = 16.dp, vertical = 14.dp)
                         } else {
-                            Modifier
+                            Modifier.padding(
+                                start = 16.dp,
+                                end = 16.dp,
+                                top = if (isPoster) 76.dp else 10.dp,
+                                bottom = 14.dp,
+                            )
                         },
                     ),
                 horizontalAlignment = if (isMinimal) Alignment.Start else Alignment.CenterHorizontally,

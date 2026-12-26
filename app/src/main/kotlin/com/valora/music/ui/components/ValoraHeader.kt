@@ -324,21 +324,28 @@ private fun ValoraProfileQuickDialog(
 
             when (custom.layoutId) {
                 "poster" -> {
+                    val quickBannerRatio = BannerAspectRatio.fromId(custom.bannerAspectRatio)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .then(
+                                when {
+                                    quickBannerRatio.ratio != null -> Modifier.aspectRatio(quickBannerRatio.ratio)
+                                    bannerFile != null -> Modifier
+                                    else -> Modifier.height(152.dp)
+                                },
+                            )
                             .clip(RoundedCornerShape(20.dp))
                             .background(cardBg)
                             .border(1.dp, custom.accentColor.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
                             .clickable(onClick = onProfile),
                     ) {
-                        val quickBannerRatio = BannerAspectRatio.fromId(custom.bannerAspectRatio)
                         if (bannerFile != null) {
                             AsyncImage(
                                 model = bannerFile,
                                 contentDescription = null,
-                                contentScale = if (quickBannerRatio.ratio == null) ContentScale.Fit else ContentScale.Crop,
-                                modifier = Modifier.matchParentSize(),
+                                contentScale = if (quickBannerRatio.ratio == null) ContentScale.FillWidth else ContentScale.Crop,
+                                modifier = if (quickBannerRatio.ratio == null) Modifier.fillMaxWidth() else Modifier.matchParentSize(),
                             )
                         } else {
                             ProfilePatternBackdrop(
@@ -353,85 +360,84 @@ private fun ValoraProfileQuickDialog(
                                 .matchParentSize()
                                 .background(
                                     Brush.verticalGradient(
-                                        listOf(Color.Black.copy(alpha = 0.15f), Color.Black.copy(alpha = 0.78f)),
+                                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.25f), Color.Black.copy(alpha = 0.84f)),
                                     ),
                                 ),
                         )
                         Column(
                             modifier = Modifier
+                                .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 18.dp),
+                                .padding(horizontal = 16.dp, vertical = 16.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            ProfileRing(ringId = ringId, size = 58.dp, content = avatarContent)
+                            ProfileRing(ringId = ringId, size = 56.dp, content = avatarContent)
                             Spacer(Modifier.height(8.dp))
                             Text(handleLabel, style = Ts.rowTitle.copy(fontSize = 17.sp, fontWeight = FontWeight.ExtraBold), color = Color.White)
-                            Text(statsLabel, style = Ts.caption, color = Color.White.copy(alpha = 0.80f))
+                            Text(statsLabel, style = Ts.caption, color = Color.White.copy(alpha = 0.82f))
                         }
                     }
                 }
 
                 "kartu" -> {
+                    val quickBannerRatio = BannerAspectRatio.fromId(custom.bannerAspectRatio)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .then(
+                                when {
+                                    quickBannerRatio.ratio != null -> Modifier.aspectRatio(quickBannerRatio.ratio)
+                                    bannerFile != null -> Modifier
+                                    else -> Modifier.height(144.dp)
+                                },
+                            )
                             .clip(RoundedCornerShape(20.dp))
                             .background(cardBg)
                             .border(1.dp, custom.accentColor.copy(alpha = 0.36f), RoundedCornerShape(20.dp))
                             .clickable(onClick = onProfile),
                     ) {
-                        ProfilePatternBackdrop(
-                            patternId = custom.patternId,
-                            accent = custom.accentColor,
-                            opacity = custom.bgOpacity,
-                            modifier = Modifier.matchParentSize(),
+                        if (bannerFile != null) {
+                            AsyncImage(
+                                model = bannerFile,
+                                contentDescription = null,
+                                contentScale = if (quickBannerRatio.ratio == null) ContentScale.FillWidth else ContentScale.Crop,
+                                modifier = if (quickBannerRatio.ratio == null) Modifier.fillMaxWidth() else Modifier.matchParentSize(),
+                            )
+                        } else {
+                            ProfilePatternBackdrop(
+                                patternId = custom.patternId,
+                                accent = custom.accentColor,
+                                opacity = custom.bgOpacity,
+                                modifier = Modifier.matchParentSize(),
+                            )
+                        }
+                        // Seamless gradient blending the full-bleed banner directly into the profile bar with zero gap
+                        Box(
+                            Modifier
+                                .matchParentSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        0.0f to Color.Transparent,
+                                        0.48f to Color.Black.copy(alpha = 0.14f),
+                                        0.76f to Color.Black.copy(alpha = 0.72f),
+                                        1.0f to Color.Black.copy(alpha = 0.92f),
+                                    ),
+                                ),
                         )
-                        Column(Modifier.fillMaxWidth().padding(10.dp)) {
-                            val quickBannerRatio = BannerAspectRatio.fromId(custom.bannerAspectRatio)
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .then(
-                                        when {
-                                            quickBannerRatio.ratio != null -> Modifier.aspectRatio(quickBannerRatio.ratio)
-                                            bannerFile != null -> Modifier
-                                            else -> Modifier.height(64.dp)
-                                        },
-                                    )
-                                    .clip(RoundedCornerShape(12.dp)),
-                            ) {
-                                if (bannerFile != null) {
-                                    AsyncImage(
-                                        model = bannerFile,
-                                        contentDescription = null,
-                                        contentScale = if (quickBannerRatio.ratio == null) ContentScale.FillWidth else ContentScale.Crop,
-                                        modifier = if (quickBannerRatio.ratio == null) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
-                                    )
-                                } else {
-                                    Box(
-                                        Modifier.fillMaxSize().background(
-                                            Brush.horizontalGradient(listOf(custom.accentColor.copy(alpha = 0.45f), c.surface)),
-                                        ),
-                                    )
-                                }
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ProfileRing(ringId = ringId, size = 46.dp, content = avatarContent)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(handleLabel, style = Ts.rowTitle.copy(fontWeight = FontWeight.Bold), color = Color.White)
+                                Text(statsLabel, style = Ts.caption, color = Color.White.copy(alpha = 0.80f))
                             }
-                            Spacer(Modifier.height(8.dp))
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(c.surface.copy(alpha = 0.90f))
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                ProfileRing(ringId = ringId, size = 44.dp, content = avatarContent)
-                                Spacer(Modifier.width(10.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(handleLabel, style = Ts.rowTitle, color = c.text)
-                                    Text(statsLabel, style = Ts.caption, color = c.muted)
-                                }
-                                Icon(AuIcons.ChevronRight, contentDescription = null, tint = c.muted, modifier = Modifier.size(18.dp))
-                            }
+                            Icon(AuIcons.ChevronRight, contentDescription = null, tint = Color.White.copy(alpha = 0.80f), modifier = Modifier.size(18.dp))
                         }
                     }
                 }

@@ -436,7 +436,7 @@ internal fun YouTab(scope: ScreenScope) {
                                     AsyncImage(
                                         model = bannerFile,
                                         contentDescription = "Banner poster",
-                                        contentScale = if (bannerRatio.ratio == null) ContentScale.Fit else ContentScale.Crop,
+                                        contentScale = ContentScale.Crop,
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                 } else {

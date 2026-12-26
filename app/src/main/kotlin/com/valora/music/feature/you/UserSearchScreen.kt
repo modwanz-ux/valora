@@ -558,7 +558,7 @@ private fun PublicOwnerProfileDialog(
                         .background(c.surface)
                         .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(26.dp)),
                 ) {
-                    bannerComposable(Modifier.matchParentSize(), if (effectiveBannerRatio.ratio == null) ContentScale.Fit else ContentScale.Crop)
+                    bannerComposable(Modifier.matchParentSize(), ContentScale.Crop)
                     Box(
                         Modifier.matchParentSize().background(
                             Brush.verticalGradient(listOf(Color.Transparent, c.surface.copy(alpha = 0.58f), c.surface.copy(alpha = 0.94f))),
@@ -652,61 +652,53 @@ private fun PublicOwnerProfileDialog(
                         .background(c.surface)
                         .border(1.dp, accent.copy(alpha = 0.36f), RoundedCornerShape(26.dp)),
                 ) {
-                    ProfilePatternBackdrop(
-                        patternId = effectivePatternId,
-                        accent = accent,
-                        opacity = effectiveBgOpacity,
-                        modifier = Modifier.matchParentSize(),
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                    ) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .then(if (effectiveBannerRatio.ratio != null) Modifier.aspectRatio(effectiveBannerRatio.ratio) else Modifier)
-                            .clip(RoundedCornerShape(18.dp)),
-                    ) {
-                        bannerComposable(
-                            if (effectiveBannerRatio.ratio != null) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
-                            if (effectiveBannerRatio.ratio == null) ContentScale.FillWidth else ContentScale.Crop,
-                        )
+                    Column(Modifier.fillMaxWidth()) {
                         Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(8.dp)
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.5f))
-                                .clickable(onClick = onDismiss),
-                            contentAlignment = Alignment.Center,
+                            Modifier
+                                .fillMaxWidth()
+                                .then(if (effectiveBannerRatio.ratio != null) Modifier.aspectRatio(effectiveBannerRatio.ratio) else Modifier),
                         ) {
-                            Icon(AuIcons.Close, contentDescription = "Tutup", tint = Color.White, modifier = Modifier.size(15.dp))
+                            bannerComposable(
+                                if (effectiveBannerRatio.ratio != null) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
+                                if (effectiveBannerRatio.ratio == null) ContentScale.FillWidth else ContentScale.Crop,
+                            )
+                            Box(
+                                Modifier.matchParentSize().background(
+                                    Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent, c.surface)),
+                                ),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(12.dp)
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.5f))
+                                    .clickable(onClick = onDismiss),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(AuIcons.Close, contentDescription = "Tutup", tint = Color.White, modifier = Modifier.size(15.dp))
+                            }
                         }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(c.surfaceHigh)
-                            .padding(16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        ProfileRing(ringId = ringSpec.id, size = 82.dp) {
-                            RemoteImageOrInitial(u.avatarUrl, selfAvatarPath, u.initial, "@${u.username}", 26)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(c.surface)
+                                .padding(start = 18.dp, end = 18.dp, bottom = 18.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            ProfileRing(ringId = ringSpec.id, size = 82.dp) {
+                                RemoteImageOrInitial(u.avatarUrl, selfAvatarPath, u.initial, "@${u.username}", 26)
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(displayHandle, style = Ts.rowTitle.copy(fontSize = 19.sp, fontWeight = FontWeight.Bold), color = c.text)
+                                if (u.isAdmin) { Spacer(Modifier.width(6.dp)); AdminRoleBadge() }
+                            }
+                            ownerMetaSection()
+                            Spacer(Modifier.height(14.dp))
+                            footerButton()
                         }
-                        Spacer(Modifier.height(10.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(displayHandle, style = Ts.rowTitle.copy(fontSize = 19.sp, fontWeight = FontWeight.Bold), color = c.text)
-                            if (u.isAdmin) { Spacer(Modifier.width(6.dp)); AdminRoleBadge() }
-                        }
-                        ownerMetaSection()
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    footerButton()
                     }
                 }
             }
