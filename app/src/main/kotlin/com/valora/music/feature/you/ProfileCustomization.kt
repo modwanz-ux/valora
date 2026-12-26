@@ -88,6 +88,7 @@ data class ProfileCustomizationState(
     val badgeId: String = "none",
     val claimedRewards: Set<String> = emptySet(),
     val layoutId: String = "klasik",
+    val bannerAspectRatio: String = "full",
     val patternId: String = "otomatis",
     val accentColorIndex: Int = 0,
     val bgOpacity: Float = 0.65f,
@@ -183,6 +184,7 @@ object ProfileCustomizationStore {
             badgeId = prefs.getString("badge_id", "none") ?: "none",
             claimedRewards = savedClaimed.toSet(),
             layoutId = prefs.getString("layout_id", "klasik") ?: "klasik",
+            bannerAspectRatio = prefs.getString("banner_aspect_ratio", "full") ?: "full",
             patternId = prefs.getString("pattern_id", "otomatis") ?: "otomatis",
             accentColorIndex = prefs.getInt("accent_idx", 0).coerceIn(0, PROFILE_ACCENT_SWATCHES.lastIndex),
             bgOpacity = prefs.getFloat("bg_opacity", 0.65f).coerceIn(0f, 1f),
@@ -231,6 +233,7 @@ object ProfileCustomizationStore {
         ringId: String?,
         badgeId: String?,
         layoutId: String?,
+        bannerAspectRatio: String? = null,
         patternId: String?,
         accentColorIndex: Int?,
         bgOpacity: Float?,
@@ -255,6 +258,7 @@ object ProfileCustomizationStore {
             ringId = resolvedRing,
             badgeId = badgeId ?: cur.badgeId,
             layoutId = layoutId ?: cur.layoutId,
+            bannerAspectRatio = bannerAspectRatio ?: cur.bannerAspectRatio,
             patternId = patternId ?: cur.patternId,
             accentColorIndex = accentColorIndex?.coerceIn(0, PROFILE_ACCENT_SWATCHES.lastIndex) ?: cur.accentColorIndex,
             bgOpacity = bgOpacity?.coerceIn(0f, 1f) ?: cur.bgOpacity,
@@ -281,6 +285,7 @@ object ProfileCustomizationStore {
                 put("ringId", next.ringSpec.id)
                 put("badgeId", next.badgeId)
                 put("layoutId", next.layoutId)
+                put("bannerAspectRatio", next.bannerAspectRatio)
                 put("patternId", next.patternId)
                 put("accentColorIndex", next.accentColorIndex)
                 put("bgOpacity", next.bgOpacity.toDouble())
@@ -306,6 +311,7 @@ object ProfileCustomizationStore {
             .putString("badge_id", next.badgeId)
             .putStringSet("claimed_rewards", next.claimedRewards)
             .putString("layout_id", next.layoutId)
+            .putString("banner_aspect_ratio", next.bannerAspectRatio)
             .putString("pattern_id", next.patternId)
             .putInt("accent_idx", next.accentColorIndex)
             .putFloat("bg_opacity", next.bgOpacity)
@@ -327,9 +333,15 @@ object ProfileCustomizationStore {
 
     fun saveBannerFromUri(context: Context, uri: Uri): String? {
         init(context)
+        val bytes = decodeAndCompressBanner(context.applicationContext, uri) ?: return null
+        return saveBannerBytes(context, bytes, null)
+    }
+
+    fun saveBannerBytes(context: Context, bytes: ByteArray, aspectRatioId: String? = null): String? {
+        init(context)
         val appCtx = context.applicationContext
         val key = currentUserKey()
-        val bytes = decodeAndCompressBanner(appCtx, uri) ?: return null
+        LocalAuthManager.markLocalBannerChanged()
         val dir = File(appCtx.filesDir, "valora_banners").apply { mkdirs() }
         val dest = File(dir, "banner_${key}_${System.currentTimeMillis()}.jpg")
         val ok = runCatching {
@@ -338,7 +350,12 @@ object ProfileCustomizationStore {
         }.getOrDefault(false)
         if (!ok) return null
         state.bannerPath?.let { old -> if (old != dest.absolutePath) runCatching { File(old).delete() } }
-        update(appCtx, syncCloud = false) { it.copy(bannerPath = dest.absolutePath) }
+        update(appCtx, syncCloud = aspectRatioId != null) { cur ->
+            cur.copy(
+                bannerPath = dest.absolutePath,
+                bannerAspectRatio = aspectRatioId ?: cur.bannerAspectRatio,
+            )
+        }
         runCatching { LocalAuthManager.uploadBannerToCloud(appCtx, bytes) }
         return dest.absolutePath
     }

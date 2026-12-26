@@ -9,6 +9,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,6 +45,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.window.Dialog
 import coil3.compose.AsyncImage
 import com.valora.music.feature.account.local.LocalAuthManager
+import com.valora.music.feature.you.BannerAspectRatio
 import com.valora.music.feature.you.ProfileCustomizationStore
 import com.valora.music.feature.you.ProfilePatternBackdrop
 import com.valora.music.feature.you.ProfileRing
@@ -330,11 +332,12 @@ private fun ValoraProfileQuickDialog(
                             .border(1.dp, custom.accentColor.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
                             .clickable(onClick = onProfile),
                     ) {
+                        val quickBannerRatio = BannerAspectRatio.fromId(custom.bannerAspectRatio)
                         if (bannerFile != null) {
                             AsyncImage(
                                 model = bannerFile,
                                 contentDescription = null,
-                                contentScale = ContentScale.Crop,
+                                contentScale = if (quickBannerRatio.ratio == null) ContentScale.Fit else ContentScale.Crop,
                                 modifier = Modifier.matchParentSize(),
                             )
                         } else {
@@ -384,18 +387,25 @@ private fun ValoraProfileQuickDialog(
                             modifier = Modifier.matchParentSize(),
                         )
                         Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                            val quickBannerRatio = BannerAspectRatio.fromId(custom.bannerAspectRatio)
                             Box(
                                 Modifier
                                     .fillMaxWidth()
-                                    .height(54.dp)
+                                    .then(
+                                        when {
+                                            quickBannerRatio.ratio != null -> Modifier.aspectRatio(quickBannerRatio.ratio)
+                                            bannerFile != null -> Modifier
+                                            else -> Modifier.height(64.dp)
+                                        },
+                                    )
                                     .clip(RoundedCornerShape(12.dp)),
                             ) {
                                 if (bannerFile != null) {
                                     AsyncImage(
                                         model = bannerFile,
                                         contentDescription = null,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize(),
+                                        contentScale = if (quickBannerRatio.ratio == null) ContentScale.FillWidth else ContentScale.Crop,
+                                        modifier = if (quickBannerRatio.ratio == null) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
                                     )
                                 } else {
                                     Box(
@@ -464,24 +474,35 @@ private fun ValoraProfileQuickDialog(
                             modifier = Modifier.matchParentSize(),
                         )
                         Column(Modifier.fillMaxWidth()) {
-                            Box(Modifier.fillMaxWidth().height(54.dp)) {
+                            val quickBannerRatio = BannerAspectRatio.fromId(custom.bannerAspectRatio)
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .then(
+                                        when {
+                                            quickBannerRatio.ratio != null -> Modifier.aspectRatio(quickBannerRatio.ratio)
+                                            bannerFile != null -> Modifier
+                                            else -> Modifier.height(64.dp)
+                                        },
+                                    ),
+                            ) {
                                 if (bannerFile != null) {
                                     AsyncImage(
                                         model = bannerFile,
                                         contentDescription = null,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize(),
+                                        contentScale = if (quickBannerRatio.ratio == null) ContentScale.FillWidth else ContentScale.Crop,
+                                        modifier = if (quickBannerRatio.ratio == null) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
                                     )
                                 } else {
                                     Box(
-                                        Modifier.fillMaxSize().background(
+                                        Modifier.matchParentSize().background(
                                             Brush.verticalGradient(listOf(custom.accentColor.copy(alpha = 0.38f), cardBg)),
                                         ),
                                     )
                                 }
                                 Box(
-                                    Modifier.fillMaxSize().background(
-                                        Brush.verticalGradient(listOf(Color.Transparent, cardBg)),
+                                    Modifier.matchParentSize().background(
+                                        Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent, cardBg.copy(alpha = 0.85f))),
                                     ),
                                 )
                             }

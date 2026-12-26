@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -420,6 +421,7 @@ private fun PublicOwnerProfileDialog(
         val effectiveAccentIdx = selfCustom?.accentColorIndex ?: u.accentColorIndex
         val effectiveBadgeId = selfCustom?.badgeId ?: u.badgeId
         val effectiveLayoutId = selfCustom?.layoutId ?: u.layoutId
+        val effectiveBannerRatio = BannerAspectRatio.fromId(selfCustom?.bannerAspectRatio ?: u.bannerAspectRatio)
         val effectivePatternId = selfCustom?.patternId ?: u.patternId
         val effectiveBgOpacity = selfCustom?.bgOpacity ?: u.bgOpacity
         val effectiveFlameStyle = if (selfCustom != null) selfCustom.flameStyle else u.flameStyle
@@ -439,7 +441,7 @@ private fun PublicOwnerProfileDialog(
         val ownerLayout = if (showDetails) effectiveLayoutId else "minimal"
         val flameLevel = effectiveFlameStyle?.takeIf { it in Flames.DAYS.indices }
 
-        val bannerComposable: @Composable (Modifier) -> Unit = { mod ->
+        val bannerComposable: @Composable (Modifier, ContentScale) -> Unit = { mod, scale ->
             val remoteModel = rememberDecodedImage(u.bannerUrl)
             val localBannerFile = selfCustom?.bannerPath?.takeIf { it.isNotBlank() && File(it).exists() }?.let { File(it) }
             val model: Any? = localBannerFile ?: remoteModel
@@ -448,14 +450,15 @@ private fun PublicOwnerProfileDialog(
                     AsyncImage(
                         model = model,
                         contentDescription = "Banner @${u.username}",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
+                        contentScale = scale,
+                        modifier = if (scale == ContentScale.FillWidth) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
                     )
                 } else {
                     Box(
-                        Modifier.fillMaxSize().background(
-                            Brush.verticalGradient(listOf(accent.copy(alpha = if (c.dark) 0.42f else 0.20f), c.surface)),
-                        ),
+                        (if (scale == ContentScale.FillWidth) Modifier.fillMaxWidth().height(112.dp) else Modifier.fillMaxSize())
+                            .background(
+                                Brush.verticalGradient(listOf(accent.copy(alpha = if (c.dark) 0.42f else 0.20f), c.surface)),
+                            ),
                     )
                 }
             }
@@ -555,10 +558,10 @@ private fun PublicOwnerProfileDialog(
                         .background(c.surface)
                         .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(26.dp)),
                 ) {
-                    bannerComposable(Modifier.fillMaxWidth().height(340.dp))
+                    bannerComposable(Modifier.matchParentSize(), if (effectiveBannerRatio.ratio == null) ContentScale.Fit else ContentScale.Crop)
                     Box(
-                        Modifier.fillMaxWidth().height(340.dp).background(
-                            Brush.verticalGradient(listOf(Color.Transparent, c.surface.copy(alpha = 0.65f), c.surface)),
+                        Modifier.matchParentSize().background(
+                            Brush.verticalGradient(listOf(Color.Transparent, c.surface.copy(alpha = 0.58f), c.surface.copy(alpha = 0.94f))),
                         ),
                     )
                     Box(
@@ -660,8 +663,16 @@ private fun PublicOwnerProfileDialog(
                             .fillMaxWidth()
                             .padding(14.dp),
                     ) {
-                    Box(Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(18.dp))) {
-                        bannerComposable(Modifier.fillMaxSize())
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .then(if (effectiveBannerRatio.ratio != null) Modifier.aspectRatio(effectiveBannerRatio.ratio) else Modifier)
+                            .clip(RoundedCornerShape(18.dp)),
+                    ) {
+                        bannerComposable(
+                            if (effectiveBannerRatio.ratio != null) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
+                            if (effectiveBannerRatio.ratio == null) ContentScale.FillWidth else ContentScale.Crop,
+                        )
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
@@ -716,11 +727,18 @@ private fun PublicOwnerProfileDialog(
                         modifier = Modifier.matchParentSize(),
                     )
                     Column(Modifier.fillMaxWidth()) {
-                    Box(Modifier.fillMaxWidth().height(112.dp)) {
-                        bannerComposable(Modifier.fillMaxSize())
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .then(if (effectiveBannerRatio.ratio != null) Modifier.aspectRatio(effectiveBannerRatio.ratio) else Modifier),
+                    ) {
+                        bannerComposable(
+                            if (effectiveBannerRatio.ratio != null) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
+                            if (effectiveBannerRatio.ratio == null) ContentScale.FillWidth else ContentScale.Crop,
+                        )
                         Box(
-                            Modifier.fillMaxSize().background(
-                                Brush.verticalGradient(listOf(Color.Transparent, c.surface)),
+                            Modifier.matchParentSize().background(
+                                Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent, c.surface.copy(alpha = 0.85f))),
                             ),
                         )
                         Box(

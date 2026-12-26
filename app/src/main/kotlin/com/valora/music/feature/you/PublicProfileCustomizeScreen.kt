@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -443,6 +444,43 @@ internal fun PublicProfileCustomizeScreen(scope: ScreenScope) {
                             )
                         }
                     }
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        text = "Rasio sampul",
+                        style = Ts.rowTitleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = c.text,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        BannerAspectRatio.entries.forEach { ratioOpt ->
+                            val active = custom.bannerAspectRatio == ratioOpt.id
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(if (active) c.accent else c.surfaceHigh)
+                                    .border(
+                                        1.dp,
+                                        if (active) c.accent else c.line,
+                                        CircleShape,
+                                    )
+                                    .clickable {
+                                        ProfileCustomizationStore.update(ctx) { it.copy(bannerAspectRatio = ratioOpt.id) }
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                            ) {
+                                Text(
+                                    text = ratioOpt.label,
+                                    style = Ts.caption.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+                                    color = if (active) c.onAccent else c.text,
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -833,14 +871,17 @@ private fun PublicProfileLivePreviewCard(
             modifier = Modifier.matchParentSize(),
         )
 
-        // Poster mode uses full-bleed banner backdrop behind avatar & bold title
+        val bannerRatio = BannerAspectRatio.fromId(custom.bannerAspectRatio)
+        val bannerFile = custom.bannerPath?.takeIf { it.isNotBlank() && File(it).exists() }?.let(::File)
+
+        // Poster mode uses full-card banner backdrop filling the entire card cleanly
         if (isPoster && custom.showBanner) {
-            Box(Modifier.fillMaxWidth().height(230.dp)) {
-                if (custom.bannerPath != null && File(custom.bannerPath).exists()) {
+            Box(Modifier.matchParentSize()) {
+                if (bannerFile != null) {
                     AsyncImage(
-                        model = File(custom.bannerPath),
+                        model = bannerFile,
                         contentDescription = null,
-                        contentScale = ContentScale.Crop,
+                        contentScale = if (bannerRatio.ratio == null) ContentScale.Fit else ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else {
@@ -862,7 +903,7 @@ private fun PublicProfileLivePreviewCard(
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color.Black.copy(alpha = 0.12f), c.surface.copy(alpha = 0.72f), c.surface),
+                                listOf(Color.Black.copy(alpha = 0.12f), c.surface.copy(alpha = 0.58f), c.surface.copy(alpha = 0.92f)),
                             ),
                         ),
                 )
@@ -870,25 +911,31 @@ private fun PublicProfileLivePreviewCard(
         }
 
         Column(Modifier.fillMaxWidth()) {
-            // Optional banner header (hidden in Minimal; full-bleed handled above in Poster)
+            // Optional banner header (hidden in Minimal; full-card backdrop handled above in Poster)
             if (custom.showBanner && !isMinimal && !isPoster) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(if (isKartu) Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp).clip(RoundedCornerShape(16.dp)) else Modifier)
-                        .height(if (isKartu) 82.dp else 88.dp),
+                        .then(
+                            when {
+                                bannerRatio.ratio != null -> Modifier.aspectRatio(bannerRatio.ratio)
+                                bannerFile != null -> Modifier
+                                else -> Modifier.height(if (isKartu) 100.dp else 112.dp)
+                            },
+                        ),
                 ) {
-                    if (custom.bannerPath != null && File(custom.bannerPath).exists()) {
+                    if (bannerFile != null) {
                         AsyncImage(
-                            model = File(custom.bannerPath),
+                            model = bannerFile,
                             contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
+                            contentScale = if (bannerRatio.ratio == null) ContentScale.FillWidth else ContentScale.Crop,
+                            modifier = if (bannerRatio.ratio == null) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
                         )
                     } else {
                         Box(
                             modifier = Modifier
-                                .fillMaxSize()
+                                .matchParentSize()
                                 .background(
                                     Brush.linearGradient(
                                         listOf(
@@ -902,10 +949,10 @@ private fun PublicProfileLivePreviewCard(
                     if (!isKartu) {
                         Box(
                             modifier = Modifier
-                                .fillMaxSize()
+                                .matchParentSize()
                                 .background(
                                     Brush.verticalGradient(
-                                        listOf(Color.Transparent, c.surface.copy(alpha = 0.92f)),
+                                        listOf(Color.Transparent, Color.Transparent, c.surface.copy(alpha = 0.85f)),
                                     ),
                                 ),
                         )

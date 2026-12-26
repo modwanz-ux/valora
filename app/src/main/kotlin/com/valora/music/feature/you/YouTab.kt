@@ -1,5 +1,6 @@
 package com.valora.music.feature.you
 
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -7,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -106,30 +108,56 @@ internal fun YouTab(scope: ScreenScope) {
     var syncing by remember { mutableStateOf(false) }
     var confirmLogout by remember { mutableStateOf(false) }
 
+    var pendingAvatarUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingBannerUri by remember { mutableStateOf<Uri?>(null) }
+
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
-            uiScope.launch {
-                val path = withContext(Dispatchers.IO) { LocalAuthManager.saveAvatarFromUri(ctx, uri) }
-                Toast.makeText(
-                    ctx,
-                    if (path != null) "Foto profil diperbarui" else "Gagal memperbarui foto profil",
-                    Toast.LENGTH_SHORT,
-                ).show()
-            }
-        }
+        if (uri != null) pendingAvatarUri = uri
     }
 
     val bannerPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
-            uiScope.launch {
-                val path = withContext(Dispatchers.IO) { ProfileCustomizationStore.saveBannerFromUri(ctx, uri) }
-                Toast.makeText(
-                    ctx,
-                    if (path != null) "Banner profil diperbarui" else "Gagal memperbarui banner profil",
-                    Toast.LENGTH_SHORT,
-                ).show()
-            }
-        }
+        if (uri != null) pendingBannerUri = uri
+    }
+
+    pendingAvatarUri?.let { uri ->
+        ValoraImageCropDialog(
+            uri = uri,
+            isAvatar = true,
+            onDismiss = { pendingAvatarUri = null },
+            onConfirm = { bytes, _ ->
+                pendingAvatarUri = null
+                uiScope.launch {
+                    val path = withContext(Dispatchers.IO) { LocalAuthManager.saveAvatarBytes(ctx, bytes) }
+                    Toast.makeText(
+                        ctx,
+                        if (path != null) "Foto profil diperbarui" else "Gagal memperbarui foto profil",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            },
+        )
+    }
+
+    pendingBannerUri?.let { uri ->
+        ValoraImageCropDialog(
+            uri = uri,
+            isAvatar = false,
+            initialAspectRatio = BannerAspectRatio.fromId(custom.bannerAspectRatio),
+            onDismiss = { pendingBannerUri = null },
+            onConfirm = { bytes, chosenRatio ->
+                pendingBannerUri = null
+                uiScope.launch {
+                    val path = withContext(Dispatchers.IO) {
+                        ProfileCustomizationStore.saveBannerBytes(ctx, bytes, chosenRatio.id)
+                    }
+                    Toast.makeText(
+                        ctx,
+                        if (path != null) "Sampul profil diperbarui" else "Gagal memperbarui sampul profil",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            },
+        )
     }
 
     val cardBg = c.surface
@@ -304,17 +332,29 @@ internal fun YouTab(scope: ScreenScope) {
                                 .background(cardBg)
                                 .border(1.dp, custom.accentColor.copy(alpha = 0.25f), RoundedCornerShape(26.dp)),
                         ) {
-                            Box(Modifier.fillMaxWidth().height(136.dp)) {
-                                if (custom.bannerPath != null && File(custom.bannerPath).exists()) {
+                            val bannerRatio = BannerAspectRatio.fromId(custom.bannerAspectRatio)
+                            val bannerFile = custom.bannerPath?.takeIf { it.isNotBlank() && File(it).exists() }?.let(::File)
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .then(
+                                        when {
+                                            bannerRatio.ratio != null -> Modifier.aspectRatio(bannerRatio.ratio)
+                                            bannerFile != null -> Modifier
+                                            else -> Modifier.height(148.dp)
+                                        },
+                                    ),
+                            ) {
+                                if (bannerFile != null) {
                                     AsyncImage(
-                                        model = File(custom.bannerPath),
+                                        model = bannerFile,
                                         contentDescription = "Banner profil",
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize(),
+                                        contentScale = if (bannerRatio.ratio == null) ContentScale.FillWidth else ContentScale.Crop,
+                                        modifier = if (bannerRatio.ratio == null) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
                                     )
                                 } else {
                                     Box(
-                                        Modifier.fillMaxSize().background(
+                                        Modifier.matchParentSize().background(
                                             Brush.horizontalGradient(
                                                 listOf(custom.accentColor.copy(alpha = if (c.dark) 0.42f else 0.20f), c.surfaceHigh),
                                             ),
@@ -322,8 +362,8 @@ internal fun YouTab(scope: ScreenScope) {
                                     )
                                 }
                                 Box(
-                                    Modifier.fillMaxSize().background(
-                                        Brush.verticalGradient(listOf(if (c.dark) Color.Black.copy(alpha = 0.2f) else Color.Transparent, cardBg)),
+                                    Modifier.matchParentSize().background(
+                                        Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent, cardBg.copy(alpha = 0.85f))),
                                     ),
                                 )
                                 Row(
@@ -380,12 +420,23 @@ internal fun YouTab(scope: ScreenScope) {
                                 .clip(RoundedCornerShape(28.dp))
                                 .border(1.dp, c.line, RoundedCornerShape(28.dp)),
                         ) {
-                            Box(Modifier.fillMaxWidth().height(320.dp)) {
-                                if (custom.bannerPath != null && File(custom.bannerPath).exists()) {
+                            val bannerRatio = BannerAspectRatio.fromId(custom.bannerAspectRatio)
+                            val bannerFile = custom.bannerPath?.takeIf { it.isNotBlank() && File(it).exists() }?.let(::File)
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .then(
+                                        when {
+                                            bannerRatio.ratio != null -> Modifier.aspectRatio(bannerRatio.ratio)
+                                            else -> Modifier.height(340.dp)
+                                        },
+                                    ),
+                            ) {
+                                if (bannerFile != null) {
                                     AsyncImage(
-                                        model = File(custom.bannerPath),
+                                        model = bannerFile,
                                         contentDescription = "Banner poster",
-                                        contentScale = ContentScale.Crop,
+                                        contentScale = if (bannerRatio.ratio == null) ContentScale.Fit else ContentScale.Crop,
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                 } else {
@@ -400,7 +451,7 @@ internal fun YouTab(scope: ScreenScope) {
                                 Box(
                                     Modifier.fillMaxSize().background(
                                         Brush.verticalGradient(
-                                            listOf(Color.Black.copy(alpha = 0.18f), Color.Black.copy(alpha = 0.55f), Color.Black.copy(alpha = 0.92f)),
+                                            listOf(Color.Black.copy(alpha = 0.10f), Color.Black.copy(alpha = 0.45f), Color.Black.copy(alpha = 0.88f)),
                                         ),
                                     ),
                                 )
@@ -453,22 +504,30 @@ internal fun YouTab(scope: ScreenScope) {
                     else -> {
                         // Layout Klasik (default)
                         Box(Modifier.fillMaxWidth()) {
+                            val bannerRatio = BannerAspectRatio.fromId(custom.bannerAspectRatio)
+                            val bannerFile = custom.bannerPath?.takeIf { it.isNotBlank() && File(it).exists() }?.let(::File)
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(216.dp),
+                                    .then(
+                                        when {
+                                            bannerRatio.ratio != null -> Modifier.aspectRatio(bannerRatio.ratio)
+                                            bannerFile != null -> Modifier
+                                            else -> Modifier.height(216.dp)
+                                        },
+                                    ),
                             ) {
-                                if (custom.bannerPath != null && File(custom.bannerPath).exists()) {
+                                if (bannerFile != null) {
                                     AsyncImage(
-                                        model = File(custom.bannerPath),
+                                        model = bannerFile,
                                         contentDescription = "Banner profil",
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize(),
+                                        contentScale = if (bannerRatio.ratio == null) ContentScale.FillWidth else ContentScale.Crop,
+                                        modifier = if (bannerRatio.ratio == null) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
                                     )
                                 } else {
                                     Box(
                                         modifier = Modifier
-                                            .fillMaxSize()
+                                            .matchParentSize()
                                             .background(
                                                 Brush.verticalGradient(
                                                     listOf(

@@ -202,7 +202,7 @@
 
     <!-- about -->
     <string name="look_about_title">Tentang</string>
-    <string name="look_version_line">%1$s  ·  universal</string>
+    <string name="look_version_line">%1$s - modwanz</string>
     <string name="look_developer">Pengembang</string>
     <string name="look_social">Media sosial</string>
     <string name="look_telegram">Telegram</string>

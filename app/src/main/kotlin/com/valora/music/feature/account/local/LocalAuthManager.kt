@@ -17,6 +17,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicLong
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -48,6 +50,7 @@ data class PublicValoraUser(
     val ringId: String = ProfileRingCatalog.DEFAULT_ID,
     val badgeId: String = "none",
     val layoutId: String = "klasik",
+    val bannerAspectRatio: String = "full",
     val patternId: String = "otomatis",
     val accentColorIndex: Int = 0,
     val bgOpacity: Float = 0.65f,
@@ -94,6 +97,13 @@ object LocalAuthManager {
 
     var initialized by mutableStateOf(false)
         private set
+
+    private val lastLocalAvatarChangeMs = AtomicLong(0L)
+    private val lastLocalBannerChangeMs = AtomicLong(0L)
+
+    internal fun markLocalBannerChanged() {
+        lastLocalBannerChangeMs.set(System.currentTimeMillis())
+    }
 
     var currentUser by mutableStateOf<LocalAccount?>(null)
         private set
@@ -212,9 +222,15 @@ object LocalAuthManager {
     }
 
     fun saveAvatarFromUri(context: Context, uri: Uri): String? {
-        val active = currentUser ?: return null
         val appCtx = context.applicationContext
         val jpegBytes = decodeAndCompressAvatar(appCtx, uri) ?: return null
+        return saveAvatarBytes(appCtx, jpegBytes)
+    }
+
+    fun saveAvatarBytes(context: Context, jpegBytes: ByteArray): String? {
+        val active = currentUser ?: return null
+        val appCtx = context.applicationContext
+        lastLocalAvatarChangeMs.set(System.currentTimeMillis())
 
         val dir = File(appCtx.filesDir, "valora_avatars").apply { mkdirs() }
         val safeName = active.username.lowercase().replace(Regex("[^a-z0-9._]"), "_")
@@ -224,6 +240,13 @@ object LocalAuthManager {
             dest.exists() && dest.length() > 0L
         }.getOrDefault(false)
         if (!savedLocal) return null
+
+        // Delete previous local avatar files for this user so stale files never linger
+        dir.listFiles()?.forEach { f ->
+            if (f.name.startsWith("avatar_${safeName}_") && f.absolutePath != dest.absolutePath) {
+                runCatching { f.delete() }
+            }
+        }
 
         val updated = active.copy(avatarPath = dest.absolutePath)
         currentUser = updated
@@ -298,7 +321,7 @@ object LocalAuthManager {
             }
             val accObj = res.json.optJSONObject("account")
             if (accObj != null) {
-                val synced = parseAndPersistAccount(appCtx, token, accObj, downloadBannerIfMissing = false)
+                val synced = parseAndPersistAccount(appCtx, token, accObj, downloadBannerIfMissing = false, downloadAvatarIfMissing = false)
                 currentUser = synced
             }
             return true
@@ -405,6 +428,9 @@ object LocalAuthManager {
         val layoutId = obj.optString("layoutId", "").takeIf { it.isNotBlank() && it != "null" }
             ?: obj.optString("layout_id", "").takeIf { it.isNotBlank() && it != "null" }
             ?: "klasik"
+        val bannerAspectRatio = obj.optString("bannerAspectRatio", "").takeIf { it.isNotBlank() && it != "null" }
+            ?: obj.optString("banner_aspect_ratio", "").takeIf { it.isNotBlank() && it != "null" }
+            ?: "full"
         val patternId = obj.optString("patternId", "otomatis").takeIf { it.isNotBlank() && it != "null" } ?: "otomatis"
         val accentIdx = obj.optInt("accentColorIndex", 0).coerceIn(0, 8)
         val bgOpacity = obj.optDouble("bgOpacity", 0.65).toFloat().coerceIn(0f, 1f)
@@ -420,6 +446,7 @@ object LocalAuthManager {
             ringId = ringId,
             badgeId = badgeId,
             layoutId = layoutId,
+            bannerAspectRatio = bannerAspectRatio,
             patternId = patternId,
             accentColorIndex = accentIdx,
             bgOpacity = bgOpacity,
@@ -436,13 +463,23 @@ object LocalAuthManager {
         token: String,
         accObj: JSONObject,
         downloadBannerIfMissing: Boolean = true,
+        downloadAvatarIfMissing: Boolean = true,
     ): LocalAccount {
         val username = accObj.optString("username", "User")
         val role = accObj.optString("role", "").takeIf { it.isNotBlank() && it != "null" }
             ?: if (accObj.optBoolean("isAdmin", false)) "admin" else "user"
         val createdAt = accObj.optLong("createdAt", 0L)
         val avatarUrl = accObj.optString("avatarUrl", "").takeIf { it.isNotBlank() && it != "null" }
-        val avatarPath = materializeImage(appCtx, "valora_avatars", "avatar", username, avatarUrl)
+        val existingLocalAvatar = currentUser
+            ?.takeIf { it.username.equals(username, ignoreCase = true) }
+            ?.avatarPath
+            ?.takeIf { it.isNotBlank() && File(it).exists() }
+        val recentLocalAvatarChange = (System.currentTimeMillis() - lastLocalAvatarChangeMs.get()) < 60_000L
+        val avatarPath = when {
+            !downloadAvatarIfMissing && existingLocalAvatar != null -> existingLocalAvatar
+            recentLocalAvatarChange && existingLocalAvatar != null -> existingLocalAvatar
+            else -> materializeImage(appCtx, "valora_avatars", "avatar", username, avatarUrl) ?: existingLocalAvatar
+        }
         val account = LocalAccount(username = username, role = role, avatarPath = avatarPath, createdAt = createdAt)
 
         val prefs = appCtx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
@@ -451,7 +488,8 @@ object LocalAuthManager {
 
         // Hydrate cloud profile customization (banner, ring, layout, flameStyle, badge, privacy)
         val bannerUrl = accObj.optString("bannerUrl", "").takeIf { it.isNotBlank() && it != "null" }
-        val bannerPath = if (downloadBannerIfMissing && bannerUrl != null) {
+        val recentLocalBannerChange = (System.currentTimeMillis() - lastLocalBannerChangeMs.get()) < 60_000L
+        val bannerPath = if (downloadBannerIfMissing && !recentLocalBannerChange && bannerUrl != null) {
             materializeImage(appCtx, "valora_banners", "banner", username, bannerUrl)
         } else {
             null
@@ -476,6 +514,8 @@ object LocalAuthManager {
             badgeId = accObj.optString("badgeId", "").takeIf { it.isNotBlank() && it != "null" },
             layoutId = accObj.optString("layoutId", "").takeIf { it.isNotBlank() && it != "null" }
                 ?: accObj.optString("layout_id", "").takeIf { it.isNotBlank() && it != "null" },
+            bannerAspectRatio = accObj.optString("bannerAspectRatio", "").takeIf { it.isNotBlank() && it != "null" }
+                ?: accObj.optString("banner_aspect_ratio", "").takeIf { it.isNotBlank() && it != "null" },
             patternId = accObj.optString("patternId", "").takeIf { it.isNotBlank() && it != "null" },
             accentColorIndex = if (accObj.has("accentColorIndex")) accObj.optInt("accentColorIndex", 0) else null,
             bgOpacity = if (accObj.has("bgOpacity")) accObj.optDouble("bgOpacity", 0.65).toFloat() else null,
@@ -521,7 +561,6 @@ object LocalAuthManager {
         if (imageUrl.isNullOrBlank()) return null
         val dir = File(appCtx.filesDir, folderName).apply { mkdirs() }
         val safeName = username.lowercase().replace(Regex("[^a-z0-9._]"), "_")
-        val dest = File(dir, "${prefix}_${safeName}_cloud.jpg")
         return runCatching {
             val bytes: ByteArray? = when {
                 imageUrl.startsWith("data:image/") && imageUrl.contains(";base64,") -> {
@@ -542,7 +581,19 @@ object LocalAuthManager {
                 else -> null
             }
             if (bytes != null && bytes.isNotEmpty()) {
-                dest.writeBytes(bytes)
+                val hash = MessageDigest.getInstance("SHA-256")
+                    .digest(bytes)
+                    .take(6)
+                    .joinToString("") { "%02x".format(it) }
+                val dest = File(dir, "${prefix}_${safeName}_${hash}.jpg")
+                if (!dest.exists() || dest.length() != bytes.size.toLong()) {
+                    dest.writeBytes(bytes)
+                }
+                dir.listFiles()?.forEach { f ->
+                    if (f.name.startsWith("${prefix}_${safeName}_") && f.absolutePath != dest.absolutePath) {
+                        runCatching { f.delete() }
+                    }
+                }
                 dest.absolutePath
             } else {
                 null

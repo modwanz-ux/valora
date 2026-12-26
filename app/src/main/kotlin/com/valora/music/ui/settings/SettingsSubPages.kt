@@ -962,14 +962,25 @@ fun AccountSecuritySettingsPage(scope: ScreenScope) {
     var newPass by remember { mutableStateOf("") }
     var confirmPass by remember { mutableStateOf("") }
 
+    var pendingAvatarUri by remember { mutableStateOf<Uri?>(null) }
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        if (uri != null) {
-            cs.launch {
-                val saved = withContext(Dispatchers.IO) { LocalAuthManager.saveAvatarFromUri(ctx, uri) }
-                if (saved != null) Toasts.show("Foto profil diperbarui")
-                else Toasts.show("Gagal memperbarui foto profil", failure = true)
-            }
-        }
+        if (uri != null) pendingAvatarUri = uri
+    }
+
+    pendingAvatarUri?.let { uri ->
+        com.valora.music.feature.you.ValoraImageCropDialog(
+            uri = uri,
+            isAvatar = true,
+            onDismiss = { pendingAvatarUri = null },
+            onConfirm = { bytes, _ ->
+                pendingAvatarUri = null
+                cs.launch {
+                    val saved = withContext(Dispatchers.IO) { LocalAuthManager.saveAvatarBytes(ctx, bytes) }
+                    if (saved != null) Toasts.show("Foto profil diperbarui")
+                    else Toasts.show("Gagal memperbarui foto profil", failure = true)
+                }
+            },
+        )
     }
 
     RefSubPageContainer(
