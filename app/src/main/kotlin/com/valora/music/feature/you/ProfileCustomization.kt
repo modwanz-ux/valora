@@ -243,6 +243,10 @@ object ProfileCustomizationStore {
                     if (sourcePath != newPingPongPath) {
                         runCatching { File(sourcePath).delete() }
                     }
+                    // Sync the validated compact Ping-Pong MP4 (or animated GIF fallback) to cloud so reinstalls stay animated
+                    Thread {
+                        runCatching { uploadAnimatedBannerToCloud(appCtx, newPingPongPath) }
+                    }.start()
                 }
             }
         }
@@ -447,11 +451,8 @@ object ProfileCustomizationStore {
             }
             // Kick off background Ping-Pong (Forward + Reverse) seamless loop encoding immediately
             upgradeBannerToPingPongIfNeeded(appCtx, dest.absolutePath)
-            // Upload a preview frame to cloud asynchronously for remote viewers (local video is never overwritten)
-            val thumbBytes = extractVideoPreviewFrame(dest.absolutePath)
-            if (thumbBytes != null) {
-                runCatching { LocalAuthManager.uploadBannerToCloud(appCtx, thumbBytes, "image/jpeg") }
-            }
+            // Upload animated video (or compact Ping-Pong GIF fallback) to cloud so reinstalls keep moving banners
+            uploadAnimatedBannerToCloud(appCtx, dest.absolutePath)
             return dest.absolutePath
         }
 
@@ -520,6 +521,37 @@ object ProfileCustomizationStore {
             }
         }
         return "jpg" to "image/jpeg"
+    }
+
+    /**
+     * Uploads an animated banner to cloud so uninstall + reinstall or switching devices preserves motion:
+     * 1. Tries direct `video/mp4` upload if file <= 2.6 MB.
+     * 2. Falls back to a compact Ping-Pong Animated GIF (`image/gif`) if the server only accepts `image/*`.
+     * 3. Falls back to static JPEG frame only if both animated uploads fail.
+     */
+    private fun uploadAnimatedBannerToCloud(appCtx: Context, videoPath: String) {
+        val file = File(videoPath)
+        if (!file.exists()) return
+        if (file.length() in 1L..2_600_000L) {
+            val mp4Bytes = runCatching { file.readBytes() }.getOrNull()
+            if (mp4Bytes != null && mp4Bytes.isNotEmpty()) {
+                val uploadedVideo = runCatching {
+                    LocalAuthManager.uploadBannerToCloud(appCtx, mp4Bytes, "video/mp4")
+                }.getOrDefault(false)
+                if (uploadedVideo) return
+            }
+        }
+        val gifBytes = runCatching { BannerPingPongProcessor.extractCompactPingPongGif(videoPath) }.getOrNull()
+        if (gifBytes != null && gifBytes.isNotEmpty()) {
+            val uploadedGif = runCatching {
+                LocalAuthManager.uploadBannerToCloud(appCtx, gifBytes, "image/gif")
+            }.getOrDefault(false)
+            if (uploadedGif) return
+        }
+        val thumbBytes = extractVideoPreviewFrame(videoPath)
+        if (thumbBytes != null) {
+            runCatching { LocalAuthManager.uploadBannerToCloud(appCtx, thumbBytes, "image/jpeg") }
+        }
     }
 
     private fun extractVideoPreviewFrame(videoPath: String): ByteArray? = runCatching {

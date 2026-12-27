@@ -593,6 +593,18 @@ object LocalAuthManager {
             if (bytes[0] == 'G'.code.toByte() && bytes[1] == 'I'.code.toByte() && bytes[2] == 'F'.code.toByte()) {
                 return "gif" to "image/gif"
             }
+            // MP4 / MOV / 3GP: bytes 4..7 == "ftyp"
+            if (bytes[4] == 'f'.code.toByte() && bytes[5] == 't'.code.toByte() &&
+                bytes[6] == 'y'.code.toByte() && bytes[7] == 'p'.code.toByte()
+            ) {
+                return "mp4" to "video/mp4"
+            }
+            // WebM / Matroska: 1A 45 DF A3
+            if (bytes[0] == 0x1A.toByte() && bytes[1] == 0x45.toByte() &&
+                bytes[2] == 0xDF.toByte() && bytes[3] == 0xA3.toByte()
+            ) {
+                return "webm" to "video/webm"
+            }
         }
         return "jpg" to "image/jpeg"
     }
@@ -615,7 +627,7 @@ object LocalAuthManager {
         val safeName = safeUserKey(username)
         return runCatching {
             val bytes: ByteArray? = when {
-                imageUrl.startsWith("data:image/") && imageUrl.contains(";base64,") -> {
+                (imageUrl.startsWith("data:image/") || imageUrl.startsWith("data:video/")) && imageUrl.contains(";base64,") -> {
                     val b64 = imageUrl.substringAfter(";base64,")
                     Base64.decode(b64, Base64.DEFAULT)
                 }

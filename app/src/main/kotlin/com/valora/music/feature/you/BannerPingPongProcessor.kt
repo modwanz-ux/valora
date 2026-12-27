@@ -3,14 +3,14 @@ package com.valora.music.feature.you
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Paint
-import android.graphics.Rect
+import android.media.Image
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.media.MediaMuxer
 import android.os.Build
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
@@ -18,10 +18,11 @@ import kotlin.math.roundToInt
 
 /**
  * Converts a short forward-only uploaded banner video (<= 12s) into a true hardware-encoded
- * Ping-Pong (Forward + Reverse) H.264 MP4 with exact constant frame pacing.
+ * Ping-Pong (Forward + Reverse) H.264 MP4 using `COLOR_FormatYUV420Flexible` + explicit
+ * presentation timestamps (`ptsUs`) so hardware encoders never drop frames.
  *
- * Result: identical ultra-smooth, never-ending continuous motion to the About DeveloperBanner,
- * with zero jump, zero blink, zero ghosting, and zero pause at turnaround points.
+ * Strictly validates the encoded output (duration, frame count, and midpoint frame decode)
+ * before returning — if any device codec fails, the original video stays 100% untouched.
  */
 internal object BannerPingPongProcessor {
     private val executor = Executors.newSingleThreadExecutor()
@@ -29,12 +30,12 @@ internal object BannerPingPongProcessor {
 
     fun isAlreadyPingPong(path: String?): Boolean {
         if (path.isNullOrBlank()) return false
-        return path.lowercase().endsWith("_pp.mp4")
+        return path.lowercase().endsWith("_pp2.mp4")
     }
 
     /**
-     * Schedules background conversion of [sourcePath] into a ping-pong `_pp.mp4` file.
-     * Calls [onComplete] on the worker thread with the new absolute file path if conversion succeeds.
+     * Schedules background conversion of [sourcePath] into a validated ping-pong `_pp2.mp4` file.
+     * Calls [onComplete] on the worker thread with the new absolute file path if conversion & validation succeed.
      */
     fun processAsync(
         context: Context,
@@ -66,12 +67,11 @@ internal object BannerPingPongProcessor {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
 
         val retriever = MediaMetadataRetriever()
-        val tempDir = File(appCtx.cacheDir, "valora_pp_${System.currentTimeMillis()}").apply { mkdirs() }
+        val tempDir = File(appCtx.cacheDir, "valora_pp2_${System.currentTimeMillis()}").apply { mkdirs() }
         try {
             retriever.setDataSource(srcFile.absolutePath)
             val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
                 ?: return null
-            // Only convert short banner clips (0.8s..12s) so processing stays fast (~1-3s)
             if (durationMs < 800L || durationMs > 12_000L) return null
 
             val totalFramesRaw = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT)
@@ -86,21 +86,21 @@ internal object BannerPingPongProcessor {
             val orientedH = if (rotation == 90 || rotation == 270) rawW else rawH
             if (orientedW <= 0 || orientedH <= 0) return null
 
-            // Cap resolution to 720p max side and align to 16px for 100% hardware H.264 compatibility
-            val maxSide = 720f
+            // Cap resolution to 544p max side (compact ~1.2-2.2MB for cloud sync + crisp on profile card)
+            // Aligned to 16px for 100% hardware H.264 encoder compatibility
+            val maxSide = 544f
             val scale = minOf(1f, maxSide / maxOf(orientedW, orientedH).toFloat())
             val outW = ((orientedW * scale).roundToInt() / 16 * 16).coerceAtLeast(256)
             val outH = ((orientedH * scale).roundToInt() / 16 * 16).coerceAtLeast(256)
 
-            // Cap extracted frames to 240 (~8-10s at 24-30fps) so cache & encode stay super fast
-            val maxExtractFrames = 240
+            val maxExtractFrames = 210
             val stride = if (totalFramesRaw > maxExtractFrames) {
                 (totalFramesRaw + maxExtractFrames - 1) / maxExtractFrames
             } else {
                 1
             }
 
-            // Stage 1: Single-pass hardware batch frame extraction to disk cache (minimal RAM)
+            // Stage 1: Single-pass hardware batch frame extraction to disk cache
             val frameFiles = ArrayList<File>()
             val batchSize = 8
             var cursor = 0
@@ -119,7 +119,7 @@ internal object BannerPingPongProcessor {
                         }
                         val f = File(tempDir, "f_${frameFiles.size}.jpg")
                         f.outputStream().use { out ->
-                            scaled.compress(Bitmap.CompressFormat.JPEG, 92, out)
+                            scaled.compress(Bitmap.CompressFormat.JPEG, 90, out)
                         }
                         if (scaled !== bmp) scaled.recycle()
                         frameFiles.add(f)
@@ -131,12 +131,11 @@ internal object BannerPingPongProcessor {
 
             if (frameFiles.size < 6) return null
 
-            // Compute true effective FPS from original duration & extracted frame count
             val effectiveFps = ((frameFiles.size.toDouble() * 1000.0) / durationMs.toDouble())
                 .roundToInt()
                 .coerceIn(15, 30)
 
-            // Build ping-pong sequence: 0..N-1 then N-2..1 (no duplicated turnaround frames!)
+            // Build ping-pong sequence: 0..N-1 then N-2..1 (zero pause at turnaround points)
             val sequence = ArrayList<File>(frameFiles.size * 2)
             for (i in frameFiles.indices) {
                 sequence.add(frameFiles[i])
@@ -145,24 +144,28 @@ internal object BannerPingPongProcessor {
                 sequence.add(frameFiles[i])
             }
 
-            // Stage 2: Hardware H.264 Surface encoding with exact constant frame pacing
+            // Stage 2: Hardware H.264 YUV420Flexible encoding with explicit per-frame PTS
             val parentDir = srcFile.parentFile ?: return null
-            val baseName = srcFile.nameWithoutExtension
-            val finalOut = File(parentDir, "${baseName}_pp.mp4")
-            val tmpOut = File(tempDir, "encoded_pp.mp4")
+            val cleanBase = srcFile.nameWithoutExtension
+                .removeSuffix("_pp2")
+                .removeSuffix("_pp")
+            val finalOut = File(parentDir, "${cleanBase}_pp2.mp4")
+            val tmpOut = File(tempDir, "encoded_pp2.mp4")
 
-            val encodedOk = encodeSequenceToMp4(
+            val encodedOk = encodeSequenceYuvFlexible(
                 frames = sequence,
                 outW = outW,
                 outH = outH,
                 fps = effectiveFps,
                 outputFile = tmpOut,
             )
-            if (!encodedOk || !tmpOut.exists() || tmpOut.length() <= 4096L) {
+            if (!encodedOk) return null
+
+            // Stage 3: Strict validation before replacing original video
+            if (!verifyEncodedVideo(tmpOut, minExpectedDurationMs = (durationMs * 1.35).toLong(), minFrames = frameFiles.size)) {
                 return null
             }
 
-            // Atomic move into banner directory
             tmpOut.copyTo(finalOut, overwrite = true)
             return finalOut
         } finally {
@@ -171,16 +174,38 @@ internal object BannerPingPongProcessor {
         }
     }
 
-    private fun encodeSequenceToMp4(
+    private fun verifyEncodedVideo(file: File, minExpectedDurationMs: Long, minFrames: Int): Boolean {
+        if (!file.exists() || file.length() < 4096L) return false
+        val check = MediaMetadataRetriever()
+        return try {
+            check.setDataSource(file.absolutePath)
+            val dur = check.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            if (dur < minExpectedDurationMs) return false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val fc = check.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT)?.toIntOrNull() ?: 0
+                if (fc < minFrames) return false
+            }
+            val midFrame = check.getFrameAtTime(dur * 500L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            val ok = midFrame != null
+            midFrame?.recycle()
+            ok
+        } catch (_: Throwable) {
+            false
+        } finally {
+            runCatching { check.release() }
+        }
+    }
+
+    private fun encodeSequenceYuvFlexible(
         frames: List<File>,
         outW: Int,
         outH: Int,
         fps: Int,
         outputFile: File,
     ): Boolean {
-        val bitrate = (outW * outH * 6).coerceIn(2_000_000, 6_000_000)
+        val bitrate = (outW * outH * 4).coerceIn(1_100_000, 2_200_000)
         val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, outW, outH).apply {
-            setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+            setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
             setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
             setInteger(MediaFormat.KEY_FRAME_RATE, fps)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
@@ -188,25 +213,20 @@ internal object BannerPingPongProcessor {
 
         val encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
         var muxer: MediaMuxer? = null
-        var inputSurface: android.view.Surface? = null
         var muxerStarted = false
         var trackIndex = -1
         var muxedFrames = 0L
         val frameDurationUs = 1_000_000L / fps.toLong()
         val bufferInfo = MediaCodec.BufferInfo()
-        val dstRect = Rect(0, 0, outW, outH)
-        val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+        val argbBuf = IntArray(outW * outH)
 
-        fun drainEncoder(endOfStream: Boolean) {
-            if (endOfStream) {
-                encoder.signalEndOfInputStream()
-            }
-            val timeoutUs = if (endOfStream) 10_000L else 0L
+        fun drainOutput(waitForEos: Boolean) {
+            val timeoutUs = if (waitForEos) 10_000L else 0L
             while (true) {
                 val outIdx = encoder.dequeueOutputBuffer(bufferInfo, timeoutUs)
                 when {
                     outIdx == MediaCodec.INFO_TRY_AGAIN_LATER -> {
-                        if (!endOfStream) break
+                        if (!waitForEos) break
                     }
                     outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                         if (!muxerStarted) {
@@ -226,8 +246,6 @@ internal object BannerPingPongProcessor {
                             if (!isConfig && bufferInfo.size > 0 && muxerStarted && trackIndex >= 0) {
                                 encodedBuf.position(bufferInfo.offset)
                                 encodedBuf.limit(bufferInfo.offset + bufferInfo.size)
-                                // Enforce exact constant frame pacing so playback is 100% smooth
-                                bufferInfo.presentationTimeUs = muxedFrames * frameDurationUs
                                 muxer?.writeSampleData(trackIndex, encodedBuf, bufferInfo)
                                 muxedFrames++
                             }
@@ -243,35 +261,339 @@ internal object BannerPingPongProcessor {
 
         return try {
             encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            inputSurface = encoder.createInputSurface()
             encoder.start()
 
             val opts = BitmapFactory.Options().apply {
                 inPreferredConfig = Bitmap.Config.ARGB_8888
             }
-            for (file in frames) {
-                val bmp = BitmapFactory.decodeFile(file.absolutePath, opts) ?: continue
-                val canvas = inputSurface.lockCanvas(null)
-                try {
-                    canvas.drawBitmap(bmp, null, dstRect, paint)
-                } finally {
-                    inputSurface.unlockCanvasAndPost(canvas)
+
+            var frameIdx = 0
+            while (frameIdx < frames.size) {
+                val inIdx = encoder.dequeueInputBuffer(10_000L)
+                if (inIdx >= 0) {
+                    val image = encoder.getInputImage(inIdx)
+                    val bmp = BitmapFactory.decodeFile(frames[frameIdx].absolutePath, opts)
+                    if (image != null && bmp != null) {
+                        bmp.getPixels(argbBuf, 0, outW, 0, 0, outW, outH)
+                        fillYuvImageFromArgb(image, argbBuf, outW, outH)
+                        val ptsUs = frameIdx.toLong() * frameDurationUs
+                        val byteSize = outW * outH * 3 / 2
+                        encoder.queueInputBuffer(inIdx, 0, byteSize, ptsUs, 0)
+                        bmp.recycle()
+                        frameIdx++
+                    } else {
+                        bmp?.recycle()
+                        encoder.queueInputBuffer(inIdx, 0, 0, frameIdx.toLong() * frameDurationUs, 0)
+                        frameIdx++
+                    }
                 }
-                bmp.recycle()
-                drainEncoder(endOfStream = false)
+                drainOutput(waitForEos = false)
             }
-            drainEncoder(endOfStream = true)
-            muxerStarted && muxedFrames >= frames.size / 2
+
+            // Signal EOS cleanly via input buffer flag
+            var eosQueued = false
+            for (attempt in 0 until 200) {
+                val inIdx = encoder.dequeueInputBuffer(10_000L)
+                if (inIdx >= 0) {
+                    encoder.queueInputBuffer(
+                        inIdx,
+                        0,
+                        0,
+                        frameIdx.toLong() * frameDurationUs,
+                        MediaCodec.BUFFER_FLAG_END_OF_STREAM,
+                    )
+                    eosQueued = true
+                    break
+                }
+                drainOutput(waitForEos = false)
+            }
+            if (eosQueued) {
+                drainOutput(waitForEos = true)
+            }
+            muxerStarted && muxedFrames >= (frames.size * 0.85).toLong()
         } catch (_: Throwable) {
             false
         } finally {
             runCatching { encoder.stop() }
             runCatching { encoder.release() }
-            runCatching { inputSurface?.release() }
             if (muxerStarted) {
                 runCatching { muxer?.stop() }
             }
             runCatching { muxer?.release() }
         }
+    }
+
+    /**
+     * Writes BT.601 YUV420 directly into `MediaCodec.getInputImage()` planes respecting exact
+     * vendor `rowStride` and `pixelStride` (works cleanly on NV12, I420, Qualcomm, MediaTek, Exynos).
+     */
+    private fun fillYuvImageFromArgb(image: Image, argb: IntArray, width: Int, height: Int) {
+        val yPlane = image.planes[0]
+        val uPlane = image.planes[1]
+        val vPlane = image.planes[2]
+
+        val yBuf = yPlane.buffer
+        val uBuf = uPlane.buffer
+        val vBuf = vPlane.buffer
+
+        val yRowStride = yPlane.rowStride
+        val yPixelStride = yPlane.pixelStride
+        val uRowStride = uPlane.rowStride
+        val uPixelStride = uPlane.pixelStride
+        val vRowStride = vPlane.rowStride
+        val vPixelStride = vPlane.pixelStride
+
+        for (j in 0 until height) {
+            val rowOffset = j * width
+            val yRowPos = j * yRowStride
+            val uvRow = j shr 1
+            val uRowPos = uvRow * uRowStride
+            val vRowPos = uvRow * vRowStride
+
+            for (i in 0 until width) {
+                val px = argb[rowOffset + i]
+                val r = (px ushr 16) and 0xFF
+                val g = (px ushr 8) and 0xFF
+                val b = px and 0xFF
+
+                val y = (((66 * r + 129 * g + 25 * b + 128) shr 8) + 16).coerceIn(0, 255)
+                yBuf.put(yRowPos + i * yPixelStride, y.toByte())
+
+                if ((j and 1) == 0 && (i and 1) == 0) {
+                    val u = (((-38 * r - 74 * g + 112 * b + 128) shr 8) + 128).coerceIn(0, 255)
+                    val v = (((112 * r - 94 * g - 18 * b + 128) shr 8) + 128).coerceIn(0, 255)
+                    val uvCol = i shr 1
+                    uBuf.put(uRowPos + uvCol * uPixelStride, u.toByte())
+                    vBuf.put(vRowPos + uvCol * vPixelStride, v.toByte())
+                }
+            }
+        }
+    }
+
+    /**
+     * Generates a compact, universally accepted Ping-Pong Animated GIF (<= 2.2 MB) from a video file
+     * as a cloud-sync fallback when the backend rejects `video/mp4` uploads.
+     */
+    fun extractCompactPingPongGif(videoPath: String): ByteArray? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(videoPath)
+            val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: return null
+            val rawW = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: return null
+            val rawH = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: return null
+            val rot = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+            val oW = if (rot == 90 || rot == 270) rawH else rawW
+            val oH = if (rot == 90 || rot == 270) rawW else rawH
+            if (oW <= 0 || oH <= 0 || durationMs < 400L) return null
+
+            val maxSide = 260f
+            val scale = minOf(1f, maxSide / maxOf(oW, oH).toFloat())
+            val w = (oW * scale).roundToInt().coerceAtLeast(64)
+            val h = (oH * scale).roundToInt().coerceAtLeast(64)
+
+            val sampleCount = 16
+            val stepUs = (durationMs * 1000L) / sampleCount
+            val bitmaps = ArrayList<Bitmap>(sampleCount)
+            for (i in 0 until sampleCount) {
+                val raw = retriever.getFrameAtTime(i * stepUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: continue
+                val scaled = Bitmap.createScaledBitmap(raw, w, h, true)
+                if (scaled !== raw) raw.recycle()
+                bitmaps.add(scaled)
+            }
+            if (bitmaps.size < 4) {
+                bitmaps.forEach { it.recycle() }
+                return null
+            }
+
+            // If source is not already ping-pong, append reverse frames
+            val seq = ArrayList<Bitmap>(bitmaps.size * 2)
+            seq.addAll(bitmaps)
+            if (!isAlreadyPingPong(videoPath)) {
+                for (i in (bitmaps.size - 2) downTo 1) {
+                    seq.add(bitmaps[i])
+                }
+            }
+            val delayCs = ((durationMs / bitmaps.size).coerceIn(60L, 140L) / 10L).toInt().coerceAtLeast(6)
+            val gifBytes = encodeGif89a(seq, w, h, delayCs)
+            bitmaps.forEach { it.recycle() }
+            gifBytes.takeIf { it.isNotEmpty() && it.size <= 2_600_000 }
+        } catch (_: Throwable) {
+            null
+        } finally {
+            runCatching { retriever.release() }
+        }
+    }
+
+    /** Minimal, fast GIF89a infinite-loop encoder using a 216-color web-safe + 40-gray 256-entry palette. */
+    private fun encodeGif89a(frames: List<Bitmap>, w: Int, h: Int, delayCs: Int): ByteArray {
+        val out = ByteArrayOutputStream(256 * 1024)
+        // Header
+        out.write("GIF89a".toByteArray(Charsets.US_ASCII))
+        // Logical Screen Descriptor
+        writeShortLE(out, w)
+        writeShortLE(out, h)
+        out.write(0xF7) // Global Color Table Flag=1, ColorRes=7, Sort=0, Size=7 (256 colors)
+        out.write(0)    // Background Color Index
+        out.write(0)    // Pixel Aspect Ratio
+
+        // Global Color Table: 6x6x6 RGB cube (216) + 40 grayscale ramp = 256 colors
+        for (r in 0..5) {
+            for (g in 0..5) {
+                for (b in 0..5) {
+                    out.write(r * 51)
+                    out.write(g * 51)
+                    out.write(b * 51)
+                }
+            }
+        }
+        for (i in 0 until 40) {
+            val v = (i * 255 / 39).coerceIn(0, 255)
+            out.write(v)
+            out.write(v)
+            out.write(v)
+        }
+
+        // NETSCAPE2.0 Infinite Loop Application Extension
+        out.write(byteArrayOf(
+            0x21, 0xFF.toByte(), 0x0B,
+            'N'.code.toByte(), 'E'.code.toByte(), 'T'.code.toByte(), 'S'.code.toByte(),
+            'C'.code.toByte(), 'A'.code.toByte(), 'P'.code.toByte(), 'E'.code.toByte(),
+            '2'.code.toByte(), '.'.code.toByte(), '0'.code.toByte(),
+            0x03, 0x01, 0x00, 0x00, 0x00,
+        ))
+
+        val pixels = IntArray(w * h)
+        val indices = ByteArray(w * h)
+        for (bmp in frames) {
+            bmp.getPixels(pixels, 0, w, 0, 0, w, h)
+            for (k in pixels.indices) {
+                val p = pixels[k]
+                val r = (p ushr 16) and 0xFF
+                val g = (p ushr 8) and 0xFF
+                val b = p and 0xFF
+                val ri = (r * 5 + 127) / 255
+                val gi = (g * 5 + 127) / 255
+                val bi = (b * 5 + 127) / 255
+                indices[k] = (ri * 36 + gi * 6 + bi).toByte()
+            }
+            // Graphic Control Extension
+            out.write(0x21)
+            out.write(0xF9)
+            out.write(0x04)
+            out.write(0x00)
+            writeShortLE(out, delayCs)
+            out.write(0x00)
+            out.write(0x00)
+            // Image Descriptor
+            out.write(0x2C)
+            writeShortLE(out, 0)
+            writeShortLE(out, 0)
+            writeShortLE(out, w)
+            writeShortLE(out, h)
+            out.write(0x00)
+            // LZW Image Data (minCodeSize = 8)
+            writeLzwData(out, indices)
+        }
+        out.write(0x3B) // Trailer
+        return out.toByteArray()
+    }
+
+    private fun writeShortLE(out: ByteArrayOutputStream, v: Int) {
+        out.write(v and 0xFF)
+        out.write((v ushr 8) and 0xFF)
+    }
+
+    /** Standard variable-width GIF LZW compressor (minCodeSize = 8, clear=256, eoi=257). */
+    private fun writeLzwData(out: ByteArrayOutputStream, data: ByteArray) {
+        val minCodeSize = 8
+        out.write(minCodeSize)
+        val clearCode = 1 shl minCodeSize
+        val eoiCode = clearCode + 1
+
+        val subBlock = ByteArray(255)
+        var subLen = 0
+        var bitBuf = 0
+        var bitCount = 0
+
+        fun flushSubBlock() {
+            if (subLen > 0) {
+                out.write(subLen)
+                out.write(subBlock, 0, subLen)
+                subLen = 0
+            }
+        }
+
+        fun emitCode(code: Int, codeSize: Int) {
+            bitBuf = bitBuf or (code shl bitCount)
+            bitCount += codeSize
+            while (bitCount >= 8) {
+                subBlock[subLen++] = (bitBuf and 0xFF).toByte()
+                bitBuf = bitBuf ushr 8
+                bitCount -= 8
+                if (subLen == 255) flushSubBlock()
+            }
+        }
+
+        val tableSize = 4096
+        val hashSize = 8192
+        val hashKeys = IntArray(hashSize) { -1 }
+        val hashVals = IntArray(hashSize)
+
+        var nextCode = eoiCode + 1
+        var codeSize = minCodeSize + 1
+        var maxCode = (1 shl codeSize) - 1
+
+        fun resetTable() {
+            hashKeys.fill(-1)
+            nextCode = eoiCode + 1
+            codeSize = minCodeSize + 1
+            maxCode = (1 shl codeSize) - 1
+        }
+
+        emitCode(clearCode, codeSize)
+        if (data.isEmpty()) {
+            emitCode(eoiCode, codeSize)
+        } else {
+            var prefix = data[0].toInt() and 0xFF
+            for (i in 1 until data.size) {
+                val c = data[i].toInt() and 0xFF
+                val key = (prefix shl 8) or c
+                var slot = ((key * 2654435761L).toInt() ushr 19) and (hashSize - 1)
+                var found = -1
+                while (hashKeys[slot] != -1) {
+                    if (hashKeys[slot] == key) {
+                        found = hashVals[slot]
+                        break
+                    }
+                    slot = (slot + 1) and (hashSize - 1)
+                }
+                if (found != -1) {
+                    prefix = found
+                } else {
+                    emitCode(prefix, codeSize)
+                    if (nextCode < tableSize) {
+                        hashKeys[slot] = key
+                        hashVals[slot] = nextCode++
+                        if (nextCode > maxCode + 1 && codeSize < 12) {
+                            codeSize++
+                            maxCode = (1 shl codeSize) - 1
+                        }
+                    } else {
+                        emitCode(clearCode, codeSize)
+                        resetTable()
+                    }
+                    prefix = c
+                }
+            }
+            emitCode(prefix, codeSize)
+            emitCode(eoiCode, codeSize)
+        }
+
+        if (bitCount > 0) {
+            subBlock[subLen++] = (bitBuf and 0xFF).toByte()
+        }
+        flushSubBlock()
+        out.write(0x00) // Block Terminator
     }
 }
