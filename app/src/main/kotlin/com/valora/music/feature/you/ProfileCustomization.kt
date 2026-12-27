@@ -223,6 +223,31 @@ object ProfileCustomizationStore {
         return kind == BannerMediaKind.VIDEO || kind == BannerMediaKind.GIF
     }
 
+    /**
+     * Automatically converts a raw forward-only video banner into a true Ping-Pong (Forward + Reverse)
+     * seamless loop MP4 in the background, then atomically swaps it in so motion is 100% continuous.
+     */
+    fun upgradeBannerToPingPongIfNeeded(context: Context, sourcePath: String?) {
+        if (sourcePath.isNullOrBlank()) return
+        if (BannerPingPongProcessor.isAlreadyPingPong(sourcePath)) return
+        if (detectFileMediaKind(sourcePath) != BannerMediaKind.VIDEO) return
+        val appCtx = context.applicationContext
+        BannerPingPongProcessor.processAsync(appCtx, sourcePath) { newPingPongPath ->
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                // Only swap if this source video is still the active banner
+                if (state.bannerPath == sourcePath && File(newPingPongPath).exists()) {
+                    val key = currentUserKey()
+                    val next = state.copy(bannerPath = newPingPongPath)
+                    state = next
+                    persistToPrefs(appCtx, key, next)
+                    if (sourcePath != newPingPongPath) {
+                        runCatching { File(sourcePath).delete() }
+                    }
+                }
+            }
+        }
+    }
+
     fun clearActiveInMemory() {
         loadedUserKey = null
         state = ProfileCustomizationState()
@@ -420,6 +445,8 @@ object ProfileCustomizationStore {
             if (prevBanner != null && prevBanner != dest.absolutePath) {
                 runCatching { File(prevBanner).delete() }
             }
+            // Kick off background Ping-Pong (Forward + Reverse) seamless loop encoding immediately
+            upgradeBannerToPingPongIfNeeded(appCtx, dest.absolutePath)
             // Upload a preview frame to cloud asynchronously for remote viewers (local video is never overwritten)
             val thumbBytes = extractVideoPreviewFrame(dest.absolutePath)
             if (thumbBytes != null) {

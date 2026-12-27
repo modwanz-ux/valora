@@ -23,7 +23,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -49,8 +48,6 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.atomic.AtomicLong
@@ -66,7 +63,6 @@ enum class BannerMediaKind {
  */
 internal fun detectMediaKindFromHeader(header: ByteArray, size: Int): BannerMediaKind? {
     if (size >= 6) {
-        // GIF87a or GIF89a
         if (header[0] == 'G'.code.toByte() && header[1] == 'I'.code.toByte() && header[2] == 'F'.code.toByte() &&
             header[3] == '8'.code.toByte() && (header[4] == '7'.code.toByte() || header[4] == '9'.code.toByte()) &&
             header[5] == 'a'.code.toByte()
@@ -75,32 +71,27 @@ internal fun detectMediaKindFromHeader(header: ByteArray, size: Int): BannerMedi
         }
     }
     if (size >= 12) {
-        // ISO Base Media (MP4 / MOV / 3GP / M4V): bytes 4..7 == "ftyp"
         if (header[4] == 'f'.code.toByte() && header[5] == 't'.code.toByte() &&
             header[6] == 'y'.code.toByte() && header[7] == 'p'.code.toByte()
         ) {
             return BannerMediaKind.VIDEO
         }
-        // WebM / Matroska (EBML): 0x1A 0x45 0xDF 0xA3
         if (header[0] == 0x1A.toByte() && header[1] == 0x45.toByte() &&
             header[2] == 0xDF.toByte() && header[3] == 0xA3.toByte()
         ) {
             return BannerMediaKind.VIDEO
         }
-        // AVI: RIFF....AVI
         if (header[0] == 'R'.code.toByte() && header[1] == 'I'.code.toByte() &&
             header[2] == 'F'.code.toByte() && header[3] == 'F'.code.toByte() &&
             header[8] == 'A'.code.toByte() && header[9] == 'V'.code.toByte() && header[10] == 'I'.code.toByte()
         ) {
             return BannerMediaKind.VIDEO
         }
-        // PNG: 89 50 4E 47
         if (header[0] == 0x89.toByte() && header[1] == 0x50.toByte() &&
             header[2] == 0x4E.toByte() && header[3] == 0x47.toByte()
         ) {
             return BannerMediaKind.STATIC_IMAGE
         }
-        // WebP: RIFF....WEBP
         if (header[0] == 'R'.code.toByte() && header[1] == 'I'.code.toByte() &&
             header[2] == 'F'.code.toByte() && header[3] == 'F'.code.toByte() &&
             header[8] == 'W'.code.toByte() && header[9] == 'E'.code.toByte() &&
@@ -108,7 +99,6 @@ internal fun detectMediaKindFromHeader(header: ByteArray, size: Int): BannerMedi
         ) {
             return BannerMediaKind.STATIC_IMAGE
         }
-        // JPEG: FF D8 FF
         if (header[0] == 0xFF.toByte() && header[1] == 0xD8.toByte() && header[2] == 0xFF.toByte()) {
             return BannerMediaKind.STATIC_IMAGE
         }
@@ -116,9 +106,6 @@ internal fun detectMediaKindFromHeader(header: ByteArray, size: Int): BannerMedi
     return null
 }
 
-/**
- * Reliable auto-detection for a picked content Uri: inspects MIME, magic bytes, and display name.
- */
 internal fun detectBannerMediaKind(context: Context, uri: Uri): BannerMediaKind {
     val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull()?.lowercase().orEmpty()
     if (mime.startsWith("video/")) return BannerMediaKind.VIDEO
@@ -175,11 +162,6 @@ internal fun isGifBannerPath(path: String?): Boolean {
     return path.lowercase().endsWith(".gif")
 }
 
-/**
- * Coordinates active video/GIF banners across screens & dialogs so that when an overlay/dialog
- * opens on top of the profile page, the occluded banner pauses immediately — preventing duplicate
- * hardware video decoding and keeping scrolling/rendering ultra-smooth.
- */
 internal object BannerPlaybackCoordinator {
     private val seq = AtomicLong(0L)
     private val stack = mutableStateListOf<Long>()
@@ -199,8 +181,9 @@ internal object BannerPlaybackCoordinator {
 
 /**
  * Renders a full-bleed profile banner supporting:
- * - Local Video (MP4/WebM/MKV/MOV/3GP): hardware-accelerated Media3 ExoPlayer with audio disabled
- *   (never takes audio focus), instant thumbnail fallback, smooth seamless looping & seam crossfade.
+ * - Local Video (MP4/WebM/MKV/MOV/3GP): hardware-accelerated Media3 ExoPlayer with audio disabled,
+ *   automatic on-device Ping-Pong (Forward+Reverse) seamless loop upgrade, synchronous centerCrop
+ *   before first frame reveal (zero stretch/resize jump, zero ghosting, zero black screen).
  * - Local Animated GIF: native ImageDecoder + AnimatedImageDrawable on API 28+ with lifecycle & visibility pause/resume.
  * - Local Static Image (JPG/PNG/WebP) & Remote Image/GIF: Coil AsyncImage with ContentScale.Crop.
  * - Fallback Brush when no banner is set.
@@ -337,9 +320,14 @@ private fun SeamlessLoopingVideoBanner(
     var videoWidth by remember(filePath) { mutableIntStateOf(0) }
     var videoHeight by remember(filePath) { mutableIntStateOf(0) }
     var firstFrameBitmap by remember(filePath) { mutableStateOf<ImageBitmap?>(null) }
-    var seamOverlayAlpha by remember(filePath) { mutableFloatStateOf(0f) }
+    val textureViewHolder = remember(filePath) { arrayOfNulls<TextureView>(1) }
 
-    // Extract first frame on IO thread for instant zero-black-screen fallback & seamless loop-seam smoothing
+    // Automatically upgrade any raw non-ping-pong video banner into a seamless Ping-Pong MP4 in the background
+    LaunchedEffect(filePath) {
+        ProfileCustomizationStore.upgradeBannerToPingPongIfNeeded(context, filePath)
+    }
+
+    // Extract first frame on IO thread for instant zero-black-screen fallback while ExoPlayer prepares
     LaunchedEffect(filePath) {
         firstFrameBitmap = withContext(Dispatchers.IO) {
             extractFirstFrameImageBitmap(filePath)
@@ -349,10 +337,10 @@ private fun SeamlessLoopingVideoBanner(
     val player = remember(filePath) {
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
-                /* minBufferMs = */ 1_500,
-                /* maxBufferMs = */ 8_000,
-                /* bufferForPlaybackMs = */ 150,
-                /* bufferForPlaybackAfterRebufferMs = */ 300,
+                /* minBufferMs = */ 2_000,
+                /* maxBufferMs = */ 12_000,
+                /* bufferForPlaybackMs = */ 120,
+                /* bufferForPlaybackAfterRebufferMs = */ 250,
             )
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
@@ -361,7 +349,6 @@ private fun SeamlessLoopingVideoBanner(
             .setLoadControl(loadControl)
             .build()
             .apply {
-                // Disable audio track decoding completely so video never takes audio focus or interrupts music
                 trackSelectionParameters = trackSelectionParameters
                     .buildUpon()
                     .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
@@ -381,10 +368,19 @@ private fun SeamlessLoopingVideoBanner(
                 if (videoSize.width > 0 && videoSize.height > 0) {
                     videoWidth = videoSize.width
                     videoHeight = videoSize.height
+                    // Apply center-crop transform synchronously before frame reveal to eliminate resize jump
+                    textureViewHolder[0]?.let { tv ->
+                        centerCropTexture(tv, videoSize.width, videoSize.height)
+                    }
                 }
             }
 
             override fun onRenderedFirstFrame() {
+                textureViewHolder[0]?.let { tv ->
+                    if (videoWidth > 0 && videoHeight > 0) {
+                        centerCropTexture(tv, videoWidth, videoHeight)
+                    }
+                }
                 firstFrameRendered = true
             }
         }
@@ -402,6 +398,7 @@ private fun SeamlessLoopingVideoBanner(
         onDispose {
             lifecycle.removeObserver(obs)
             player.removeListener(listener)
+            textureViewHolder[0] = null
             runCatching {
                 player.clearVideoSurface()
                 player.release()
@@ -423,39 +420,15 @@ private fun SeamlessLoopingVideoBanner(
         }
     }
 
-    // Subtle loop-seam smoothing: for videos >= 1.5s, softly bridge the final 180ms into frame 0
-    // so non-looping source clips transition smoothly without a harsh snap or blink.
-    LaunchedEffect(player, shouldPlay, firstFrameRendered, firstFrameBitmap) {
-        if (!shouldPlay || !firstFrameRendered || firstFrameBitmap == null) {
-            seamOverlayAlpha = 0f
-            return@LaunchedEffect
-        }
-        while (isActive) {
-            val dur = player.duration
-            if (dur > 1_500L) {
-                val pos = player.currentPosition
-                val remaining = dur - pos
-                seamOverlayAlpha = when {
-                    remaining in 0L..180L -> ((180L - remaining) / 180f).coerceIn(0f, 1f) * 0.48f
-                    pos in 0L..140L -> ((140L - pos) / 140f).coerceIn(0f, 1f) * 0.48f
-                    else -> 0f
-                }
-                delay(if (remaining < 450L || pos < 250L) 16L else 120L)
-            } else {
-                seamOverlayAlpha = 0f
-                delay(300L)
-            }
-        }
-    }
-
+    val readyToShow = firstFrameRendered && videoWidth > 0 && videoHeight > 0
     val videoAlpha by animateFloatAsState(
-        targetValue = if (firstFrameRendered) 1f else 0f,
-        animationSpec = tween(durationMillis = 160),
+        targetValue = if (readyToShow) 1f else 0f,
+        animationSpec = tween(durationMillis = 140),
         label = "bannerVideoFadeIn",
     )
 
     Box(modifier) {
-        // Fallback layer: gradient + first-frame thumbnail while ExoPlayer prepares (zero black screen)
+        // Crisp first-frame fallback while ExoPlayer prepares (zero black screen)
         val thumb = firstFrameBitmap
         if (thumb != null) {
             Image(
@@ -468,11 +441,12 @@ private fun SeamlessLoopingVideoBanner(
             Box(Modifier.fillMaxSize().background(fallbackBrush))
         }
 
-        // Live hardware-accelerated Media3 ExoPlayer surface
+        // Pure hardware-accelerated Media3 ExoPlayer surface (zero ghosting, zero polling overhead)
         AndroidView(
             factory = { ctx ->
                 TextureView(ctx).apply {
                     isOpaque = false
+                    textureViewHolder[0] = this
                     addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
                         val tv = v as TextureView
                         if (videoWidth > 0 && videoHeight > 0) {
@@ -482,6 +456,7 @@ private fun SeamlessLoopingVideoBanner(
                 }
             },
             update = { tv ->
+                textureViewHolder[0] = tv
                 if (tv.tag !== player) {
                     tv.tag = player
                     player.setVideoTextureView(tv)
@@ -494,18 +469,6 @@ private fun SeamlessLoopingVideoBanner(
                 .fillMaxSize()
                 .graphicsLayer { alpha = videoAlpha },
         )
-
-        // Subtle seam bridge layer at exact loop wrap point
-        if (thumb != null && seamOverlayAlpha > 0.01f) {
-            Image(
-                bitmap = thumb,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { alpha = seamOverlayAlpha },
-            )
-        }
     }
 }
 
