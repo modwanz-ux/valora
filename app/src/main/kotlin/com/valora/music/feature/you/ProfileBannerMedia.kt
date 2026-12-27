@@ -253,13 +253,14 @@ private fun AnimatedGifBannerView(filePath: String, modifier: Modifier) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val token = remember(filePath) { BannerPlaybackCoordinator.acquire() }
     val isTopmost = BannerPlaybackCoordinator.isTopmost(token)
-    var resumed by remember { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+    var resumed by remember { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
 
     DisposableEffect(filePath, lifecycle) {
+        resumed = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
         val obs = LifecycleEventObserver { _, e ->
             when (e) {
-                Lifecycle.Event.ON_RESUME -> resumed = true
-                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> resumed = false
+                Lifecycle.Event.ON_START, Lifecycle.Event.ON_RESUME -> resumed = true
+                Lifecycle.Event.ON_STOP -> resumed = false
                 else -> {}
             }
         }
@@ -338,7 +339,7 @@ private fun SeamlessLoopingVideoBanner(
     val token = remember(filePath) { BannerPlaybackCoordinator.acquire() }
     val isTopmost = BannerPlaybackCoordinator.isTopmost(token)
 
-    var resumed by remember { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+    var resumed by remember { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
     var firstFrameRendered by remember(filePath) { mutableStateOf(false) }
     var videoWidth by remember(filePath) { mutableIntStateOf(0) }
     var videoHeight by remember(filePath) { mutableIntStateOf(0) }
@@ -435,10 +436,11 @@ private fun SeamlessLoopingVideoBanner(
         }
         player.addListener(listener)
 
+        resumed = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
         val obs = LifecycleEventObserver { _, e ->
             when (e) {
-                Lifecycle.Event.ON_RESUME -> resumed = true
-                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> resumed = false
+                Lifecycle.Event.ON_START, Lifecycle.Event.ON_RESUME -> resumed = true
+                Lifecycle.Event.ON_STOP -> resumed = false
                 else -> {}
             }
         }

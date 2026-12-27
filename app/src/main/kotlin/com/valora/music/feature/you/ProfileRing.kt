@@ -191,13 +191,14 @@ fun ProfileRing(
 ) {
     val spec = ProfileRingCatalog.resolve(ringId)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var isResumed by remember { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+    var isActive by remember { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
     if (animate) {
         DisposableEffect(lifecycle) {
+            isActive = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
             val obs = LifecycleEventObserver { _, e ->
                 when (e) {
-                    Lifecycle.Event.ON_RESUME -> isResumed = true
-                    Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> isResumed = false
+                    Lifecycle.Event.ON_START, Lifecycle.Event.ON_RESUME -> isActive = true
+                    Lifecycle.Event.ON_STOP -> isActive = false
                     else -> {}
                 }
             }
@@ -206,7 +207,7 @@ fun ProfileRing(
         }
     }
 
-    val phase: Float = if (animate && isResumed) {
+    val phase: Float = if (animate && isActive) {
         val transition = rememberInfiniteTransition(label = "valora_ring_${spec.id}")
         val value by transition.animateFloat(
             initialValue = 0f,

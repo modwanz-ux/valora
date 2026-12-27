@@ -273,7 +273,7 @@ internal fun UserSearchScreen(scope: ScreenScope) {
                                     .padding(horizontal = 14.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                ProfileRing(ringId = ownerRingId, size = 48.dp, animate = false) {
+                                ProfileRing(ringId = ownerRingId, size = 48.dp, animate = true) {
                                     RemoteImageOrInitial(
                                         imageUrl = item.avatarUrl,
                                         localPath = if (isSelf) activeUser?.avatarPath else null,

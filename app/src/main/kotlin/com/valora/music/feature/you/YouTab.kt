@@ -115,6 +115,29 @@ internal fun YouTab(scope: ScreenScope) {
         if (uri != null) pendingAvatarUri = uri
     }
 
+    val vaultPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        uiScope.launch {
+            val (bannerOk, avatarOk) = withContext(Dispatchers.IO) {
+                LocalAuthManager.restoreLocalMediaFromVault(ctx)
+            }
+            val msg = when {
+                bannerOk && avatarOk -> "Sampul video & foto profil dipulihkan"
+                bannerOk -> "Sampul video berhasil dipulihkan"
+                avatarOk -> "Foto profil transparan berhasil dipulihkan"
+                else -> "Belum ada cadangan media lokal di Movies/VALORA"
+            }
+            Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    LaunchedEffect(user?.username) {
+        if (user != null && ProfileMediaVault.hasMediaReadPermission(ctx)) {
+            withContext(Dispatchers.IO) {
+                LocalAuthManager.restoreLocalMediaFromVault(ctx)
+            }
+        }
+    }
+
     val bannerPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             uiScope.launch {
@@ -487,8 +510,32 @@ internal fun YouTab(scope: ScreenScope) {
                         AccountActionRow(
                             icon = AuIcons.Image,
                             title = "Ganti banner profil",
-                            subtitle = "Foto lebar di puncak profilmu",
+                            subtitle = "Foto, GIF, atau video bergerak di puncak profilmu",
                             onClick = { bannerPicker.launch(arrayOf("image/*", "video/*")) },
+                        )
+                        HorizontalDivider(color = borderCol, modifier = Modifier.padding(horizontal = 16.dp))
+                        AccountActionRow(
+                            icon = AuIcons.Sync,
+                            title = "Pulihkan sampul & media profil",
+                            subtitle = "Ambil ulang video sampul & foto transparan dari penyimpanan perangkat",
+                            onClick = {
+                                if (ProfileMediaVault.hasMediaReadPermission(ctx)) {
+                                    uiScope.launch {
+                                        val (bannerOk, avatarOk) = withContext(Dispatchers.IO) {
+                                            LocalAuthManager.restoreLocalMediaFromVault(ctx)
+                                        }
+                                        val msg = when {
+                                            bannerOk && avatarOk -> "Sampul video & foto profil dipulihkan"
+                                            bannerOk -> "Sampul video berhasil dipulihkan"
+                                            avatarOk -> "Foto profil transparan berhasil dipulihkan"
+                                            else -> "Media profil sudah aktif atau belum ada cadangan lokal"
+                                        }
+                                        Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+                                    }
+                                } else {
+                                    vaultPermLauncher.launch(ProfileMediaVault.requiredReadPermissions())
+                                }
+                            },
                         )
                         HorizontalDivider(color = borderCol, modifier = Modifier.padding(horizontal = 16.dp))
                         AccountActionRow(

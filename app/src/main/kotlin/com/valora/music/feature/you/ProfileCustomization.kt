@@ -210,6 +210,7 @@ object ProfileCustomizationStore {
             .edit()
             .putString("independent_ring_id", resolved)
             .apply()
+        ProfileMediaVault.saveMetadataManifest(appCtx, LocalAuthManager.currentUser?.username, ringId = resolved)
         update(appCtx, syncCloud = true) { cur -> cur.copy(ringId = resolved) }
     }
 
@@ -222,6 +223,25 @@ object ProfileCustomizationStore {
             ?: return false
         val kind = detectFileMediaKind(existing)
         return kind == BannerMediaKind.VIDEO || kind == BannerMediaKind.GIF
+    }
+
+    /**
+     * Checks the persistent MediaStore vault (`Movies/VALORA` & `Pictures/VALORA`) and automatically
+     * restores the original Video or Animated GIF banner if local storage is missing or only holds a static JPEG.
+     */
+    fun restoreBannerFromVaultIfNeeded(context: Context, username: String?): Boolean {
+        val appCtx = context.applicationContext
+        if (hasLocalAnimatedBanner(appCtx, username)) return false
+        val restored = ProfileMediaVault.restoreAnimatedBannerFromVault(appCtx, username) ?: return false
+        val key = userKeyFor(username)
+        val prefs = appCtx.getSharedPreferences("$PREF_PREFIX$key", Context.MODE_PRIVATE)
+        prefs.edit().putString("banner_path", restored).apply()
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            if (loadedUserKey == key || currentUserKey() == key) {
+                state = state.copy(bannerPath = restored)
+            }
+        }
+        return true
     }
 
     /**
@@ -453,13 +473,20 @@ object ProfileCustomizationStore {
             }
 
             val savedPath = dest.absolutePath
-            // Serialize Ping-Pong conversion + animated cloud sync on a single worker (no file race)
+            val ownerUsername = LocalAuthManager.currentUser?.username
+            // Serialize persistent vault backup + Ping-Pong conversion + animated cloud sync on a single worker
             bannerPipelineExecutor.execute {
+                runCatching {
+                    ProfileMediaVault.backupBannerToVault(appCtx, ownerUsername, File(savedPath), BannerMediaKind.VIDEO)
+                }
                 val pingPongPath = runCatching {
                     BannerPingPongProcessor.buildPingPongMp4Sync(appCtx, savedPath)
                 }.getOrNull()
 
                 val finalUploadPath = if (pingPongPath != null && File(pingPongPath).exists()) {
+                    runCatching {
+                        ProfileMediaVault.backupBannerToVault(appCtx, ownerUsername, File(pingPongPath), BannerMediaKind.VIDEO)
+                    }
                     android.os.Handler(android.os.Looper.getMainLooper()).post {
                         if (state.bannerPath == savedPath && File(pingPongPath).exists()) {
                             val activeKey = currentUserKey()
@@ -495,7 +522,11 @@ object ProfileCustomizationStore {
             if (prevBanner != null && prevBanner != dest.absolutePath) {
                 runCatching { File(prevBanner).delete() }
             }
+            val ownerUsername = LocalAuthManager.currentUser?.username
             bannerPipelineExecutor.execute {
+                runCatching {
+                    ProfileMediaVault.backupBannerToVault(appCtx, ownerUsername, dest, BannerMediaKind.GIF)
+                }
                 val uploadedRaw = if (raw.size <= 3 * 1024 * 1024) {
                     runCatching { LocalAuthManager.uploadBannerToCloud(appCtx, raw, "image/gif") }.getOrDefault(false)
                 } else {
@@ -634,9 +665,11 @@ object ProfileCustomizationStore {
     fun removeBanner(context: Context) {
         init(context)
         val appCtx = context.applicationContext
+        val ownerUsername = LocalAuthManager.currentUser?.username
         state.bannerPath?.let { old -> runCatching { File(old).delete() } }
         update(appCtx, syncCloud = false) { it.copy(bannerPath = null) }
         bannerPipelineExecutor.execute {
+            runCatching { ProfileMediaVault.removeBannerFromVault(appCtx, ownerUsername) }
             runCatching { LocalAuthManager.uploadBannerToCloud(appCtx, null) }
         }
     }

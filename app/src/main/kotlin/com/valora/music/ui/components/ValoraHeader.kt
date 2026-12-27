@@ -196,7 +196,7 @@ fun ValoraBrandHeader(
         ProfileRing(
             ringId = ringId,
             size = 40.dp,
-            animate = false,
+            animate = true,
             modifier = Modifier.clickable(profileInteractions, null) { showProfileMenu = true },
         ) {
             if (headerAvatarFile != null) {

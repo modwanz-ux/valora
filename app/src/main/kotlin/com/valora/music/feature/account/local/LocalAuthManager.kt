@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.valora.music.feature.appearance.AppBackgroundStore
 import com.valora.music.feature.you.ProfileCustomizationStore
+import com.valora.music.feature.you.ProfileMediaVault
 import com.valora.music.feature.you.ProfileRingCatalog
 import com.valora.music.playback.PlaybackService
 import org.json.JSONArray
@@ -274,6 +275,7 @@ object LocalAuthManager {
         }
 
         saveIndependentAvatarPath(appCtx, active.username, dest.absolutePath)
+        runCatching { ProfileMediaVault.backupAvatarToVault(appCtx, active.username, dest, ext, mimeType) }
         val updated = active.copy(avatarPath = dest.absolutePath)
         currentUser = updated
         val prefs = appCtx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
@@ -298,6 +300,7 @@ object LocalAuthManager {
         val appCtx = context.applicationContext
         active.avatarPath?.let { old -> runCatching { File(old).delete() } }
         saveIndependentAvatarPath(appCtx, active.username, null)
+        runCatching { ProfileMediaVault.removeAvatarFromVault(appCtx, active.username) }
         val updated = active.copy(avatarPath = null)
         currentUser = updated
         val prefs = appCtx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
@@ -402,6 +405,35 @@ object LocalAuthManager {
         return PublicProfileResult(null, msg)
     }
 
+    /**
+     * Manually or automatically restores the current user's original Video/GIF banner and lossless
+     * transparent PNG/WebP avatar from persistent MediaStore vault (`Movies/VALORA` & `Pictures/VALORA`).
+     * Returns Pair(bannerRestored, avatarRestored).
+     */
+    fun restoreLocalMediaFromVault(context: Context): Pair<Boolean, Boolean> {
+        val active = currentUser ?: return (false to false)
+        val appCtx = context.applicationContext
+        val bannerRestored = ProfileCustomizationStore.restoreBannerFromVaultIfNeeded(appCtx, active.username)
+        var avatarRestored = false
+        val curAvatar = active.avatarPath
+        val curIsLossless = curAvatar != null && File(curAvatar).exists() &&
+            (curAvatar.lowercase().endsWith(".png") || curAvatar.lowercase().endsWith(".webp"))
+        if (!curIsLossless) {
+            val restoredAvatar = ProfileMediaVault.restoreAvatarFromVault(appCtx, active.username)
+            if (restoredAvatar != null) {
+                saveIndependentAvatarPath(appCtx, active.username, restoredAvatar)
+                val updated = active.copy(avatarPath = restoredAvatar)
+                val prefs = appCtx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+                saveCachedUser(prefs, updated)
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    currentUser = updated
+                }
+                avatarRestored = true
+            }
+        }
+        return bannerRestored to avatarRestored
+    }
+
     fun syncNow(context: Context): Boolean {
         val appCtx = context.applicationContext
         val token = getSavedToken(appCtx)
@@ -498,8 +530,16 @@ object LocalAuthManager {
                 ?.avatarPath
                 ?.takeIf { it.isNotBlank() && File(it).exists() }
         val recentLocalAvatarChange = (System.currentTimeMillis() - lastLocalAvatarChangeMs.get()) < 60_000L
+        val vaultAvatar = if (existingLocalAvatar == null) {
+            ProfileMediaVault.restoreAvatarFromVault(appCtx, username)?.also {
+                saveIndependentAvatarPath(appCtx, username, it)
+            }
+        } else {
+            null
+        }
         val avatarPath = when {
             existingLocalAvatar != null -> existingLocalAvatar
+            vaultAvatar != null -> vaultAvatar
             !downloadAvatarIfMissing || recentLocalAvatarChange -> existingLocalAvatar
             else -> materializeImage(appCtx, "valora_avatars", "avatar", username, avatarUrl)?.also {
                 saveIndependentAvatarPath(appCtx, username, it)
@@ -510,6 +550,9 @@ object LocalAuthManager {
         val prefs = appCtx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
         prefs.edit().putString(KEY_TOKEN, token).apply()
         saveCachedUser(prefs, account)
+
+        // First try automatic recovery of the user's original Video/GIF banner from persistent MediaStore vault
+        ProfileCustomizationStore.restoreBannerFromVaultIfNeeded(appCtx, username)
 
         // Hydrate cloud profile customization while strictly protecting any local Video/GIF banner!
         val bannerUrl = accObj.optString("bannerUrl", "").takeIf { it.isNotBlank() && it != "null" }
