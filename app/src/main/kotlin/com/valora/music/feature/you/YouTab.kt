@@ -117,18 +117,18 @@ internal fun YouTab(scope: ScreenScope) {
 
     val bannerPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            val mime = runCatching { ctx.contentResolver.getType(uri) }.getOrNull()?.lowercase().orEmpty()
-            if (mime.startsWith("video/") || mime == "image/gif") {
-                uiScope.launch {
+            uiScope.launch {
+                val kind = withContext(Dispatchers.IO) { detectBannerMediaKind(ctx, uri) }
+                if (kind == BannerMediaKind.VIDEO || kind == BannerMediaKind.GIF) {
                     val path = withContext(Dispatchers.IO) { ProfileCustomizationStore.saveBannerMediaFromUri(ctx, uri) }
                     Toast.makeText(
                         ctx,
-                        if (path != null) "Sampul profil diperbarui" else "Gagal memuat sampul (maks. 35 MB)",
+                        if (path != null) "Sampul profil diperbarui" else "Gagal memuat sampul (maks. 40 MB)",
                         Toast.LENGTH_SHORT,
                     ).show()
+                } else {
+                    pendingBannerUri = uri
                 }
-            } else {
-                pendingBannerUri = uri
             }
         }
     }
@@ -199,20 +199,27 @@ internal fun YouTab(scope: ScreenScope) {
                             size = avatarSize,
                             modifier = Modifier.clickable { avatarPicker.launch("image/*") },
                         ) {
-                            val avatarPath = user?.avatarPath
-                            if (avatarPath != null && File(avatarPath).exists()) {
+                            val avatarFile = remember(user?.avatarPath) {
+                                user?.avatarPath?.takeIf { it.isNotBlank() && File(it).exists() }?.let { File(it) }
+                            }
+                            if (avatarFile != null) {
                                 AsyncImage(
-                                    model = File(avatarPath),
+                                    model = avatarFile,
                                     contentDescription = "Foto profil",
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize().clip(CircleShape),
                                 )
                             } else {
-                                Text(
-                                    text = user?.initial ?: "V",
-                                    style = Ts.rowTitle.copy(fontSize = (avatarSize.value * 0.3f).sp, fontWeight = FontWeight.Bold),
-                                    color = c.text,
-                                )
+                                Box(
+                                    modifier = Modifier.fillMaxSize().background(c.surfaceHigh),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = user?.initial ?: "V",
+                                        style = Ts.rowTitle.copy(fontSize = (avatarSize.value * 0.3f).sp, fontWeight = FontWeight.Bold),
+                                        color = c.text,
+                                    )
+                                }
                             }
                         }
                         Box(

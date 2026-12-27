@@ -99,18 +99,18 @@ private class RubberBand : OverscrollEffect {
 
     override val isInProgress: Boolean get() = shownX != 0f || shownY != 0f || springing
 
-    /** Displacement for a finger travel [raw] past the edge: (1 - 1 / (raw x 0.55 / size + 1)) x size, at most 40 %. */
+    /** Subtle, lightweight overscroll cap (at most 8% of viewport) so scrolling stays tight and stable. */
     private fun band(raw: Float, extent: Int): Float {
         val size = extent.toFloat().coerceAtLeast(1f)
-        val d = (1f - 1f / (abs(raw) * 0.55f / size + 1f)) * size
-        return sign(raw) * d.coerceAtMost(size * 0.4f)
+        val d = (1f - 1f / (abs(raw) * 0.25f / size + 1f)) * size
+        return sign(raw) * d.coerceAtMost(size * 0.08f)
     }
 
     /** The finger travel that gives the displacement [shown]. */
     private fun unband(shown: Float, extent: Int): Float {
         val size = extent.toFloat().coerceAtLeast(1f)
-        val d = abs(shown).coerceAtMost(size * 0.4f)
-        return sign(shown) * (size * (1f / (1f - d / size) - 1f) / 0.55f)
+        val d = abs(shown).coerceAtMost(size * 0.08f)
+        return sign(shown) * (size * (1f / (1f - d / size) - 1f) / 0.25f)
     }
 
     private fun pull(shown: Float, delta: Float, extent: Int): Float = band(unband(shown, extent) + delta, extent)
@@ -160,11 +160,7 @@ private class RubberBand : OverscrollEffect {
         }
     }
 
-    private fun kick(v: Float, extent: Int): Float {
-        if (abs(v) < 40f) return 0f
-        val cap = extent * 3f
-        return (v * 0.5f).coerceIn(-cap, cap)
-    }
+    private fun kick(v: Float, extent: Int): Float = 0f
 
     private suspend fun bounce(velocity: Float, set: (Float) -> Unit) {
         val a = Animatable(0f)
@@ -192,7 +188,7 @@ private class RubberBand : OverscrollEffect {
 
     private suspend fun settle(from: Float, velocity: Float, set: (Float) -> Unit) {
         val a: Animatable<Float, AnimationVector1D> = Animatable(from)
-        a.animateTo(0f, spring(dampingRatio = 0.62f, stiffness = 260f), initialVelocity = velocity) { set(value) }
+        a.animateTo(0f, spring(dampingRatio = 0.94f, stiffness = 560f), initialVelocity = velocity * 0.25f) { set(value) }
         set(0f)
     }
 

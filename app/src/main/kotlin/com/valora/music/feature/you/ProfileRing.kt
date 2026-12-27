@@ -13,8 +13,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -24,6 +28,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 
 /**
  * VALORA 6-tier Profile Ring rarity hierarchy.
@@ -167,16 +174,11 @@ object ProfileRingCatalog {
 }
 
 /**
- * Single reusable VALORA ProfileRing component for every avatar size across the app
- * (profile hero, public preview, top header, user search, leaderboard, comments).
+ * Single reusable VALORA ProfileRing component for every avatar size across the app.
  *
- * Layout & Layering rules enforced:
- * - Explicit inner gap between profile photo and inner edge of the ring:
- *   5-7dp on large profile avatars, 3.5-4.5dp on medium previews, 2-3dp on mini navbar avatars.
- * - Layer 1 (zIndex 0): Circular profile photo (clipped to CircleShape).
- * - Layer 2 (zIndex 1): Overflow-visible GPU Canvas (`clip = false`, non-interactive / pointer-events: none)
- *   drawing strictly on the ring perimeter and outward so the center face area is never obstructed.
- * - Parent overlays (like camera badges) sit at zIndex >= 2 above the ring and stay fully clickable.
+ * - Default [innerBackground] is [Color.Transparent] so transparent PNG & WebP profile photos
+ *   preserve their full alpha transparency without a forced solid circle behind them.
+ * - Automatically pauses ring animation when the screen is backgrounded to save CPU/GPU.
  */
 @Composable
 fun ProfileRing(
@@ -184,11 +186,27 @@ fun ProfileRing(
     size: Dp,
     modifier: Modifier = Modifier,
     animate: Boolean = true,
-    innerBackground: Color = Color(0xFF141418),
+    innerBackground: Color = Color.Transparent,
     content: @Composable () -> Unit,
 ) {
     val spec = ProfileRingCatalog.resolve(ringId)
-    val phase: Float = if (animate) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var isResumed by remember { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+    if (animate) {
+        DisposableEffect(lifecycle) {
+            val obs = LifecycleEventObserver { _, e ->
+                when (e) {
+                    Lifecycle.Event.ON_RESUME -> isResumed = true
+                    Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> isResumed = false
+                    else -> {}
+                }
+            }
+            lifecycle.addObserver(obs)
+            onDispose { lifecycle.removeObserver(obs) }
+        }
+    }
+
+    val phase: Float = if (animate && isResumed) {
         val transition = rememberInfiniteTransition(label = "valora_ring_${spec.id}")
         val value by transition.animateFloat(
             initialValue = 0f,
@@ -204,7 +222,6 @@ fun ProfileRing(
         0.18f
     }
 
-    // Proportional inner gap: ~6dp on main profile (112dp), ~4dp on previews (60-86dp), ~2.5dp on mini avatars (36-48dp)
     val innerGap: Dp = when {
         size >= 96.dp -> 6.dp
         size >= 56.dp -> 4.dp
@@ -220,13 +237,13 @@ fun ProfileRing(
             .graphicsLayer { clip = false },
         contentAlignment = Alignment.Center,
     ) {
-        // Layer 1 (bottom): Circular profile photo with strict inner gap separation
+        // Layer 1 (bottom): Circular profile photo (transparent by default so PNG/WebP alpha shows cleanly)
         Box(
             modifier = Modifier
                 .zIndex(0f)
                 .size(avatarSize)
                 .clip(CircleShape)
-                .background(innerBackground),
+                .then(if (innerBackground != Color.Transparent) Modifier.background(innerBackground) else Modifier),
             contentAlignment = Alignment.Center,
         ) {
             content()

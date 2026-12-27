@@ -82,19 +82,7 @@ suspend fun <T> frameCapped(block: suspend () -> T): T {
  * with a spring of damping 0.74 / stiffness 280. Reads the animation only in the graphics layer.
  */
 @Composable
-fun Modifier.iosEntrance(index: Int): Modifier {
-    if (!Au.look.iosMotion || index >= 10 || !com.valora.music.feature.performance.PerfMode.current.smoothMotion) return this
-    val progress = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(45L * index)
-        progress.animateTo(1f, spring(dampingRatio = 0.74f, stiffness = 280f))
-    }
-    return this.graphicsLayer {
-        val p = progress.value
-        alpha = p.coerceIn(0f, 1f)
-        translationY = (1f - p) * 22.dp.toPx()
-    }
-}
+fun Modifier.iosEntrance(index: Int): Modifier = this
 
 /**
  * The press scale (8.4): on touch-down the element springs to [normal] (damping 0.6, stiffness 900), on release back to
@@ -103,15 +91,14 @@ fun Modifier.iosEntrance(index: Int): Modifier {
  */
 @Composable
 fun Modifier.pressScale(interactions: InteractionSource, normal: Float = Motion.PRESS_SCALE, ios: Float = normal - 0.05f): Modifier {
-    val iosMotion = Au.look.iosMotion
-    val target = if (iosMotion) ios else normal
+    val target = normal.coerceAtLeast(0.97f)
     val scale = remember { Animatable(1f) }
-    LaunchedEffect(interactions, target, iosMotion) {
+    LaunchedEffect(interactions, target) {
         interactions.interactions.collect { i ->
             when (i) {
-                is PressInteraction.Press -> launch { scale.animateTo(target, spring(dampingRatio = 0.6f, stiffness = 900f)) }
+                is PressInteraction.Press -> launch { scale.animateTo(target, tween(80, easing = FastOutSlowInEasing)) }
                 is PressInteraction.Release, is PressInteraction.Cancel ->
-                    launch { scale.animateTo(1f, spring(dampingRatio = if (iosMotion) 0.32f else 0.55f, stiffness = 500f)) }
+                    launch { scale.animateTo(1f, tween(110, easing = FastOutSlowInEasing)) }
             }
         }
     }
@@ -133,8 +120,8 @@ fun Modifier.iconSquash(interactions: InteractionSource): Modifier {
     LaunchedEffect(interactions) {
         interactions.interactions.collect { i ->
             when (i) {
-                is PressInteraction.Press -> launch { scale.animateTo(0.78f, spring(dampingRatio = 0.62f, stiffness = 1100f)) }
-                is PressInteraction.Release, is PressInteraction.Cancel -> launch { scale.animateTo(1f, spring(dampingRatio = 0.32f, stiffness = 380f)) }
+                is PressInteraction.Press -> launch { scale.animateTo(0.93f, tween(70, easing = FastOutSlowInEasing)) }
+                is PressInteraction.Release, is PressInteraction.Cancel -> launch { scale.animateTo(1f, tween(100, easing = FastOutSlowInEasing)) }
             }
         }
     }

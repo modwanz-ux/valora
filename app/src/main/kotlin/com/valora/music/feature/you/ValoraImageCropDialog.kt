@@ -72,22 +72,32 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
+private data class DecodedCropImage(
+    val bitmap: Bitmap,
+    val preserveAlpha: Boolean,
+)
+
 /**
  * Interactive pinch-to-zoom & drag-to-pan crop dialog for Profile Avatar (1:1 circle)
- * and static Profile Banner photos (hero card aspect ratio).
+ * and static Profile Banner photos (1:1 hero frame).
+ *
+ * Full alpha transparency support:
+ * - Decodes PNG and WebP as ARGB_8888 without flattening.
+ * - Shows a subtle checkerboard only behind transparent preview areas (never baked into output).
+ * - Exports transparent images as lossless PNG so alpha transparency is 100% preserved.
  */
 @Composable
 fun ValoraImageCropDialog(
     uri: Uri,
     isAvatar: Boolean,
     onDismiss: () -> Unit,
-    onConfirm: (jpegBytes: ByteArray) -> Unit,
+    onConfirm: (imageBytes: ByteArray) -> Unit,
 ) {
     val ctx = LocalContext.current
     val c = Au.colors
     val scope = rememberCoroutineScope()
 
-    var sourceBitmap by remember(uri) { mutableStateOf<Bitmap?>(null) }
+    var decodedImage by remember(uri) { mutableStateOf<DecodedCropImage?>(null) }
     var loadFailed by remember(uri) { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
 
@@ -97,13 +107,16 @@ fun ValoraImageCropDialog(
 
     LaunchedEffect(uri) {
         loadFailed = false
-        val bmp = withContext(Dispatchers.IO) { decodeOrientedBitmap(ctx, uri, maxDim = 2048) }
-        if (bmp != null) {
-            sourceBitmap = bmp
+        val decoded = withContext(Dispatchers.IO) { decodeOrientedBitmap(ctx, uri, maxDim = 2048) }
+        if (decoded != null) {
+            decodedImage = decoded
         } else {
             loadFailed = true
         }
     }
+
+    val sourceBitmap = decodedImage?.bitmap
+    val preserveAlpha = decodedImage?.preserveAlpha == true
 
     Dialog(
         onDismissRequest = { if (!saving) onDismiss() },
@@ -140,7 +153,11 @@ fun ValoraImageCropDialog(
                         color = Color.White,
                     )
                     Text(
-                        text = "Cubit untuk zoom · Geser untuk atur posisi",
+                        text = if (preserveAlpha) {
+                            "Transparansi PNG/WebP dipertahankan · Cubit & geser"
+                        } else {
+                            "Cubit untuk zoom · Geser untuk atur posisi"
+                        },
                         style = Ts.caption.copy(fontSize = 11.sp),
                         color = Color.White.copy(alpha = 0.65f),
                     )
@@ -166,7 +183,7 @@ fun ValoraImageCropDialog(
                     .weight(1f)
                     .padding(horizontal = 16.dp, vertical = 8.dp)
                     .clip(RoundedCornerShape(20.dp))
-                    .background(Color.Black)
+                    .background(Color(0xFF0E0E12))
                     .clipToBounds(),
                 contentAlignment = Alignment.Center,
             ) {
@@ -185,7 +202,6 @@ fun ValoraImageCropDialog(
                     else -> {
                         val bmpW = bmp.width.toFloat().coerceAtLeast(1f)
                         val bmpH = bmp.height.toFloat().coerceAtLeast(1f)
-                        // Avatar = 1:1 circle; Sampul = 1:1 square hero proportion matching the DeveloperBanner card
                         val targetRatio = 1f
 
                         val pad = with(density) { 16.dp.toPx() }
@@ -227,6 +243,26 @@ fun ValoraImageCropDialog(
                                 },
                             contentAlignment = Alignment.Center,
                         ) {
+                            // Subtle checkerboard indicator behind transparent PNG/WebP images (preview-only)
+                            if (preserveAlpha) {
+                                Canvas(Modifier.fillMaxSize()) {
+                                    val cell = 14.dp.toPx()
+                                    val cols = (size.width / cell).toInt() + 1
+                                    val rows = (size.height / cell).toInt() + 1
+                                    val c1 = Color(0xFF1A1A20)
+                                    val c2 = Color(0xFF26262E)
+                                    for (r in 0 until rows) {
+                                        for (col in 0 until cols) {
+                                            drawRect(
+                                                color = if ((r + col) % 2 == 0) c1 else c2,
+                                                topLeft = Offset(col * cell, r * cell),
+                                                size = Size(cell, cell),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
                             Image(
                                 bitmap = imgBitmap,
                                 contentDescription = null,
@@ -293,7 +329,7 @@ fun ValoraImageCropDialog(
                                 saving = true
                                 scope.launch {
                                     val bytes = withContext(Dispatchers.IO) {
-                                        cropBitmapToJpeg(
+                                        cropBitmapToBytes(
                                             src = bmp,
                                             baseDispW = baseDispW,
                                             baseDispH = baseDispH,
@@ -303,6 +339,7 @@ fun ValoraImageCropDialog(
                                             offsetX = offsetX,
                                             offsetY = offsetY,
                                             maxOutputDim = if (isAvatar) 640 else 1440,
+                                            preserveAlpha = preserveAlpha,
                                         )
                                     }
                                     saving = false
@@ -363,16 +400,32 @@ private object CropActionHolder {
     var current: (() -> Unit)? = null
 }
 
-private fun decodeOrientedBitmap(context: Context, uri: Uri, maxDim: Int): Bitmap? = runCatching {
+private fun isPngOrWebpBytes(raw: ByteArray): Boolean {
+    if (raw.size < 12) return false
+    val isPng = raw[0] == 0x89.toByte() && raw[1] == 0x50.toByte() && raw[2] == 0x4E.toByte() && raw[3] == 0x47.toByte()
+    val isWebp = raw[0] == 'R'.code.toByte() && raw[1] == 'I'.code.toByte() && raw[2] == 'F'.code.toByte() && raw[3] == 'F'.code.toByte() &&
+        raw[8] == 'W'.code.toByte() && raw[9] == 'E'.code.toByte() && raw[10] == 'B'.code.toByte() && raw[11] == 'P'.code.toByte()
+    return isPng || isWebp
+}
+
+private fun decodeOrientedBitmap(context: Context, uri: Uri, maxDim: Int): DecodedCropImage? = runCatching {
     val raw = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@runCatching null
+    val srcSupportsAlpha = isPngOrWebpBytes(raw)
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(raw, 0, raw.size, bounds)
     var sample = 1
     while (bounds.outWidth / sample > maxDim * 2 || bounds.outHeight / sample > maxDim * 2) {
         sample *= 2
     }
-    val decoded = BitmapFactory.decodeByteArray(raw, 0, raw.size, BitmapFactory.Options().apply { inSampleSize = sample })
-        ?: return@runCatching null
+    val decoded = BitmapFactory.decodeByteArray(
+        raw,
+        0,
+        raw.size,
+        BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        },
+    ) ?: return@runCatching null
 
     val rotation = runCatching {
         context.contentResolver.openInputStream(uri)?.use { stream ->
@@ -385,7 +438,7 @@ private fun decodeOrientedBitmap(context: Context, uri: Uri, maxDim: Int): Bitma
         } ?: 0f
     }.getOrDefault(0f)
 
-    if (rotation == 0f) {
+    val oriented = if (rotation == 0f) {
         decoded
     } else {
         val m = Matrix().apply { postRotate(rotation) }
@@ -393,9 +446,11 @@ private fun decodeOrientedBitmap(context: Context, uri: Uri, maxDim: Int): Bitma
         if (rotated !== decoded) decoded.recycle()
         rotated
     }
+    val preserveAlpha = srcSupportsAlpha || oriented.hasAlpha()
+    DecodedCropImage(bitmap = oriented, preserveAlpha = preserveAlpha)
 }.getOrNull()
 
-private fun cropBitmapToJpeg(
+private fun cropBitmapToBytes(
     src: Bitmap,
     baseDispW: Float,
     baseDispH: Float,
@@ -405,6 +460,7 @@ private fun cropBitmapToJpeg(
     offsetX: Float,
     offsetY: Float,
     maxOutputDim: Int,
+    preserveAlpha: Boolean,
 ): ByteArray? = runCatching {
     val dispW = baseDispW * zoom
     val dispH = baseDispH * zoom
@@ -438,7 +494,12 @@ private fun cropBitmapToJpeg(
     }
 
     val out = ByteArrayOutputStream()
-    finalBmp.compress(Bitmap.CompressFormat.JPEG, 88, out)
+    if (preserveAlpha) {
+        // Lossless PNG preserves 100% of original PNG/WebP alpha transparency with zero background flattening
+        finalBmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+    } else {
+        finalBmp.compress(Bitmap.CompressFormat.JPEG, 90, out)
+    }
     if (finalBmp !== cropped) finalBmp.recycle()
     if (cropped !== src) cropped.recycle()
     out.toByteArray()

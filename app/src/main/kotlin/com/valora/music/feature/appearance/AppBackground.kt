@@ -312,9 +312,9 @@ private fun AppImageBackground(
     blurPct: Int,
 ) {
     var bitmap by remember { mutableStateOf<ImageBitmap?>(null) }
-    val useDownsampleBlur = Build.VERSION.SDK_INT < 31 && blurPct > 0
+    val useDownsampleBlur = blurPct > 0
 
-    LaunchedEffect(path, version, if (useDownsampleBlur) blurPct / 10 else 0) {
+    LaunchedEffect(path, version, if (useDownsampleBlur) blurPct / 5 else 0) {
         bitmap = withContext(Dispatchers.IO) {
             if (path.isBlank()) return@withContext null
             val file = File(path)
@@ -322,7 +322,7 @@ private fun AppImageBackground(
             runCatching {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeFile(file.absolutePath, bounds)
-                val maxDim = if (useDownsampleBlur) (240 - (blurPct * 1.9f).toInt()).coerceAtLeast(36) else 1440
+                val maxDim = if (useDownsampleBlur) (260 - (blurPct * 2.0f).toInt()).coerceAtLeast(36) else 1440
                 var sample = 1
                 while (bounds.outWidth / sample > maxDim || bounds.outHeight / sample > maxDim) {
                     sample *= 2
@@ -336,14 +336,12 @@ private fun AppImageBackground(
     }
 
     val bmp = bitmap ?: return
-    val blurDp = if (Build.VERSION.SDK_INT >= 31 && blurPct > 0) (blurPct / 100f * 26f).dp else 0.dp
     Image(
         bitmap = bmp,
         contentDescription = null,
         contentScale = ContentScale.Crop,
         modifier = Modifier
             .fillMaxSize()
-            .then(if (blurDp > 0.dp) Modifier.blur(blurDp) else Modifier)
             .graphicsLayer { alpha = opacity },
     )
 }
@@ -362,21 +360,8 @@ private fun AppAbstractBackground(
     opacity: Float,
     animate: Boolean,
 ) {
-    val phase = if (animate) {
-        val transition = rememberInfiniteTransition(label = "appBgAbstract")
-        val p by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = (2.0 * PI).toFloat(),
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 16000, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-            label = "phase",
-        )
-        p
-    } else {
-        0.7f
-    }
+    // Static calm abstract backdrop: avoids continuous 60fps full-screen Canvas redraws behind scrolling lists
+    val phase = 0.7f
 
     val cover = CoverColor.current
     val palette = remember(colorIndex, cover) {

@@ -305,7 +305,7 @@ internal fun PublicProfileCustomizeScreen(scope: ScreenScope) {
                                                     )
                                                     .clickable {
                                                         if (unlocked) {
-                                                            ProfileCustomizationStore.update(ctx) { it.copy(ringId = spec.id) }
+                                                            ProfileCustomizationStore.setRingId(ctx, spec.id)
                                                         } else if (bestStreakDays >= tier.requiredStreakDays) {
                                                             noticeBanner = "Streak ${tier.requiredStreakDays} hari tercapai! Klaim tier ${tier.label} di halaman Recap"
                                                         } else {
@@ -321,12 +321,14 @@ internal fun PublicProfileCustomizeScreen(scope: ScreenScope) {
                                                     ProfileRing(
                                                         ringId = spec.id,
                                                         size = 60.dp,
-                                                        animate = true,
+                                                        animate = selected,
                                                     ) {
-                                                        val avatarPath = user?.avatarPath
-                                                        if (avatarPath != null && File(avatarPath).exists()) {
+                                                        val avatarFile = remember(user?.avatarPath) {
+                                                            user?.avatarPath?.takeIf { it.isNotBlank() && File(it).exists() }?.let { File(it) }
+                                                        }
+                                                        if (avatarFile != null) {
                                                             AsyncImage(
-                                                                model = File(avatarPath),
+                                                                model = avatarFile,
                                                                 contentDescription = spec.name,
                                                                 contentScale = ContentScale.Crop,
                                                                 modifier = Modifier
@@ -335,11 +337,16 @@ internal fun PublicProfileCustomizeScreen(scope: ScreenScope) {
                                                                     .graphicsLayer { alpha = if (unlocked) 1f else 0.52f },
                                                             )
                                                         } else {
-                                                            Text(
-                                                                text = user?.initial ?: "V",
-                                                                style = Ts.rowTitleSmall.copy(fontWeight = FontWeight.Bold),
-                                                                color = c.text.copy(alpha = if (unlocked) 1f else 0.52f),
-                                                            )
+                                                            Box(
+                                                                modifier = Modifier.fillMaxSize().background(c.surfaceHigh),
+                                                                contentAlignment = Alignment.Center,
+                                                            ) {
+                                                                Text(
+                                                                    text = user?.initial ?: "V",
+                                                                    style = Ts.rowTitleSmall.copy(fontWeight = FontWeight.Bold),
+                                                                    color = c.text.copy(alpha = if (unlocked) 1f else 0.52f),
+                                                                )
+                                                            }
                                                         }
                                                     }
                                                 }
@@ -1010,16 +1017,24 @@ private fun PublicProfileLivePreviewCard(
 @Composable
 private fun PreviewAvatar(ringId: String, avatarPath: String?, initial: String, size: androidx.compose.ui.unit.Dp) {
     val c = Au.colors
+    val avatarFile = remember(avatarPath) {
+        avatarPath?.takeIf { it.isNotBlank() && File(it).exists() }?.let { File(it) }
+    }
     ProfileRing(ringId = ringId, size = size) {
-        if (avatarPath != null && File(avatarPath).exists()) {
+        if (avatarFile != null) {
             AsyncImage(
-                model = File(avatarPath),
+                model = avatarFile,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize().clip(CircleShape),
             )
         } else {
-            Text(initial, style = Ts.rowTitle.copy(fontWeight = FontWeight.Bold), color = c.text)
+            Box(
+                modifier = Modifier.fillMaxSize().background(c.surfaceHigh),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(initial, style = Ts.rowTitle.copy(fontWeight = FontWeight.Bold), color = c.text)
+            }
         }
     }
 }

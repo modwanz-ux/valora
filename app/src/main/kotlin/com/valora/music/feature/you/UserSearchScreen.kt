@@ -273,7 +273,7 @@ internal fun UserSearchScreen(scope: ScreenScope) {
                                     .padding(horizontal = 14.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                ProfileRing(ringId = ownerRingId, size = 48.dp) {
+                                ProfileRing(ringId = ownerRingId, size = 48.dp, animate = false) {
                                     RemoteImageOrInitial(
                                         imageUrl = item.avatarUrl,
                                         localPath = if (isSelf) activeUser?.avatarPath else null,
@@ -635,11 +635,16 @@ private fun RemoteImageOrInitial(
             modifier = Modifier.fillMaxSize().clip(CircleShape),
         )
     } else {
-        Text(
-            text = initial,
-            style = Ts.rowTitle.copy(fontSize = textSizeSp.sp, fontWeight = FontWeight.Bold),
-            color = c.text,
-        )
+        Box(
+            modifier = Modifier.fillMaxSize().background(c.surfaceHigh),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = initial,
+                style = Ts.rowTitle.copy(fontSize = textSizeSp.sp, fontWeight = FontWeight.Bold),
+                color = c.text,
+            )
+        }
     }
 }
 

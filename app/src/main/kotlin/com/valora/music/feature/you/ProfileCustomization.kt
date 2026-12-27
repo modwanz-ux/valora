@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -15,9 +16,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.valora.music.feature.account.local.LocalAuthManager
-import java.io.ByteArrayOutputStream
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
@@ -126,11 +127,13 @@ data class ProfileCustomizationState(
 
 /**
  * Per-account profile customization store.
- * Every VALORA username gets its own isolated SharedPreferences file and banner files so
- * switching from User A to User B never leaks User A's banner, ring, theme song, or background.
+ * - Profile Ring is stored in its own independent SharedPreferences (`valora_ring_independent_v1_<user>`)
+ *   completely decoupled from Profile Picture (Avatar) storage and state.
+ * - Local Video/GIF banners are strictly protected from being overwritten by cloud JPEG thumbnails.
  */
 object ProfileCustomizationStore {
     private const val PREF_PREFIX = "valora_profile_custom_v2_"
+    private const val RING_PREF_PREFIX = "valora_ring_independent_v1_"
 
     private var loadedUserKey: String? = null
     private val syncExecutor = Executors.newSingleThreadExecutor()
@@ -155,10 +158,14 @@ object ProfileCustomizationStore {
     fun reloadForUser(context: Context, username: String?) {
         val key = userKeyFor(username)
         if (loadedUserKey == key) return
-        val prefs = context.applicationContext.getSharedPreferences("$PREF_PREFIX$key", Context.MODE_PRIVATE)
+        val appCtx = context.applicationContext
+        val prefs = appCtx.getSharedPreferences("$PREF_PREFIX$key", Context.MODE_PRIVATE)
+        val ringPrefs = appCtx.getSharedPreferences("$RING_PREF_PREFIX$key", Context.MODE_PRIVATE)
         val rawBanner = prefs.getString("banner_path", null)?.takeIf { it.isNotBlank() && File(it).exists() }
-        // Fallback Safety: any legacy/unknown ring ID safely falls back to matte_obsidian
-        val savedRing = ProfileRingCatalog.resolve(prefs.getString("ring_id", ProfileRingCatalog.DEFAULT_ID))
+        // Read ringId from independent ring store first, falling back to legacy profile prefs
+        val rawRingId = ringPrefs.getString("independent_ring_id", null)
+            ?: prefs.getString("ring_id", ProfileRingCatalog.DEFAULT_ID)
+        val savedRing = ProfileRingCatalog.resolve(rawRingId)
         val savedRingId = savedRing.id
         val savedClaimed = prefs.getStringSet("claimed_rewards", emptySet()).orEmpty().toMutableSet()
         if (savedRing.tier != ProfileRingTier.BAWAAN) {
@@ -187,6 +194,33 @@ object ProfileCustomizationStore {
             bio = prefs.getString("bio", "") ?: "",
         )
         loadedUserKey = key
+    }
+
+    /**
+     * Independent Profile Ring setter: updates ONLY the ring state & isolated ring storage,
+     * and syncs ringId to cloud without ever touching or reloading the user's profile picture.
+     */
+    fun setRingId(context: Context, ringId: String) {
+        init(context)
+        val appCtx = context.applicationContext
+        val key = currentUserKey()
+        val resolved = ProfileRingCatalog.resolve(ringId).id
+        appCtx.getSharedPreferences("$RING_PREF_PREFIX$key", Context.MODE_PRIVATE)
+            .edit()
+            .putString("independent_ring_id", resolved)
+            .apply()
+        update(appCtx, syncCloud = true) { cur -> cur.copy(ringId = resolved) }
+    }
+
+    /** Returns true if the current user already has an active local Video or Animated GIF banner on disk. */
+    fun hasLocalAnimatedBanner(context: Context, username: String?): Boolean {
+        val appCtx = context.applicationContext
+        val key = userKeyFor(username)
+        val prefs = appCtx.getSharedPreferences("$PREF_PREFIX$key", Context.MODE_PRIVATE)
+        val existing = prefs.getString("banner_path", null)?.takeIf { it.isNotBlank() && File(it).exists() }
+            ?: return false
+        val kind = detectFileMediaKind(existing)
+        return kind == BannerMediaKind.VIDEO || kind == BannerMediaKind.GIF
     }
 
     fun clearActiveInMemory() {
@@ -229,12 +263,26 @@ object ProfileCustomizationStore {
         val key = userKeyFor(username)
         reloadForUser(appCtx, username)
         val cur = state
+
+        // Protect local Video or Animated GIF banner from being overwritten by a cloud JPEG thumbnail
+        val curKind = cur.bannerPath?.takeIf { File(it).exists() }?.let { detectFileMediaKind(it) }
+        val hasLocalAnimated = curKind == BannerMediaKind.VIDEO || curKind == BannerMediaKind.GIF
         val resolvedBanner = when {
-            bannerPath != null -> bannerPath
             bannerRemoved -> null
+            hasLocalAnimated -> cur.bannerPath
+            bannerPath != null -> bannerPath
             else -> cur.bannerPath
         }
-        val resolvedRing = ringId?.let { ProfileRingCatalog.resolve(it).id } ?: cur.ringId
+
+        // Preserve locally selected ring if independent store already has an explicit choice
+        val ringPrefs = appCtx.getSharedPreferences("$RING_PREF_PREFIX$key", Context.MODE_PRIVATE)
+        val localExplicitRing = ringPrefs.getString("independent_ring_id", null)
+        val resolvedRing = when {
+            !localExplicitRing.isNullOrBlank() -> ProfileRingCatalog.resolve(localExplicitRing).id
+            ringId != null -> ProfileRingCatalog.resolve(ringId).id
+            else -> cur.ringId
+        }
+
         val next = cur.copy(
             bannerPath = if (hasBannerField) resolvedBanner else cur.bannerPath,
             ringId = resolvedRing,
@@ -282,6 +330,10 @@ object ProfileCustomizationStore {
     }
 
     private fun persistToPrefs(appCtx: Context, key: String, next: ProfileCustomizationState) {
+        appCtx.getSharedPreferences("$RING_PREF_PREFIX$key", Context.MODE_PRIVATE)
+            .edit()
+            .putString("independent_ring_id", next.ringId)
+            .apply()
         val prefs = appCtx.getSharedPreferences("$PREF_PREFIX$key", Context.MODE_PRIVATE)
         prefs.edit()
             .putString("banner_path", next.bannerPath)
@@ -312,27 +364,36 @@ object ProfileCustomizationStore {
     }
 
     /**
-     * Saves a Video (MP4/WebM/etc.), Animated GIF, or Static Image URI as the user's profile banner.
-     * Videos and GIFs are stored directly with their original extension so animation/looping plays natively.
+     * Auto-detects format via magic bytes + MIME + filename and saves:
+     * - Video (MP4/WebM/MKV/MOV/3GP): stored raw with original video extension so ExoPlayer plays it live.
+     * - Animated GIF: stored raw as .gif so AnimatedImageDrawable plays it natively.
+     * - Static Image: compressed & stored cleanly.
      */
     fun saveBannerMediaFromUri(context: Context, uri: Uri): String? {
         init(context)
         val appCtx = context.applicationContext
+        val kind = detectBannerMediaKind(appCtx, uri)
         val mime = runCatching { appCtx.contentResolver.getType(uri) }.getOrNull()?.lowercase().orEmpty()
+        val displayName = runCatching {
+            appCtx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+        }.getOrNull()?.lowercase().orEmpty()
         val key = currentUserKey()
         LocalAuthManager.markLocalBannerChanged()
         val dir = File(appCtx.filesDir, "valora_banners").apply { mkdirs() }
 
-        if (mime.startsWith("video/")) {
+        if (kind == BannerMediaKind.VIDEO) {
             val ext = when {
-                mime.contains("webm") -> "webm"
-                mime.contains("3gp") -> "3gp"
-                mime.contains("mkv") || mime.contains("matroska") -> "mkv"
+                mime.contains("webm") || displayName.endsWith(".webm") -> "webm"
+                mime.contains("3gp") || displayName.endsWith(".3gp") -> "3gp"
+                mime.contains("mkv") || mime.contains("matroska") || displayName.endsWith(".mkv") -> "mkv"
+                mime.contains("quicktime") || displayName.endsWith(".mov") -> "mov"
                 else -> "mp4"
             }
             val dest = File(dir, "banner_${key}_${System.currentTimeMillis()}.$ext")
             val copied = runCatching {
-                val maxBytes = 35L * 1024L * 1024L
+                val maxBytes = 40L * 1024L * 1024L
                 appCtx.contentResolver.openInputStream(uri)?.use { input ->
                     dest.outputStream().use { output ->
                         val buf = ByteArray(16 * 1024)
@@ -354,9 +415,12 @@ object ProfileCustomizationStore {
                 runCatching { dest.delete() }
                 return null
             }
-            state.bannerPath?.let { old -> if (old != dest.absolutePath) runCatching { File(old).delete() } }
+            val prevBanner = state.bannerPath
             update(appCtx, syncCloud = false) { it.copy(bannerPath = dest.absolutePath) }
-            // Extract a crisp preview frame to upload to cloud so other users still see a banner preview
+            if (prevBanner != null && prevBanner != dest.absolutePath) {
+                runCatching { File(prevBanner).delete() }
+            }
+            // Upload a preview frame to cloud asynchronously for remote viewers (local video is never overwritten)
             val thumbBytes = extractVideoPreviewFrame(dest.absolutePath)
             if (thumbBytes != null) {
                 runCatching { LocalAuthManager.uploadBannerToCloud(appCtx, thumbBytes, "image/jpeg") }
@@ -364,18 +428,21 @@ object ProfileCustomizationStore {
             return dest.absolutePath
         }
 
-        if (mime == "image/gif") {
+        if (kind == BannerMediaKind.GIF) {
             val raw = runCatching { appCtx.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
                 ?: return null
-            if (raw.isEmpty() || raw.size > 20 * 1024 * 1024) return null
+            if (raw.isEmpty() || raw.size > 25 * 1024 * 1024) return null
             val dest = File(dir, "banner_${key}_${System.currentTimeMillis()}.gif")
             val ok = runCatching {
                 dest.writeBytes(raw)
                 dest.exists() && dest.length() > 0L
             }.getOrDefault(false)
             if (!ok) return null
-            state.bannerPath?.let { old -> if (old != dest.absolutePath) runCatching { File(old).delete() } }
+            val prevBanner = state.bannerPath
             update(appCtx, syncCloud = false) { it.copy(bannerPath = dest.absolutePath) }
+            if (prevBanner != null && prevBanner != dest.absolutePath) {
+                runCatching { File(prevBanner).delete() }
+            }
             if (raw.size <= 3 * 1024 * 1024) {
                 runCatching { LocalAuthManager.uploadBannerToCloud(appCtx, raw, "image/gif") }
             } else {
@@ -395,16 +462,37 @@ object ProfileCustomizationStore {
         val key = currentUserKey()
         LocalAuthManager.markLocalBannerChanged()
         val dir = File(appCtx.filesDir, "valora_banners").apply { mkdirs() }
-        val dest = File(dir, "banner_${key}_${System.currentTimeMillis()}.jpg")
+        val (ext, mime) = detectBannerImageExtAndMime(bytes)
+        val dest = File(dir, "banner_${key}_${System.currentTimeMillis()}.$ext")
         val ok = runCatching {
             dest.writeBytes(bytes)
             dest.exists() && dest.length() > 0L
         }.getOrDefault(false)
         if (!ok) return null
-        state.bannerPath?.let { old -> if (old != dest.absolutePath) runCatching { File(old).delete() } }
+        val prevBanner = state.bannerPath
         update(appCtx, syncCloud = false) { it.copy(bannerPath = dest.absolutePath) }
-        runCatching { LocalAuthManager.uploadBannerToCloud(appCtx, bytes, "image/jpeg") }
+        if (prevBanner != null && prevBanner != dest.absolutePath) {
+            runCatching { File(prevBanner).delete() }
+        }
+        runCatching { LocalAuthManager.uploadBannerToCloud(appCtx, bytes, mime) }
         return dest.absolutePath
+    }
+
+    private fun detectBannerImageExtAndMime(bytes: ByteArray): Pair<String, String> {
+        if (bytes.size >= 12) {
+            if (bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte() && bytes[2] == 0x4E.toByte() && bytes[3] == 0x47.toByte()) {
+                return "png" to "image/png"
+            }
+            if (bytes[0] == 'R'.code.toByte() && bytes[1] == 'I'.code.toByte() && bytes[2] == 'F'.code.toByte() && bytes[3] == 'F'.code.toByte() &&
+                bytes[8] == 'W'.code.toByte() && bytes[9] == 'E'.code.toByte() && bytes[10] == 'B'.code.toByte() && bytes[11] == 'P'.code.toByte()
+            ) {
+                return "webp" to "image/webp"
+            }
+            if (bytes[0] == 'G'.code.toByte() && bytes[1] == 'I'.code.toByte() && bytes[2] == 'F'.code.toByte()) {
+                return "gif" to "image/gif"
+            }
+        }
+        return "jpg" to "image/jpeg"
     }
 
     private fun extractVideoPreviewFrame(videoPath: String): ByteArray? = runCatching {
@@ -472,7 +560,7 @@ object ProfileCustomizationStore {
 }
 
 /**
- * Compatibility wrapper delegating directly to the new unified [ProfileRing] component.
+ * Compatibility wrapper delegating directly to the unified [ProfileRing] component.
  */
 @Composable
 fun ProfileRingAvatarFrame(

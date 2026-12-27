@@ -17,11 +17,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.security.MessageDigest
-import java.util.concurrent.atomic.AtomicLong
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicLong
 
 @Immutable
 data class LocalAccount(
@@ -81,12 +81,19 @@ sealed interface AuthResult {
 }
 
 /**
- * Cloud-backed VALORA account authentication & profile sync via https://valora-music-api.vercel.app
- * (backed by permanent Supabase PostgreSQL storage).
+ * Cloud-backed VALORA account authentication & profile sync via https://valora-music-api.vercel.app.
+ *
+ * Key architectural guarantees:
+ * 1. Profile Picture (Avatar) is stored in its own independent per-user SharedPreferences
+ *    (`valora_avatar_independent_v1_<user>`) and is NEVER modified or reset when changing Profile Ring
+ *    or syncing profile customization (`syncProfileToCloud`).
+ * 2. Full alpha transparency support for PNG and WebP avatars (magic-byte format detection, no JPEG flattening).
+ * 3. Local Video/GIF banners are never overwritten or deleted by cloud JPEG thumbnail sync.
  */
 object LocalAuthManager {
     private const val API_BASE = "https://valora-music-api.vercel.app"
     private const val PREF_NAME = "valora_cloud_auth_v1"
+    private const val AVATAR_PREF_PREFIX = "valora_avatar_independent_v1_"
     private const val KEY_TOKEN = "session_token"
     private const val KEY_USER_JSON = "active_user_json"
     private const val CONNECT_TIMEOUT_MS = 12_000
@@ -110,6 +117,21 @@ object LocalAuthManager {
     val isAdmin: Boolean
         get() = currentUser?.isAdmin == true
 
+    private fun safeUserKey(username: String): String =
+        username.trim().lowercase().replace(Regex("[^a-z0-9._]"), "_")
+
+    private fun getIndependentAvatarPath(appCtx: Context, username: String): String? {
+        val prefs = appCtx.getSharedPreferences("$AVATAR_PREF_PREFIX${safeUserKey(username)}", Context.MODE_PRIVATE)
+        return prefs.getString("avatar_path", null)?.takeIf { it.isNotBlank() && File(it).exists() }
+    }
+
+    private fun saveIndependentAvatarPath(appCtx: Context, username: String, path: String?) {
+        appCtx.getSharedPreferences("$AVATAR_PREF_PREFIX${safeUserKey(username)}", Context.MODE_PRIVATE)
+            .edit()
+            .putString("avatar_path", path)
+            .apply()
+    }
+
     fun init(context: Context) {
         if (initialized) return
         val appCtx = context.applicationContext
@@ -118,7 +140,9 @@ object LocalAuthManager {
         val cachedJson = prefs.getString(KEY_USER_JSON, null)
         if (token.isNotEmpty() && !cachedJson.isNullOrBlank()) {
             runCatching { JSONObject(cachedJson) }.getOrNull()?.let { obj ->
-                val acc = obj.toCachedAccount()
+                val cached = obj.toCachedAccount()
+                val independentAvatar = getIndependentAvatarPath(appCtx, cached.username) ?: cached.avatarPath
+                val acc = cached.copy(avatarPath = independentAvatar)
                 currentUser = acc
                 ProfileCustomizationStore.reloadForUser(appCtx, acc.username)
                 AppBackgroundStore.reloadForUser(appCtx, acc.username)
@@ -134,7 +158,6 @@ object LocalAuthManager {
                             currentUser = synced
                         }
                     } else if (res.code == 401) {
-                        // Token expired or revoked from another device -> stop playback & clear session
                         clearSession(appCtx)
                     }
                 }
@@ -205,7 +228,6 @@ object LocalAuthManager {
                 val appCtx = context.applicationContext
                 val prevUser = currentUser?.username
                 if (prevUser != null && !prevUser.equals(username, ignoreCase = true)) {
-                    // Switching accounts: clear previous user's audio & queue completely
                     PlaybackService.stopAndClearForLogout(appCtx)
                 }
                 val account = parseAndPersistAccount(appCtx, token, accObj)
@@ -221,20 +243,25 @@ object LocalAuthManager {
 
     fun saveAvatarFromUri(context: Context, uri: Uri): String? {
         val appCtx = context.applicationContext
-        val jpegBytes = decodeAndCompressAvatar(appCtx, uri) ?: return null
-        return saveAvatarBytes(appCtx, jpegBytes)
+        val bytes = decodeAndCompressAvatar(appCtx, uri) ?: return null
+        return saveAvatarBytes(appCtx, bytes)
     }
 
-    fun saveAvatarBytes(context: Context, jpegBytes: ByteArray): String? {
+    /**
+     * Independent Profile Picture saver: preserves PNG/WebP alpha transparency verbatim,
+     * saves to isolated avatar storage, and NEVER modifies Profile Ring or Banner state.
+     */
+    fun saveAvatarBytes(context: Context, imageBytes: ByteArray): String? {
         val active = currentUser ?: return null
         val appCtx = context.applicationContext
         lastLocalAvatarChangeMs.set(System.currentTimeMillis())
 
+        val (ext, mimeType) = detectImageExtAndMime(imageBytes)
         val dir = File(appCtx.filesDir, "valora_avatars").apply { mkdirs() }
-        val safeName = active.username.lowercase().replace(Regex("[^a-z0-9._]"), "_")
-        val dest = File(dir, "avatar_${safeName}_${System.currentTimeMillis()}.jpg")
+        val safeName = safeUserKey(active.username)
+        val dest = File(dir, "avatar_${safeName}_${System.currentTimeMillis()}.$ext")
         val savedLocal = runCatching {
-            dest.writeBytes(jpegBytes)
+            dest.writeBytes(imageBytes)
             dest.exists() && dest.length() > 0L
         }.getOrDefault(false)
         if (!savedLocal) return null
@@ -246,6 +273,7 @@ object LocalAuthManager {
             }
         }
 
+        saveIndependentAvatarPath(appCtx, active.username, dest.absolutePath)
         val updated = active.copy(avatarPath = dest.absolutePath)
         currentUser = updated
         val prefs = appCtx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
@@ -254,10 +282,10 @@ object LocalAuthManager {
 
         if (token.isNotEmpty()) {
             runCatching {
-                val b64 = Base64.encodeToString(jpegBytes, Base64.NO_WRAP)
+                val b64 = Base64.encodeToString(imageBytes, Base64.NO_WRAP)
                 val body = JSONObject().apply {
                     put("imageBase64", b64)
-                    put("mimeType", "image/jpeg")
+                    put("mimeType", mimeType)
                 }
                 apiRequest("POST", "/api/auth/avatar", body = body, token = token)
             }
@@ -269,6 +297,7 @@ object LocalAuthManager {
         val active = currentUser ?: return false
         val appCtx = context.applicationContext
         active.avatarPath?.let { old -> runCatching { File(old).delete() } }
+        saveIndependentAvatarPath(appCtx, active.username, null)
         val updated = active.copy(avatarPath = null)
         currentUser = updated
         val prefs = appCtx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
@@ -304,6 +333,10 @@ object LocalAuthManager {
         return res.code in 200..299 && res.json?.optBoolean("ok") == true
     }
 
+    /**
+     * Syncs profile customization (ring, badge, bio, flameStyle, etc.) to cloud.
+     * STRICTLY NEVER touches, reloads, or overwrites `currentUser.avatarPath` or local video/GIF `bannerPath`.
+     */
     fun syncProfileToCloud(context: Context, payload: JSONObject, expectedMutationSeq: Long? = null): Boolean {
         val appCtx = context.applicationContext
         val token = getSavedToken(appCtx)
@@ -317,11 +350,8 @@ object LocalAuthManager {
             if (expectedMutationSeq != null && ProfileCustomizationStore.hasNewerLocalMutation(expectedMutationSeq)) {
                 return true
             }
-            val accObj = res.json.optJSONObject("account")
-            if (accObj != null) {
-                val synced = parseAndPersistAccount(appCtx, token, accObj, downloadBannerIfMissing = false, downloadAvatarIfMissing = false)
-                currentUser = synced
-            }
+            // Do NOT call parseAndPersistAccount or reassign currentUser.avatarPath here!
+            // Changing Profile Ring / customization is 100% isolated from Profile Picture and Banner media.
             return true
         }
         return false
@@ -392,7 +422,6 @@ object LocalAuthManager {
     fun logout(context: Context) {
         val appCtx = context.applicationContext
         val token = getSavedToken(appCtx)
-        // Stop playback, clear queue, abandon audio focus & stop foreground service immediately
         PlaybackService.stopAndClearForLogout(appCtx)
         clearSession(appCtx)
         if (token.isNotEmpty()) {
@@ -460,15 +489,21 @@ object LocalAuthManager {
             ?: if (accObj.optBoolean("isAdmin", false)) "admin" else "user"
         val createdAt = accObj.optLong("createdAt", 0L)
         val avatarUrl = accObj.optString("avatarUrl", "").takeIf { it.isNotBlank() && it != "null" }
-        val existingLocalAvatar = currentUser
-            ?.takeIf { it.username.equals(username, ignoreCase = true) }
-            ?.avatarPath
-            ?.takeIf { it.isNotBlank() && File(it).exists() }
+
+        // Prefer existing local independent avatar (preserves transparent PNG/WebP & recent local edits)
+        val independentAvatar = getIndependentAvatarPath(appCtx, username)
+        val existingLocalAvatar = independentAvatar
+            ?: currentUser
+                ?.takeIf { it.username.equals(username, ignoreCase = true) }
+                ?.avatarPath
+                ?.takeIf { it.isNotBlank() && File(it).exists() }
         val recentLocalAvatarChange = (System.currentTimeMillis() - lastLocalAvatarChangeMs.get()) < 60_000L
         val avatarPath = when {
-            !downloadAvatarIfMissing && existingLocalAvatar != null -> existingLocalAvatar
-            recentLocalAvatarChange && existingLocalAvatar != null -> existingLocalAvatar
-            else -> materializeImage(appCtx, "valora_avatars", "avatar", username, avatarUrl) ?: existingLocalAvatar
+            existingLocalAvatar != null -> existingLocalAvatar
+            !downloadAvatarIfMissing || recentLocalAvatarChange -> existingLocalAvatar
+            else -> materializeImage(appCtx, "valora_avatars", "avatar", username, avatarUrl)?.also {
+                saveIndependentAvatarPath(appCtx, username, it)
+            }
         }
         val account = LocalAccount(username = username, role = role, avatarPath = avatarPath, createdAt = createdAt)
 
@@ -476,10 +511,11 @@ object LocalAuthManager {
         prefs.edit().putString(KEY_TOKEN, token).apply()
         saveCachedUser(prefs, account)
 
-        // Hydrate cloud profile customization (banner, ring, layout, flameStyle, badge, privacy)
+        // Hydrate cloud profile customization while strictly protecting any local Video/GIF banner!
         val bannerUrl = accObj.optString("bannerUrl", "").takeIf { it.isNotBlank() && it != "null" }
         val recentLocalBannerChange = (System.currentTimeMillis() - lastLocalBannerChangeMs.get()) < 60_000L
-        val bannerPath = if (downloadBannerIfMissing && !recentLocalBannerChange && bannerUrl != null) {
+        val hasLocalAnimatedBanner = ProfileCustomizationStore.hasLocalAnimatedBanner(appCtx, username)
+        val bannerPath = if (downloadBannerIfMissing && !recentLocalBannerChange && !hasLocalAnimatedBanner && bannerUrl != null) {
             materializeImage(appCtx, "valora_banners", "banner", username, bannerUrl)
         } else {
             null
@@ -537,6 +573,36 @@ object LocalAuthManager {
         )
     }
 
+    private fun detectImageExtAndMime(bytes: ByteArray): Pair<String, String> {
+        if (bytes.size >= 12) {
+            // PNG: 89 50 4E 47
+            if (bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte() &&
+                bytes[2] == 0x4E.toByte() && bytes[3] == 0x47.toByte()
+            ) {
+                return "png" to "image/png"
+            }
+            // WebP: RIFF....WEBP
+            if (bytes[0] == 'R'.code.toByte() && bytes[1] == 'I'.code.toByte() &&
+                bytes[2] == 'F'.code.toByte() && bytes[3] == 'F'.code.toByte() &&
+                bytes[8] == 'W'.code.toByte() && bytes[9] == 'E'.code.toByte() &&
+                bytes[10] == 'B'.code.toByte() && bytes[11] == 'P'.code.toByte()
+            ) {
+                return "webp" to "image/webp"
+            }
+            // GIF: GIF8
+            if (bytes[0] == 'G'.code.toByte() && bytes[1] == 'I'.code.toByte() && bytes[2] == 'F'.code.toByte()) {
+                return "gif" to "image/gif"
+            }
+        }
+        return "jpg" to "image/jpeg"
+    }
+
+    private fun isAnimatedExtension(name: String): Boolean {
+        val lower = name.lowercase()
+        return lower.endsWith(".mp4") || lower.endsWith(".webm") || lower.endsWith(".mkv") ||
+            lower.endsWith(".mov") || lower.endsWith(".3gp") || lower.endsWith(".gif")
+    }
+
     private fun materializeImage(
         appCtx: Context,
         folderName: String,
@@ -546,7 +612,7 @@ object LocalAuthManager {
     ): String? {
         if (imageUrl.isNullOrBlank()) return null
         val dir = File(appCtx.filesDir, folderName).apply { mkdirs() }
-        val safeName = username.lowercase().replace(Regex("[^a-z0-9._]"), "_")
+        val safeName = safeUserKey(username)
         return runCatching {
             val bytes: ByteArray? = when {
                 imageUrl.startsWith("data:image/") && imageUrl.contains(";base64,") -> {
@@ -567,16 +633,21 @@ object LocalAuthManager {
                 else -> null
             }
             if (bytes != null && bytes.isNotEmpty()) {
+                val (ext, _) = detectImageExtAndMime(bytes)
                 val hash = MessageDigest.getInstance("SHA-256")
                     .digest(bytes)
                     .take(6)
                     .joinToString("") { "%02x".format(it) }
-                val dest = File(dir, "${prefix}_${safeName}_${hash}.jpg")
+                val dest = File(dir, "${prefix}_${safeName}_${hash}.$ext")
                 if (!dest.exists() || dest.length() != bytes.size.toLong()) {
                     dest.writeBytes(bytes)
                 }
+                // Never delete local animated video/GIF banners during cloud image materialization
                 dir.listFiles()?.forEach { f ->
-                    if (f.name.startsWith("${prefix}_${safeName}_") && f.absolutePath != dest.absolutePath) {
+                    if (f.name.startsWith("${prefix}_${safeName}_") &&
+                        f.absolutePath != dest.absolutePath &&
+                        !isAnimatedExtension(f.name)
+                    ) {
                         runCatching { f.delete() }
                     }
                 }
@@ -589,6 +660,7 @@ object LocalAuthManager {
 
     private fun decodeAndCompressAvatar(appCtx: Context, uri: Uri): ByteArray? = runCatching {
         val raw = appCtx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@runCatching null
+        val (srcExt, _) = detectImageExtAndMime(raw)
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(raw, 0, raw.size, bounds)
         val maxDim = 512
@@ -596,7 +668,10 @@ object LocalAuthManager {
         while (bounds.outWidth / sample > maxDim * 2 || bounds.outHeight / sample > maxDim * 2) {
             sample *= 2
         }
-        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
         val decoded = BitmapFactory.decodeByteArray(raw, 0, raw.size, opts) ?: return@runCatching raw
         val scale = minOf(1f, maxDim.toFloat() / maxOf(decoded.width, decoded.height).coerceAtLeast(1))
         val finalBmp = if (scale < 0.99f) {
@@ -609,8 +684,13 @@ object LocalAuthManager {
         } else {
             decoded
         }
+        val preserveAlpha = srcExt == "png" || srcExt == "webp" || finalBmp.hasAlpha()
         val out = ByteArrayOutputStream()
-        finalBmp.compress(Bitmap.CompressFormat.JPEG, 82, out)
+        if (preserveAlpha) {
+            finalBmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+        } else {
+            finalBmp.compress(Bitmap.CompressFormat.JPEG, 88, out)
+        }
         if (finalBmp !== decoded) finalBmp.recycle()
         decoded.recycle()
         out.toByteArray()

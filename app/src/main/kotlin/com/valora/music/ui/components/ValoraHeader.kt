@@ -190,25 +190,33 @@ fun ValoraBrandHeader(
         // Circular Profile Avatar -> shows logged-in user's photo with selected ring & opens Quick-Menu Dialog
         val localUser = LocalAuthManager.currentUser
         val profileInteractions = remember { MutableInteractionSource() }
+        val headerAvatarFile = remember(localUser?.avatarPath) {
+            localUser?.avatarPath?.takeIf { it.isNotBlank() && File(it).exists() }?.let { File(it) }
+        }
         ProfileRing(
             ringId = ringId,
             size = 40.dp,
+            animate = false,
             modifier = Modifier.clickable(profileInteractions, null) { showProfileMenu = true },
         ) {
-            val avatarPath = localUser?.avatarPath
-            if (avatarPath != null && File(avatarPath).exists()) {
+            if (headerAvatarFile != null) {
                 AsyncImage(
-                    model = File(avatarPath),
+                    model = headerAvatarFile,
                     contentDescription = "Profil",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize().clip(CircleShape),
                 )
             } else {
-                Text(
-                    text = localUser?.initial ?: "V",
-                    style = Ts.rowTitleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = c.text,
-                )
+                Box(
+                    modifier = Modifier.fillMaxSize().background(pillBg),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = localUser?.initial ?: "V",
+                        style = Ts.rowTitleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = c.text,
+                    )
+                }
             }
         }
     }
@@ -359,17 +367,24 @@ private fun ValoraProfileQuickDialog(
                         .align(Alignment.BottomEnd)
                         .padding(14.dp),
                 ) {
+                    val dlgAvatarFile = remember(user?.avatarPath) {
+                        user?.avatarPath?.takeIf { it.isNotBlank() && File(it).exists() }?.let { File(it) }
+                    }
                     ProfileRing(ringId = ringId, size = 72.dp) {
-                        val avatarPath = user?.avatarPath
-                        if (avatarPath != null && File(avatarPath).exists()) {
+                        if (dlgAvatarFile != null) {
                             AsyncImage(
-                                model = File(avatarPath),
+                                model = dlgAvatarFile,
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize().clip(CircleShape),
                             )
                         } else {
-                            Text(user?.initial ?: "V", style = Ts.rowTitle.copy(fontWeight = FontWeight.Bold), color = c.text)
+                            Box(
+                                modifier = Modifier.fillMaxSize().background(cardBg),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(user?.initial ?: "V", style = Ts.rowTitle.copy(fontWeight = FontWeight.Bold), color = c.text)
+                            }
                         }
                     }
                 }
