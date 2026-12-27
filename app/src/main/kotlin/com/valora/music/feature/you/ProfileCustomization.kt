@@ -214,6 +214,24 @@ object ProfileCustomizationStore {
             bio = prefs.getString("bio", "") ?: "",
         )
         loadedUserKey = key
+        // Auto-backup already-uploaded local Video/GIF banner to persistent MediaStore vault (zero re-upload needed)
+        val activeBanner = rawBanner
+        if (activeBanner != null) {
+            val activeKind = detectFileMediaKind(activeBanner)
+            if (activeKind == BannerMediaKind.VIDEO || activeKind == BannerMediaKind.GIF) {
+                val mirrorKey = "vault_mirrored_${File(activeBanner).name}"
+                if (!prefs.getBoolean(mirrorKey, false)) {
+                    bannerPipelineExecutor.execute {
+                        val ok = runCatching {
+                            ProfileMediaVault.backupBannerToVault(appCtx, username, File(activeBanner), activeKind)
+                        }.getOrDefault(false)
+                        if (ok) {
+                            prefs.edit().putBoolean(mirrorKey, true).apply()
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /**
