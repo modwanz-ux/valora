@@ -526,7 +526,7 @@ object ProfileCustomizationStore {
     /**
      * Uploads an animated banner to cloud so uninstall + reinstall or switching devices preserves motion:
      * 1. Tries direct `video/mp4` upload if file <= 2.6 MB.
-     * 2. Falls back to a compact Ping-Pong Animated GIF (`image/gif`) if the server only accepts `image/*`.
+     * 2. Falls back to a compact Ping-Pong Animated GIF (`image/gif`) if the server only accepts image MIME types.
      * 3. Falls back to static JPEG frame only if both animated uploads fail.
      */
     private fun uploadAnimatedBannerToCloud(appCtx: Context, videoPath: String) {
