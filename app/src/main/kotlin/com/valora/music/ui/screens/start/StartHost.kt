@@ -4,6 +4,8 @@ import com.valora.music.core.SafeIntent
 import android.content.Context
 import android.content.Intent
 import android.nfc.NfcAdapter
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -23,7 +25,9 @@ import com.valora.music.feature.account.YtSession
 import com.valora.music.ui.nav.Route
 import com.valora.music.ui.screens.common.YtScreens
 import com.valora.music.ui.screens.common.say
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
@@ -92,6 +96,37 @@ fun StartHost(scope: ScreenScope) {
     // Only re-open Welcome on logout; never auto-close it on register so ProfilePhotoStep can complete
     LaunchedEffect(localUser) {
         if (localUser == null) showWelcome = true
+    }
+
+    // Automatic post-reinstall / post-update recovery of Video/GIF cover & transparent avatar from Movies/VALORA
+    val vaultRestorePermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) {
+        scope.graph.scope.launch(Dispatchers.IO) {
+            runCatching { com.valora.music.feature.account.local.LocalAuthManager.restoreLocalMediaFromVault(context) }
+        }
+    }
+    LaunchedEffect(localUser?.username, showWelcome) {
+        val activeUser = localUser ?: return@LaunchedEffect
+        if (showWelcome) return@LaunchedEffect
+        val hasAnimated = com.valora.music.feature.you.ProfileCustomizationStore.hasLocalAnimatedBanner(context, activeUser.username)
+        if (hasAnimated) return@LaunchedEffect
+        if (com.valora.music.feature.you.ProfileMediaVault.hasMediaReadPermission(context)) {
+            withContext(Dispatchers.IO) {
+                runCatching { com.valora.music.feature.account.local.LocalAuthManager.restoreLocalMediaFromVault(context) }
+            }
+        } else {
+            // Ask once per fresh install right after login so MediaStore can read Movies/VALORA from previous installs
+            val prefs = context.getSharedPreferences("valora_vault_recovery_v1", Context.MODE_PRIVATE)
+            val askedKey = "asked_${activeUser.username.trim().lowercase()}"
+            if (!prefs.getBoolean(askedKey, false)) {
+                prefs.edit().putBoolean(askedKey, true).apply()
+                delay(450)
+                runCatching {
+                    vaultRestorePermLauncher.launch(com.valora.music.feature.you.ProfileMediaVault.requiredReadPermissions())
+                }
+            }
+        }
     }
     if (showWelcome) {
         Welcome(scope) {

@@ -677,7 +677,7 @@ object LocalAuthManager {
                 imageUrl.startsWith("http://") || imageUrl.startsWith("https://") -> {
                     val conn = (URL(imageUrl).openConnection() as HttpURLConnection).apply {
                         connectTimeout = CONNECT_TIMEOUT_MS
-                        readTimeout = READ_TIMEOUT_MS
+                        readTimeout = if (path == "/api/auth/banner") 45_000 else READ_TIMEOUT_MS
                     }
                     try {
                         if (conn.responseCode in 200..299) conn.inputStream.use { it.readBytes() } else null

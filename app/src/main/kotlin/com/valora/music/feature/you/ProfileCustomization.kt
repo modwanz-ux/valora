@@ -163,7 +163,26 @@ object ProfileCustomizationStore {
         val appCtx = context.applicationContext
         val prefs = appCtx.getSharedPreferences("$PREF_PREFIX$key", Context.MODE_PRIVATE)
         val ringPrefs = appCtx.getSharedPreferences("$RING_PREF_PREFIX$key", Context.MODE_PRIVATE)
-        val rawBanner = prefs.getString("banner_path", null)?.takeIf { it.isNotBlank() && File(it).exists() }
+        var rawBanner = prefs.getString("banner_path", null)?.takeIf { it.isNotBlank() && File(it).exists() }
+        val rawBannerKind = rawBanner?.let { detectFileMediaKind(it) }
+        if (rawBannerKind != BannerMediaKind.VIDEO && rawBannerKind != BannerMediaKind.GIF) {
+            // Scan internal non-cache dir for any surviving animated video/GIF banner for this user (survives app updates)
+            val bannerDir = File(appCtx.filesDir, "valora_banners")
+            val survivingAnimated = bannerDir.listFiles()
+                ?.filter { f ->
+                    f.isFile && f.length() > 64L && f.name.startsWith("banner_${key}_") &&
+                        detectFileMediaKind(f.absolutePath).let { k -> k == BannerMediaKind.VIDEO || k == BannerMediaKind.GIF }
+                }
+                ?.sortedWith(
+                    compareByDescending<File> { BannerPingPongProcessor.isAlreadyPingPong(it.absolutePath) }
+                        .thenByDescending { it.lastModified() },
+                )
+                ?.firstOrNull()
+            if (survivingAnimated != null) {
+                rawBanner = survivingAnimated.absolutePath
+                prefs.edit().putString("banner_path", rawBanner).apply()
+            }
+        }
         val rawRingId = ringPrefs.getString("independent_ring_id", null)
             ?: prefs.getString("ring_id", ProfileRingCatalog.DEFAULT_ID)
         val savedRing = ProfileRingCatalog.resolve(rawRingId)
@@ -253,9 +272,13 @@ object ProfileCustomizationStore {
         if (BannerPingPongProcessor.isAlreadyPingPong(sourcePath)) return
         if (detectFileMediaKind(sourcePath) != BannerMediaKind.VIDEO) return
         val appCtx = context.applicationContext
+        val ownerUsername = LocalAuthManager.currentUser?.username
         bannerPipelineExecutor.execute {
             val newPingPongPath = BannerPingPongProcessor.buildPingPongMp4Sync(appCtx, sourcePath)
             if (newPingPongPath != null && File(newPingPongPath).exists()) {
+                runCatching {
+                    ProfileMediaVault.backupBannerToVault(appCtx, ownerUsername, File(newPingPongPath), BannerMediaKind.VIDEO)
+                }
                 val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
                 mainHandler.post {
                     if (state.bannerPath == sourcePath && File(newPingPongPath).exists()) {
@@ -318,8 +341,8 @@ object ProfileCustomizationStore {
         val curKind = cur.bannerPath?.takeIf { File(it).exists() }?.let { detectFileMediaKind(it) }
         val hasLocalAnimated = curKind == BannerMediaKind.VIDEO || curKind == BannerMediaKind.GIF
         val resolvedBanner = when {
-            bannerRemoved -> null
             hasLocalAnimated -> cur.bannerPath
+            bannerRemoved -> null
             bannerPath != null -> bannerPath
             else -> cur.bannerPath
         }

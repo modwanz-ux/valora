@@ -375,6 +375,37 @@ object ProfileMediaVault {
             }
         }
 
+        // 3. Direct public-directory fallback (helps on HyperOS/MIUI when MediaStore index lags behind)
+        val directDirs = listOf(
+            File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), VAULT_SUBDIR),
+            File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), VAULT_SUBDIR),
+        )
+        for (dir in directDirs) {
+            val candidate = runCatching {
+                dir.listFiles()
+                    ?.filter { it.isFile && it.name.startsWith(prefix) && it.length() > 64L }
+                    ?.sortedWith(
+                        compareByDescending<File> { it.name.lowercase().contains("_pp2") }
+                            .thenByDescending { it.lastModified() },
+                    )
+                    ?.firstOrNull()
+            }.getOrNull() ?: continue
+            val kind = detectFileMediaKind(candidate.absolutePath)
+            if (kind == BannerMediaKind.VIDEO || kind == BannerMediaKind.GIF) {
+                val ext = candidate.extension.lowercase().ifBlank { if (kind == BannerMediaKind.VIDEO) "mp4" else "gif" }
+                val suffix = if (candidate.name.lowercase().contains("_pp2")) "_pp2" else ""
+                val dest = File(destDir, "banner_u_${key}_restored_${System.currentTimeMillis()}$suffix.$ext")
+                val copied = runCatching { candidate.copyTo(dest, overwrite = true); dest.exists() }.getOrDefault(false)
+                val valid = if (kind == BannerMediaKind.VIDEO) validateVideoFile(dest) else validateGifFile(dest)
+                if (copied && valid) {
+                    saveMetadataManifest(appCtx, username, bannerPath = dest.absolutePath, bannerKind = kind)
+                    return dest.absolutePath
+                } else {
+                    runCatching { dest.delete() }
+                }
+            }
+        }
+
         return null
     }
 
@@ -418,6 +449,7 @@ object ProfileMediaVault {
         val sel = "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?"
         val args = arrayOf("$prefix%")
         val sort = "${MediaStore.MediaColumns.DATE_MODIFIED} DESC"
+        var fallbackMatch: Pair<Uri, String>? = null
         appCtx.contentResolver.query(collection, proj, sel, args, sort)?.use { c ->
             val idCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
             val nameCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
@@ -425,10 +457,12 @@ object ProfileMediaVault {
                 val name = c.getString(nameCol)?.trim().orEmpty()
                 if (name.isEmpty()) continue
                 if (requiredSuffix != null && !name.lowercase().endsWith(requiredSuffix)) continue
-                val id = c.getLong(idCol)
-                return@runCatching ContentUris.withAppendedId(collection, id) to name
+                val entry = ContentUris.withAppendedId(collection, c.getLong(idCol)) to name
+                if (name.lowercase().contains("_pp2")) return@runCatching entry
+                if (fallbackMatch == null) fallbackMatch = entry
             }
         }
+        if (fallbackMatch != null) return@runCatching fallbackMatch
         null
     }.getOrNull()
 
