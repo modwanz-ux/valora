@@ -21,8 +21,8 @@ import kotlin.math.roundToInt
  * Ping-Pong (Forward + Reverse) H.264 MP4 using `COLOR_FormatYUV420Flexible` + explicit
  * presentation timestamps (`ptsUs`) so hardware encoders never drop frames.
  *
- * Strictly validates the encoded output (duration, frame count, and midpoint frame decode)
- * before returning — if any device codec fails, the original video stays 100% untouched.
+ * Also provides multi-tier compact Ping-Pong Animated GIF extraction using actual moving frames
+ * (`getFramesAtIndex` / `OPTION_CLOSEST`, never `OPTION_CLOSEST_SYNC`) for cloud sync fallback.
  */
 internal object BannerPingPongProcessor {
     private val executor = Executors.newSingleThreadExecutor()
@@ -31,6 +31,30 @@ internal object BannerPingPongProcessor {
     fun isAlreadyPingPong(path: String?): Boolean {
         if (path.isNullOrBlank()) return false
         return path.lowercase().endsWith("_pp2.mp4")
+    }
+
+    /**
+     * Synchronous Ping-Pong MP4 conversion for serialized upload pipelines.
+     * Returns the new validated `_pp2.mp4` file path if conversion & validation succeed, else null.
+     */
+    fun buildPingPongMp4Sync(context: Context, sourcePath: String): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
+        if (isAlreadyPingPong(sourcePath)) return sourcePath
+        val srcFile = File(sourcePath)
+        if (!srcFile.exists() || srcFile.length() <= 0L) return null
+        if (!inProgress.add(sourcePath)) return null
+        return try {
+            val outFile = buildPingPongMp4(context.applicationContext, srcFile)
+            if (outFile != null && outFile.exists() && outFile.length() > 4096L) {
+                outFile.absolutePath
+            } else {
+                null
+            }
+        } catch (_: Throwable) {
+            null
+        } finally {
+            inProgress.remove(sourcePath)
+        }
     }
 
     /**
@@ -46,19 +70,11 @@ internal object BannerPingPongProcessor {
         if (isAlreadyPingPong(sourcePath)) return
         val srcFile = File(sourcePath)
         if (!srcFile.exists() || srcFile.length() <= 0L) return
-        if (!inProgress.add(sourcePath)) return
-
         val appCtx = context.applicationContext
         executor.execute {
-            try {
-                val outFile = buildPingPongMp4(appCtx, srcFile)
-                if (outFile != null && outFile.exists() && outFile.length() > 4096L) {
-                    onComplete(outFile.absolutePath)
-                }
-            } catch (_: Throwable) {
-                // Keep original video intact if any device codec rejects encoding
-            } finally {
-                inProgress.remove(sourcePath)
+            val outPath = buildPingPongMp4Sync(appCtx, sourcePath)
+            if (outPath != null) {
+                onComplete(outPath)
             }
         }
     }
@@ -371,10 +387,15 @@ internal object BannerPingPongProcessor {
     }
 
     /**
-     * Generates a compact, universally accepted Ping-Pong Animated GIF (<= 2.2 MB) from a video file
-     * as a cloud-sync fallback when the backend rejects `video/mp4` uploads.
+     * Generates a compact, genuinely animated Ping-Pong GIF89a from a video file using exact decoded
+     * frames (`getFramesAtIndex` / `OPTION_CLOSEST`, never `OPTION_CLOSEST_SYNC` which snaps to keyframes).
      */
-    fun extractCompactPingPongGif(videoPath: String): ByteArray? {
+    fun extractCompactPingPongGif(
+        videoPath: String,
+        maxSide: Float = 280f,
+        targetFrames: Int = 18,
+        maxBytes: Int = 1_500_000,
+    ): ByteArray? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
         val retriever = MediaMetadataRetriever()
         return try {
@@ -387,37 +408,75 @@ internal object BannerPingPongProcessor {
             val oH = if (rot == 90 || rot == 270) rawW else rawH
             if (oW <= 0 || oH <= 0 || durationMs < 400L) return null
 
-            val maxSide = 260f
             val scale = minOf(1f, maxSide / maxOf(oW, oH).toFloat())
             val w = (oW * scale).roundToInt().coerceAtLeast(64)
             val h = (oH * scale).roundToInt().coerceAtLeast(64)
 
-            val sampleCount = 16
-            val stepUs = (durationMs * 1000L) / sampleCount
-            val bitmaps = ArrayList<Bitmap>(sampleCount)
-            for (i in 0 until sampleCount) {
-                val raw = retriever.getFrameAtTime(i * stepUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: continue
-                val scaled = Bitmap.createScaledBitmap(raw, w, h, true)
-                if (scaled !== raw) raw.recycle()
-                bitmaps.add(scaled)
+            val alreadyPingPong = isAlreadyPingPong(videoPath)
+            val desiredCount = if (alreadyPingPong) (targetFrames * 2).coerceAtMost(36) else targetFrames.coerceIn(8, 22)
+            val totalFrames = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT)?.toIntOrNull() ?: 0
+
+            val bitmaps = ArrayList<Bitmap>(desiredCount)
+            if (totalFrames >= desiredCount) {
+                // Fast, exact sequential frame decoding via getFramesAtIndex (guarantees real moving frames)
+                val stride = (totalFrames.toFloat() / desiredCount.toFloat()).coerceAtLeast(1f)
+                var nextPick = 0f
+                val batchSize = 8
+                var cursor = 0
+                while (cursor < totalFrames && bitmaps.size < desiredCount) {
+                    val count = minOf(batchSize, totalFrames - cursor)
+                    val batch = runCatching { retriever.getFramesAtIndex(cursor, count) }.getOrNull() ?: break
+                    if (batch.isEmpty()) break
+                    for (i in batch.indices) {
+                        val globalIdx = cursor + i
+                        val raw = batch[i]
+                        if (globalIdx >= nextPick.toInt() && bitmaps.size < desiredCount) {
+                            val scaled = if (raw.width != w || raw.height != h) {
+                                Bitmap.createScaledBitmap(raw, w, h, true)
+                            } else {
+                                raw
+                            }
+                            bitmaps.add(scaled)
+                            if (scaled !== raw) raw.recycle()
+                            nextPick += stride
+                        } else {
+                            raw.recycle()
+                        }
+                    }
+                    cursor += batch.size
+                }
             }
+
+            if (bitmaps.size < 4) {
+                bitmaps.forEach { it.recycle() }
+                bitmaps.clear()
+                val stepUs = (durationMs * 1000L) / desiredCount
+                for (i in 0 until desiredCount) {
+                    // Use OPTION_CLOSEST (never OPTION_CLOSEST_SYNC) so non-keyframe motion is preserved
+                    val raw = retriever.getFrameAtTime(i * stepUs, MediaMetadataRetriever.OPTION_CLOSEST) ?: continue
+                    val scaled = Bitmap.createScaledBitmap(raw, w, h, true)
+                    if (scaled !== raw) raw.recycle()
+                    bitmaps.add(scaled)
+                }
+            }
+
             if (bitmaps.size < 4) {
                 bitmaps.forEach { it.recycle() }
                 return null
             }
 
-            // If source is not already ping-pong, append reverse frames
             val seq = ArrayList<Bitmap>(bitmaps.size * 2)
             seq.addAll(bitmaps)
-            if (!isAlreadyPingPong(videoPath)) {
+            if (!alreadyPingPong) {
                 for (i in (bitmaps.size - 2) downTo 1) {
                     seq.add(bitmaps[i])
                 }
             }
-            val delayCs = ((durationMs / bitmaps.size).coerceIn(60L, 140L) / 10L).toInt().coerceAtLeast(6)
+            val totalLoopMs = if (alreadyPingPong) durationMs else durationMs * 2L
+            val delayCs = ((totalLoopMs / seq.size.coerceAtLeast(1)).coerceIn(50L, 140L) / 10L).toInt().coerceAtLeast(5)
             val gifBytes = encodeGif89a(seq, w, h, delayCs)
             bitmaps.forEach { it.recycle() }
-            gifBytes.takeIf { it.isNotEmpty() && it.size <= 2_600_000 }
+            gifBytes.takeIf { it.isNotEmpty() && it.size <= maxBytes }
         } catch (_: Throwable) {
             null
         } finally {
@@ -428,16 +487,13 @@ internal object BannerPingPongProcessor {
     /** Minimal, fast GIF89a infinite-loop encoder using a 216-color web-safe + 40-gray 256-entry palette. */
     private fun encodeGif89a(frames: List<Bitmap>, w: Int, h: Int, delayCs: Int): ByteArray {
         val out = ByteArrayOutputStream(256 * 1024)
-        // Header
         out.write("GIF89a".toByteArray(Charsets.US_ASCII))
-        // Logical Screen Descriptor
         writeShortLE(out, w)
         writeShortLE(out, h)
-        out.write(0xF7) // Global Color Table Flag=1, ColorRes=7, Sort=0, Size=7 (256 colors)
-        out.write(0)    // Background Color Index
-        out.write(0)    // Pixel Aspect Ratio
+        out.write(0xF7)
+        out.write(0)
+        out.write(0)
 
-        // Global Color Table: 6x6x6 RGB cube (216) + 40 grayscale ramp = 256 colors
         for (r in 0..5) {
             for (g in 0..5) {
                 for (b in 0..5) {
@@ -477,7 +533,6 @@ internal object BannerPingPongProcessor {
                 val bi = (b * 5 + 127) / 255
                 indices[k] = (ri * 36 + gi * 6 + bi).toByte()
             }
-            // Graphic Control Extension
             out.write(0x21)
             out.write(0xF9)
             out.write(0x04)
@@ -485,17 +540,15 @@ internal object BannerPingPongProcessor {
             writeShortLE(out, delayCs)
             out.write(0x00)
             out.write(0x00)
-            // Image Descriptor
             out.write(0x2C)
             writeShortLE(out, 0)
             writeShortLE(out, 0)
             writeShortLE(out, w)
             writeShortLE(out, h)
             out.write(0x00)
-            // LZW Image Data (minCodeSize = 8)
             writeLzwData(out, indices)
         }
-        out.write(0x3B) // Trailer
+        out.write(0x3B)
         return out.toByteArray()
     }
 
@@ -594,6 +647,6 @@ internal object BannerPingPongProcessor {
             subBlock[subLen++] = (bitBuf and 0xFF).toByte()
         }
         flushSubBlock()
-        out.write(0x00) // Block Terminator
+        out.write(0x00)
     }
 }

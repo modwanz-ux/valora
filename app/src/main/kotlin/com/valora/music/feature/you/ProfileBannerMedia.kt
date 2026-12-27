@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
 import android.view.TextureView
+import android.view.View
 import android.widget.ImageView
 import androidx.annotation.OptIn
 import androidx.compose.animation.core.animateFloatAsState
@@ -184,7 +185,8 @@ internal object BannerPlaybackCoordinator {
  * - Local Video (MP4/WebM/MKV/MOV/3GP): hardware-accelerated Media3 ExoPlayer with audio disabled,
  *   automatic on-device Ping-Pong (Forward+Reverse) seamless loop upgrade, synchronous centerCrop
  *   before first frame reveal (zero stretch/resize jump, zero ghosting, zero black screen).
- * - Local Animated GIF: native ImageDecoder + AnimatedImageDrawable on API 28+ with lifecycle & visibility pause/resume.
+ * - Local Animated GIF: native ImageDecoder + AnimatedImageDrawable on API 28+ with attach-state,
+ *   lifecycle, and visibility pause/resume.
  * - Local Static Image (JPG/PNG/WebP) & Remote Image/GIF: Coil AsyncImage with ContentScale.Crop.
  * - Fallback Brush when no banner is set.
  */
@@ -269,6 +271,8 @@ private fun AnimatedGifBannerView(filePath: String, modifier: Modifier) {
     }
 
     val shouldPlay = resumed && isTopmost
+    val shouldPlayRef = remember(filePath) { booleanArrayOf(shouldPlay) }
+    shouldPlayRef[0] = shouldPlay
 
     AndroidView(
         factory = { ctx ->
@@ -281,10 +285,29 @@ private fun AnimatedGifBannerView(filePath: String, modifier: Modifier) {
                         setImageDrawable(drawable)
                         if (drawable is AnimatedImageDrawable) {
                             drawable.repeatCount = AnimatedImageDrawable.REPEAT_INFINITE
-                            if (shouldPlay) drawable.start()
+                            if (shouldPlayRef[0]) drawable.start()
                         }
                     }
                 }
+                // Guarantee AnimatedImageDrawable starts once attached to window (important on HyperOS/MIUI dialogs)
+                addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                    override fun onViewAttachedToWindow(v: View) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                            val d = (v as? ImageView)?.drawable
+                            if (d is AnimatedImageDrawable) {
+                                d.repeatCount = AnimatedImageDrawable.REPEAT_INFINITE
+                                if (shouldPlayRef[0] && !d.isRunning) d.start()
+                            }
+                        }
+                    }
+
+                    override fun onViewDetachedFromWindow(v: View) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                            val d = (v as? ImageView)?.drawable
+                            if (d is AnimatedImageDrawable && d.isRunning) d.stop()
+                        }
+                    }
+                })
             }
         },
         update = { iv ->
@@ -363,12 +386,24 @@ private fun SeamlessLoopingVideoBanner(
     }
 
     DisposableEffect(player, lifecycle, token) {
+        // Sync already-resolved video size immediately in case ExoPlayer emitted it before listener registration
+        val existingSize = player.videoSize
+        if (existingSize.width > 0 && existingSize.height > 0) {
+            videoWidth = existingSize.width
+            videoHeight = existingSize.height
+            textureViewHolder[0]?.let { tv ->
+                centerCropTexture(tv, existingSize.width, existingSize.height)
+            }
+        }
+        if (player.isPlaying) {
+            firstFrameRendered = true
+        }
+
         val listener = object : Player.Listener {
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 if (videoSize.width > 0 && videoSize.height > 0) {
                     videoWidth = videoSize.width
                     videoHeight = videoSize.height
-                    // Apply center-crop transform synchronously before frame reveal to eliminate resize jump
                     textureViewHolder[0]?.let { tv ->
                         centerCropTexture(tv, videoSize.width, videoSize.height)
                     }
@@ -382,6 +417,20 @@ private fun SeamlessLoopingVideoBanner(
                     }
                 }
                 firstFrameRendered = true
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying) {
+                    val vs = player.videoSize
+                    if (vs.width > 0 && vs.height > 0) {
+                        videoWidth = vs.width
+                        videoHeight = vs.height
+                        textureViewHolder[0]?.let { tv ->
+                            centerCropTexture(tv, vs.width, vs.height)
+                        }
+                    }
+                    firstFrameRendered = true
+                }
             }
         }
         player.addListener(listener)
@@ -441,7 +490,7 @@ private fun SeamlessLoopingVideoBanner(
             Box(Modifier.fillMaxSize().background(fallbackBrush))
         }
 
-        // Pure hardware-accelerated Media3 ExoPlayer surface (zero ghosting, zero polling overhead)
+        // Pure hardware-accelerated Media3 ExoPlayer surface
         AndroidView(
             factory = { ctx ->
                 TextureView(ctx).apply {
