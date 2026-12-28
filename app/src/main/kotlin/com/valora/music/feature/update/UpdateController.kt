@@ -24,6 +24,15 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.longOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import java.io.File
 import java.util.concurrent.TimeUnit
 
@@ -58,6 +67,10 @@ sealed interface UpdateState {
  */
 object UpdateController {
     private const val TAG = "ValoraUpdate"
+    const val MODWANZ_MANAGER_PKG = "com.modwanz.manager"
+    private const val MODWANZ_APPS_JSON_URL = "https://raw.githubusercontent.com/modwanz-ux/manager/main/apps.json"
+    private const val GITHUB_RELEASES_URL = "https://api.github.com/repos/modwanz-ux/valora/releases/latest"
+    private val feedJson = Json { ignoreUnknownKeys = true }
 
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state.asStateFlow()
@@ -183,26 +196,194 @@ object UpdateController {
         }
     }
 
-    /** Asks the server (on the IO dispatcher); a 304 gives the version of the last answer. */
-    private suspend fun fetch(app: Context): CheckResult =
+    /** Asks Modwanz Manager apps.json, then GitHub Releases, then sealed server (if configured). */
+    internal suspend fun fetch(app: Context): CheckResult =
         withContext(Dispatchers.IO) {
             val http = app.graph.http.newBuilder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(12, TimeUnit.SECONDS).build()
+            val installed = installedCode(app)
+
+            // 1. Primary: Modwanz Manager apps.json
+            val fromModwanz = fetchFromModwanzAppsJson(http, app.packageName, installed)
+            if (fromModwanz is CheckResult.Available) {
+                cachedManifest = fromModwanz.manifest
+                return@withContext fromModwanz
+            }
+
+            // 2. Fallback: GitHub Releases latest for modwanz-ux/valora
+            val fromGithub = fetchFromGithubReleases(http, installed)
+            if (fromGithub is CheckResult.Available) {
+                cachedManifest = fromGithub.manifest
+                return@withContext fromGithub
+            }
+
+            // 3. Legacy sealed server fallback (if available)
             val base = Sealed.serverBase()
             val agent = Sealed.appAgent(BuildConfig.VERSION_NAME)
-            if (base == null || agent == null) return@withContext CheckResult.Unavailable
-            val api = UpdateApi(http, base, app.packageName, agent)
-            val cached = cachedManifest
-            val result = api.check(if (cached != null) cachedEtag else null)
-            when (result) {
-                is CheckResult.Available -> {
-                    cachedManifest = result.manifest
-                    cachedEtag = result.etag
-                    result
+            if (base != null && agent != null) {
+                val api = UpdateApi(http, base, app.packageName, agent)
+                val cached = cachedManifest
+                val result = api.check(if (cached != null) cachedEtag else null)
+                return@withContext when (result) {
+                    is CheckResult.Available -> {
+                        cachedManifest = result.manifest
+                        cachedEtag = result.etag
+                        result
+                    }
+                    CheckResult.NotModified -> if (cached != null) CheckResult.Available(cached, cachedEtag) else CheckResult.Failed
+                    else -> result
                 }
-                CheckResult.NotModified -> if (cached != null) CheckResult.Available(cached, cachedEtag) else CheckResult.Failed
-                else -> result
+            }
+
+            if (fromModwanz is CheckResult.None || fromGithub is CheckResult.None) CheckResult.None else CheckResult.Failed
+        }
+
+    private fun fetchFromModwanzAppsJson(http: OkHttpClient, pkg: String, installedCode: Long): CheckResult =
+        runCatching {
+            val req = Request.Builder()
+                .url(MODWANZ_APPS_JSON_URL)
+                .header("Accept", "application/json")
+                .header("User-Agent", "Valora/${BuildConfig.VERSION_NAME}")
+                .get()
+                .build()
+            http.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use CheckResult.Failed
+                val body = resp.body?.string().orEmpty()
+                if (body.isBlank()) return@use CheckResult.Failed
+                val root = feedJson.parseToJsonElement(body)
+                val list: List<JsonObject> = when (root) {
+                    is JsonArray -> root.mapNotNull { it as? JsonObject }
+                    is JsonObject -> (root["apps"] as? JsonArray)?.mapNotNull { it as? JsonObject }
+                        ?: (root["items"] as? JsonArray)?.mapNotNull { it as? JsonObject }
+                        ?: listOf(root)
+                    else -> emptyList()
+                }
+                val entry = list.firstOrNull { obj ->
+                    val p = obj.strAny("packageName", "package", "package_name", "pkg", "id").orEmpty()
+                    val n = obj.strAny("name", "title", "appName").orEmpty()
+                    p.equals(pkg, ignoreCase = true) || p.equals("com.valora.music", ignoreCase = true) || n.contains("valora", ignoreCase = true)
+                } ?: return@use CheckResult.None
+
+                val rawName = entry.strAny("versionName", "version", "version_name", "latestVersion", "latest_version").orEmpty().trim()
+                val rawCode = entry.longAny("versionCode", "version_code", "code") ?: 0L
+                val minCode = entry.longAny("minVersionCode", "min_version_code", "min") ?: 0L
+                val notesRaw = entry.notesAny("changelog", "notes", "whatsNew", "whats_new", "changes", "releaseNotes", "release_notes")
+                val size = entry.longAny("size", "fileSize") ?: 0L
+
+                val isNewerByName = rawName.isNotBlank() && compareSemver(rawName, BuildConfig.VERSION_NAME) > 0
+                val effectiveCode = when {
+                    rawCode > installedCode -> rawCode
+                    isNewerByName -> maxOf(installedCode + 1L, semverToCode(rawName))
+                    rawCode > 0L -> rawCode
+                    else -> installedCode
+                }
+                val displayName = rawName.ifBlank { BuildConfig.VERSION_NAME }
+                CheckResult.Available(
+                    UpdateManifest(
+                        code = effectiveCode,
+                        name = displayName,
+                        size = size,
+                        sha256 = "",
+                        notes = UpdateManifestParser.notes(notesRaw),
+                        min = minCode,
+                        at = 0L,
+                        url = "",
+                    ),
+                    resp.header("ETag"),
+                )
+            }
+        }.getOrElse { CheckResult.Failed }
+
+    private fun fetchFromGithubReleases(http: OkHttpClient, installedCode: Long): CheckResult =
+        runCatching {
+            val req = Request.Builder()
+                .url(GITHUB_RELEASES_URL)
+                .header("Accept", "application/vnd.github+json")
+                .header("User-Agent", "Valora/${BuildConfig.VERSION_NAME}")
+                .get()
+                .build()
+            http.newCall(req).execute().use { resp ->
+                if (resp.code == 404) return@use CheckResult.None
+                if (!resp.isSuccessful) return@use CheckResult.Failed
+                val body = resp.body?.string().orEmpty()
+                val obj = feedJson.parseToJsonElement(body) as? JsonObject ?: return@use CheckResult.Failed
+                val tag = obj.strAny("tag_name", "name").orEmpty().trim()
+                if (tag.isBlank()) return@use CheckResult.None
+                val notes = obj.strAny("body").orEmpty()
+                val isNewer = compareSemver(tag, BuildConfig.VERSION_NAME) > 0
+                val effectiveCode = if (isNewer) maxOf(installedCode + 1L, semverToCode(tag)) else installedCode
+                CheckResult.Available(
+                    UpdateManifest(
+                        code = effectiveCode,
+                        name = tag,
+                        size = 0L,
+                        sha256 = "",
+                        notes = UpdateManifestParser.notes(notes),
+                        min = 0L,
+                        at = 0L,
+                        url = "",
+                    ),
+                    resp.header("ETag"),
+                )
+            }
+        }.getOrElse { CheckResult.Failed }
+
+    private fun JsonObject.strAny(vararg keys: String): String? {
+        for (k in keys) {
+            val v = (this[k] as? JsonPrimitive)?.contentOrNull?.trim()
+            if (!v.isNullOrBlank()) return v
+        }
+        return null
+    }
+
+    private fun JsonObject.longAny(vararg keys: String): Long? {
+        for (k in keys) {
+            val p = this[k] as? JsonPrimitive ?: continue
+            p.longOrNull?.let { return it }
+            p.contentOrNull?.trim()?.toLongOrNull()?.let { return it }
+        }
+        return null
+    }
+
+    private fun JsonObject.notesAny(vararg keys: String): String {
+        for (k in keys) {
+            val el: JsonElement = this[k] ?: continue
+            when (el) {
+                is JsonPrimitive -> el.contentOrNull?.trim()?.takeIf { it.isNotBlank() }?.let { return it }
+                is JsonArray -> {
+                    val lines = el.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { s -> s.isNotBlank() } }
+                    if (lines.isNotEmpty()) return lines.joinToString("
+")
+                }
+                else -> {}
             }
         }
+        return ""
+    }
+
+    private fun extractSemverParts(raw: String): List<Int> {
+        val m = Regex("(\d+)\.(\d+)(?:\.(\d+))?").find(raw) ?: return emptyList()
+        return listOf(
+            m.groupValues[1].toIntOrNull() ?: 0,
+            m.groupValues[2].toIntOrNull() ?: 0,
+            m.groupValues.getOrNull(3)?.toIntOrNull() ?: 0,
+        )
+    }
+
+    private fun compareSemver(a: String, b: String): Int {
+        val pa = extractSemverParts(a)
+        val pb = extractSemverParts(b)
+        if (pa.isEmpty() || pb.isEmpty()) return 0
+        for (i in 0 until 3) {
+            if (pa[i] != pb[i]) return pa[i].compareTo(pb[i])
+        }
+        return 0
+    }
+
+    private fun semverToCode(raw: String): Long {
+        val p = extractSemverParts(raw)
+        if (p.size < 3) return 0L
+        return p[0] * 10_000L + p[1] * 100L + p[2]
+    }
 
     /**
      * Shows the offer unless the updater is busy with something else. A forced update (`min` above the installed version) is
@@ -226,6 +407,28 @@ object UpdateController {
     /** "Nanti": nothing is remembered for the next start (the notification is not repeated, see [checkOnOpen]). */
     fun later() {
         _state.update { if (it is UpdateState.Offer && !it.forced) UpdateState.Idle else it }
+    }
+
+    /**
+     * "Perbarui sekarang": directly launches the Modwanz Manager app (`com.modwanz.manager`).
+     * Browser download is intentionally removed; updates are handled via Modwanz Manager.
+     */
+    fun openModwanzManager(context: Context) {
+        val forced = (_state.value as? UpdateState.Offer)?.forced == true
+        val launch = runCatching { context.packageManager.getLaunchIntentForPackage(MODWANZ_MANAGER_PKG) }.getOrNull()
+        if (launch != null) {
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            launch.putExtra("target_package", context.packageName)
+            launch.putExtra("app_name", "Valora")
+            runCatching {
+                context.startActivity(launch)
+                if (!forced) _state.value = UpdateState.Idle
+            }.onFailure {
+                Toasts.show("Gagal membuka aplikasi Modwanz")
+            }
+        } else {
+            Toasts.show("Aplikasi Modwanz belum terpasang")
+        }
     }
 
     /** "Perbarui", "Coba lagi", and the return from the permission page. */

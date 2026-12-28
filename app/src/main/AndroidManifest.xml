@@ -27,6 +27,8 @@
         <package android:name="com.whatsapp" />
         <package android:name="com.whatsapp.w4b" />
         <package android:name="com.instagram.android" />
+        <!-- Modwanz Manager: direct redirect when user taps "Perbarui sekarang" -->
+        <package android:name="com.modwanz.manager" />
         <!-- Akun Valora: the browser's Custom Tabs service, so the sign-in sheet is started and connected ahead -->
         <intent>
             <action android:name="android.support.customtabs.action.CustomTabsService" />

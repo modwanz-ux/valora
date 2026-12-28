@@ -66,14 +66,7 @@ object UpdateBackground {
             schedule(app, false)
             return
         }
-        val result =
-            withContext(Dispatchers.IO) {
-                val http = app.graph.http.newBuilder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(12, TimeUnit.SECONDS).build()
-                val base = Sealed.serverBase()
-                val agent = Sealed.appAgent(BuildConfig.VERSION_NAME)
-                // a copy that is not recognised asks nothing (SEAL.md); the periodic job simply finds nothing
-                if (base == null || agent == null) CheckResult.Unavailable else UpdateApi(http, base, app.packageName, agent).check()
-            }
+        val result = UpdateController.fetch(app)
         val manifest = (result as? CheckResult.Available)?.manifest ?: return
         val installed = UpdateController.installedCode(app)
         val last = withContext(Dispatchers.IO) { prefs.now(UpdatePrefs.NotifiedCode) }
