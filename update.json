@@ -1,7 +1,6 @@
 {
   "enableUpdate": true,
   "title": "Versi baru tersedia",
-  "versionCode": 501,
   "versionName": "1.0.1",
   "forceUpdate": false,
   "changelog": "- Optimasi jalur pemutaran lagu agar lancar tanpa macet\n- Perbaikan sampul video profil bebas kilasan warna hijau\n- Peningkatan performa dan stabilitas aplikasi"

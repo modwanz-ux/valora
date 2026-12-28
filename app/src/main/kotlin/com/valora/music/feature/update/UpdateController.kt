@@ -271,21 +271,15 @@ object UpdateController {
 
                 activeTitle = obj.strAny("title").orEmpty().ifBlank { "Versi baru tersedia" }
                 val rawName = obj.strAny("versionName", "version", "version_name").orEmpty().trim()
-                val rawCode = obj.longAny("versionCode", "version_code", "code") ?: 0L
                 val forceFlag = (obj["forceUpdate"] as? JsonPrimitive)?.contentOrNull?.lowercase() == "true"
-                val minCodeRaw = obj.longAny("minVersionCode", "min_version_code", "min") ?: 0L
                 val targetPkg = obj.strAny("targetPackage", "target_package").orEmpty().ifBlank { MODWANZ_MANAGER_PKG }
                 activeTargetPackage = targetPkg
                 val notesRaw = obj.notesAny("changelog", "notes", "whatsNew", "whats_new")
 
+                // Update detection uses versionName only (ignores versionCode)
                 val isNewerByName = rawName.isNotBlank() && compareSemver(rawName, BuildConfig.VERSION_NAME) > 0
-                val effectiveCode = when {
-                    rawCode > installedCode -> rawCode
-                    isNewerByName -> maxOf(installedCode + 1L, semverToCode(rawName))
-                    rawCode > 0L -> rawCode
-                    else -> installedCode
-                }
-                val effectiveMin = if (forceFlag) maxOf(minCodeRaw, effectiveCode) else minCodeRaw
+                val effectiveCode = if (isNewerByName) installedCode + 1L else installedCode
+                val effectiveMin = if (forceFlag && isNewerByName) effectiveCode else 0L
                 val displayName = rawName.ifBlank { BuildConfig.VERSION_NAME }
                 CheckResult.Available(
                     UpdateManifest(

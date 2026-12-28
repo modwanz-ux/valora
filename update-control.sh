@@ -9,8 +9,7 @@ ensure_file() {
 {
   "enableUpdate": true,
   "title": "Versi baru tersedia",
-  "versionCode": 500,
-  "versionName": "1.0.0",
+  "versionName": "1.0.1",
   "forceUpdate": false,
   "changelog": "- Perbaikan bug\n- Peningkatan performa"
 }
@@ -45,7 +44,6 @@ print("========================================")
 print(f"  enableUpdate  : {'true (AKTIF)' if enabled else 'false (NONAKTIF)'}")
 print(f"  title         : {d.get('title', 'Versi baru tersedia')}")
 print(f"  versionName   : {d.get('versionName', '1.0.0')}")
-print(f"  versionCode   : {d.get('versionCode', 500)}")
 print(f"  forceUpdate   : {'true (Wajib)' if d.get('forceUpdate', False) else 'false (Bisa Nanti)'}")
 cl = d.get("changelog", "")
 if isinstance(cl, list):
@@ -63,7 +61,6 @@ release_new_version() {
   echo ""
   read -r -p "Judul popup (Enter = Versi baru tersedia): " title_in
   read -r -p "versionName baru (contoh 1.0.1): " vname
-  read -r -p "versionCode baru (contoh 501): " vcode
   read -r -p "forceUpdate / wajib update? (y/n) [n]: " force_in
   echo "Masukkan poin changelog satu per baris (baris kosong + Enter untuk selesai):"
   local lines=""
@@ -77,21 +74,20 @@ release_new_version() {
     fi
   done
 
-  python3 - "$FILE" "$title_in" "$vname" "$vcode" "$force_in" "$lines" << 'PY'
+  python3 - "$FILE" "$title_in" "$vname" "$force_in" "$lines" << 'PY'
 import json, sys
-path, title_in, vname, vcode, force_in, lines = sys.argv[1:7]
+path, title_in, vname, force_in, lines = sys.argv[1:6]
 with open(path, "r", encoding="utf-8") as f:
     d = json.load(f)
 d["enableUpdate"] = True
 d.pop("enabled", None)
+d.pop("versionCode", None)
 if title_in.strip():
     d["title"] = title_in.strip()
 elif not d.get("title"):
     d["title"] = "Versi baru tersedia"
 if vname.strip():
     d["versionName"] = vname.strip()
-if vcode.strip().isdigit():
-    d["versionCode"] = int(vcode.strip())
 d["forceUpdate"] = force_in.strip().lower() in ("y", "yes", "ya")
 if lines.strip():
     d["changelog"] = lines.strip()
@@ -111,6 +107,7 @@ with open(path, "r", encoding="utf-8") as f:
 cur = bool(d.get("enableUpdate", d.get("enabled", True)))
 d["enableUpdate"] = not cur
 d.pop("enabled", None)
+d.pop("versionCode", None)
 with open(path, "w", encoding="utf-8") as f:
     json.dump(d, f, indent=2, ensure_ascii=False)
     f.write("\n")
@@ -126,6 +123,7 @@ path = sys.argv[1]
 with open(path, "r", encoding="utf-8") as f:
     d = json.load(f)
 d["forceUpdate"] = not bool(d.get("forceUpdate", False))
+d.pop("versionCode", None)
 with open(path, "w", encoding="utf-8") as f:
     json.dump(d, f, indent=2, ensure_ascii=False)
     f.write("\n")
@@ -156,6 +154,7 @@ import json, sys
 path, lines = sys.argv[1:3]
 with open(path, "r", encoding="utf-8") as f:
     d = json.load(f)
+d.pop("versionCode", None)
 d["changelog"] = lines.strip()
 with open(path, "w", encoding="utf-8") as f:
     json.dump(d, f, indent=2, ensure_ascii=False)
@@ -169,7 +168,7 @@ ensure_file
 while true; do
   echo ""
   show_status
-  echo " [1] Rilis versi baru (title, versionName, versionCode, changelog + push)"
+  echo " [1] Rilis versi baru (title, versionName, changelog + push)"
   echo " [2] Nyalakan / Matikan enableUpdate (true/false)"
   echo " [3] Ubah mode forceUpdate (Wajib / Bisa Nanti)"
   echo " [4] Edit changelog (YANG BARU)"
