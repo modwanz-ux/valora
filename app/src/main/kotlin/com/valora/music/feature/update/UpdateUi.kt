@@ -43,6 +43,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.valora.music.BuildConfig
 import com.valora.music.R
 import com.valora.music.graph
+import com.valora.music.ui.components.ValoraMark
 import com.valora.music.ui.components.drawValoraMark
 import com.valora.music.ui.findActivity
 import com.valora.music.ui.icons.AuIcons
@@ -217,7 +218,7 @@ private fun OfferAlert(s: UpdateState.Offer) {
                 contentAlignment = Alignment.Center,
             ) {
                 Canvas(Modifier.size(34.dp)) {
-                    drawValoraMark(Color.White)
+                    drawValoraMark(ValoraMark.forPage(true))
                 }
             }
 

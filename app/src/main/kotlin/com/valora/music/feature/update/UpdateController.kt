@@ -416,8 +416,7 @@ object UpdateController {
                 is JsonPrimitive -> el.contentOrNull?.trim()?.takeIf { it.isNotBlank() }?.let { return it }
                 is JsonArray -> {
                     val lines = el.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { s -> s.isNotBlank() } }
-                    if (lines.isNotEmpty()) return lines.joinToString("
-")
+                    if (lines.isNotEmpty()) return lines.joinToString("\n")
                 }
                 else -> {}
             }
@@ -426,7 +425,7 @@ object UpdateController {
     }
 
     private fun extractSemverParts(raw: String): List<Int> {
-        val m = Regex("(\d+)\.(\d+)(?:\.(\d+))?").find(raw) ?: return emptyList()
+        val m = Regex("""(\d+)\.(\d+)(?:\.(\d+))?""").find(raw) ?: return emptyList()
         return listOf(
             m.groupValues[1].toIntOrNull() ?: 0,
             m.groupValues[2].toIntOrNull() ?: 0,
