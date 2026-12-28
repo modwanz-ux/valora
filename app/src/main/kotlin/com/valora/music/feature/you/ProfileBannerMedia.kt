@@ -9,6 +9,7 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
+import android.graphics.SurfaceTexture
 import android.view.TextureView
 import android.view.View
 import android.widget.ImageView
@@ -49,6 +50,7 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.atomic.AtomicLong
@@ -341,6 +343,8 @@ private fun SeamlessLoopingVideoBanner(
 
     var resumed by remember { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
     var firstFrameRendered by remember(filePath) { mutableStateOf(false) }
+    var surfaceFrameCount by remember(filePath) { mutableIntStateOf(0) }
+    var revealFallbackReady by remember(filePath) { mutableStateOf(false) }
     var videoWidth by remember(filePath) { mutableIntStateOf(0) }
     var videoHeight by remember(filePath) { mutableIntStateOf(0) }
     var firstFrameBitmap by remember(filePath) { mutableStateOf<ImageBitmap?>(null) }
@@ -396,10 +400,6 @@ private fun SeamlessLoopingVideoBanner(
                 centerCropTexture(tv, existingSize.width, existingSize.height)
             }
         }
-        if (player.isPlaying) {
-            firstFrameRendered = true
-        }
-
         val listener = object : Player.Listener {
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 if (videoSize.width > 0 && videoSize.height > 0) {
@@ -430,7 +430,6 @@ private fun SeamlessLoopingVideoBanner(
                             centerCropTexture(tv, vs.width, vs.height)
                         }
                     }
-                    firstFrameRendered = true
                 }
             }
         }
@@ -471,7 +470,20 @@ private fun SeamlessLoopingVideoBanner(
         }
     }
 
-    val readyToShow = firstFrameRendered && videoWidth > 0 && videoHeight > 0
+    // Safety fallback so TextureView never stays hidden if a device throttles onSurfaceTextureUpdated,
+    // while still waiting past the initial uninitialized YUV (0,0,0 = green) hardware buffer window.
+    LaunchedEffect(firstFrameRendered) {
+        if (firstFrameRendered) {
+            delay(260L)
+            revealFallbackReady = true
+        } else {
+            revealFallbackReady = false
+        }
+    }
+
+    val readyToShow =
+        videoWidth > 0 && videoHeight > 0 &&
+            ((firstFrameRendered && (surfaceFrameCount >= 2 || revealFallbackReady)) || surfaceFrameCount >= 3)
     val videoAlpha by animateFloatAsState(
         targetValue = if (readyToShow) 1f else 0f,
         animationSpec = tween(durationMillis = 140),
@@ -497,6 +509,7 @@ private fun SeamlessLoopingVideoBanner(
             factory = { ctx ->
                 TextureView(ctx).apply {
                     isOpaque = false
+                    alpha = 0f
                     textureViewHolder[0] = this
                     addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
                         val tv = v as TextureView
@@ -510,8 +523,31 @@ private fun SeamlessLoopingVideoBanner(
                 textureViewHolder[0] = tv
                 if (tv.tag !== player) {
                     tv.tag = player
+                    surfaceFrameCount = 0
                     player.setVideoTextureView(tv)
+                    val exoListener = tv.surfaceTextureListener
+                    tv.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                        override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
+                            exoListener?.onSurfaceTextureAvailable(surface, width, height)
+                        }
+
+                        override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
+                            exoListener?.onSurfaceTextureSizeChanged(surface, width, height)
+                        }
+
+                        override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
+                            return exoListener?.onSurfaceTextureDestroyed(surface) ?: true
+                        }
+
+                        override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
+                            exoListener?.onSurfaceTextureUpdated(surface)
+                            if (surfaceFrameCount < 4) {
+                                surfaceFrameCount += 1
+                            }
+                        }
+                    }
                 }
+                tv.alpha = videoAlpha
                 if (videoWidth > 0 && videoHeight > 0) {
                     centerCropTexture(tv, videoWidth, videoHeight)
                 }
