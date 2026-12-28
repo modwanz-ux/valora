@@ -1,7 +1,7 @@
 {
   "enableUpdate": true,
   "title": "Versi baru tersedia",
-  "versionName": "1.0.1",
+  "versionName": "1.0.1 - modwanz",
   "forceUpdate": false,
   "changelog": "- Optimasi jalur pemutaran lagu agar lancar tanpa macet\n- Perbaikan sampul video profil bebas kilasan warna hijau\n- Peningkatan performa dan stabilitas aplikasi"
 }

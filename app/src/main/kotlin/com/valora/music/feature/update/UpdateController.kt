@@ -157,18 +157,21 @@ object UpdateController {
      * The silent check after the app is opened (a cold start, or back from the background), at most once a minute: only a
      * newer version shows, every time until the app is updated. "Nanti" is not remembered.
      */
-    fun checkOnOpen(context: Context) {
+    fun checkOnOpen(context: Context, forceImmediate: Boolean = false) {
         val now = System.currentTimeMillis()
         // Always check when the app is opened or returned from background (only guard against rapid 1.5s duplicates)
-        if (now - lastOpenCheck < 1_500L) return
+        if (!forceImmediate && now - lastOpenCheck < 1_500L) return
         lastOpenCheck = now
         val app = context.applicationContext
         app.graph.scope.launch {
+            val prefs = app.graph.prefs
+            val notifyOn = prefs.now(UpdatePrefs.Notify)
             val manifest = (fetch(app) as? CheckResult.Available)?.manifest ?: return@launch
             val installed = installedCode(app)
             if (!UpdateRules.isNewer(manifest.code, installed)) return@launch
-            // told once: the background notification does not repeat what the alert showed
-            val prefs = app.graph.prefs
+            // Respect the "Beri tahu saat ada pembaruan" switch unless update.json marks forceUpdate = true
+            val isForced = UpdateRules.isForced(manifest, installed)
+            if (!notifyOn && !isForced) return@launch
             prefs.set(UpdatePrefs.NotifiedCode, UpdateRules.notifiedAfter(prefs.now(UpdatePrefs.NotifiedCode), manifest.code))
             offer(app, manifest, installed)
         }

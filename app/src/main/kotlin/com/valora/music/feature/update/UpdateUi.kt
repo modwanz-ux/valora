@@ -394,6 +394,10 @@ fun UpdateRows() {
         onChange = { on ->
             context.graph.prefs.put(UpdatePrefs.Notify, on)
             UpdateBackground.schedule(context, on)
+            com.valora.music.ui.components.Toasts.show(
+                if (on) "Notifikasi pembaruan diaktifkan" else "Notifikasi pembaruan dimatikan",
+            )
+            if (on) UpdateController.checkOnOpen(context, forceImmediate = true)
         },
     )
 }

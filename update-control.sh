@@ -9,7 +9,7 @@ ensure_file() {
 {
   "enableUpdate": true,
   "title": "Versi baru tersedia",
-  "versionName": "1.0.1",
+  "versionName": "1.0.1 - modwanz",
   "forceUpdate": false,
   "changelog": "- Perbaikan bug\n- Peningkatan performa"
 }
@@ -43,7 +43,7 @@ print("   VALORA UPDATE CONTROL (GitHub/Termux)")
 print("========================================")
 print(f"  enableUpdate  : {'true (AKTIF)' if enabled else 'false (NONAKTIF)'}")
 print(f"  title         : {d.get('title', 'Versi baru tersedia')}")
-print(f"  versionName   : {d.get('versionName', '1.0.0')}")
+print(f"  versionName   : {d.get('versionName', '1.0.0 - modwanz')}")
 print(f"  forceUpdate   : {'true (Wajib)' if d.get('forceUpdate', False) else 'false (Bisa Nanti)'}")
 cl = d.get("changelog", "")
 if isinstance(cl, list):
@@ -60,7 +60,7 @@ PY
 release_new_version() {
   echo ""
   read -r -p "Judul popup (Enter = Versi baru tersedia): " title_in
-  read -r -p "versionName baru (contoh 1.0.1): " vname
+  read -r -p "versionName baru (contoh 1.0.1 - modwanz): " vname
   read -r -p "forceUpdate / wajib update? (y/n) [n]: " force_in
   echo "Masukkan poin changelog satu per baris (baris kosong + Enter untuk selesai):"
   local lines=""

@@ -432,7 +432,7 @@ android {
         targetSdk = 36
         // the old Auralys ended at 463; the rewrite starts above it (it has had its own id since the first rename; com.valora.music since the rename to Valora)
         versionCode = 190620
-        versionName = "1.0.0"
+        versionName = "1.0.0 - modwanz"
         // the salt of the sealed strings (not secret); the Google client id is sealed too, no longer a BuildConfig field
         buildConfigField("String", "SEAL_SALT", "\"$sealSalt\"")
     }

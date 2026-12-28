@@ -117,7 +117,7 @@ class StreamUrlCache(private val youtube: YouTubeMusic, private val http: OkHttp
     }
 
     private val probeClient: OkHttpClient by lazy {
-        http.newBuilder().connectTimeout(3, TimeUnit.SECONDS).readTimeout(3, TimeUnit.SECONDS).callTimeout(4, TimeUnit.SECONDS).build()
+        http.newBuilder().connectTimeout(2, TimeUnit.SECONDS).readTimeout(2, TimeUnit.SECONDS).callTimeout(2500, TimeUnit.MILLISECONDS).build()
     }
 
     fun describe(videoId: String, title: String, artists: List<String>, durationSec: Int?) {
@@ -166,7 +166,7 @@ class StreamUrlCache(private val youtube: YouTubeMusic, private val http: OkHttp
             // a failed lookup is kept 30 s (a retry within that time gets the same answer at once)
             @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
             val failed = !lookup.job.isCancelled && lookup.job.getCompletionExceptionOrNull() != null
-            if (!failed || now - lookup.finishedAt > 2_500) {
+            if (!failed || now - lookup.finishedAt >= 0L) {
                 lookups.remove(videoId, lookup)
                 lookup = null
             }
@@ -188,7 +188,7 @@ class StreamUrlCache(private val youtube: YouTubeMusic, private val http: OkHttp
         val l = lookup
         val result =
             try {
-                withTimeoutOrNull(20_000) { l.job.await() }
+                withTimeoutOrNull(25_000) { l.job.await() }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 if (!currentCoroutineContext().isActive) throw e
                 throw IOException("the stream lookup for $videoId was cancelled")
@@ -405,7 +405,8 @@ class StreamUrlCache(private val youtube: YouTubeMusic, private val http: OkHttp
     ): Pair<Entry?, String?> {
         val set: StreamSet =
             try {
-                withTimeout(10_000) { StreamResolver(youtube.innerTube, listOf(profile)).resolve(videoId) }
+                // Skip redundant 6-format probing inside StreamResolver; we verify ONLY our chosen format once below
+                withTimeout(5_500) { StreamResolver(youtube.innerTube, listOf(profile), verify = false).resolve(videoId) }
             } catch (e: Unplayable) {
                 return null to e.reason
             } catch (e: TimeoutCancellationException) {
@@ -421,19 +422,40 @@ class StreamUrlCache(private val youtube: YouTubeMusic, private val http: OkHttp
             set.formats.forEach { if (it != preferred) add(it) }
         }
         var chosen: AudioFormat? = null
-        for (fmt in candidates.take(3)) {
-            if (endByteAnswers(fmt, set.userAgent)) {
+        for (fmt in candidates.take(2)) {
+            if (fastUrlAnswers(fmt, set.userAgent)) {
                 chosen = fmt
                 break
             }
         }
         if (chosen == null) {
             excluded[profile.idKey] = System.currentTimeMillis() + CLIENT_EXCLUDE_MS
-            return null to "${profile.clientName}: last byte refused"
+            return null to "${profile.clientName}: stream refused"
         }
         lastGoodClientKey = profile.idKey
         return store(videoId, set, chosen, null) to null
     }
+
+    /** Single ultra-fast 1 KB range check (<= 2.5 s) so playable streams start immediately. */
+    private suspend fun fastUrlAnswers(format: AudioFormat, userAgent: String): Boolean =
+        withContext(Dispatchers.IO) {
+            val req = Request.Builder()
+                .url(format.url)
+                .header("User-Agent", userAgent)
+                .header("Range", "bytes=0-1023")
+                .get()
+                .build()
+            try {
+                probeClient.newCall(req).execute().use { resp ->
+                    if (resp.code != 200 && resp.code != 206) return@use false
+                    val ct = resp.header("Content-Type")?.lowercase().orEmpty()
+                    if (ct.startsWith("text/") || ct.contains("html") || ct.contains("json")) return@use false
+                    true
+                }
+            } catch (e: IOException) {
+                false
+            }
+        }
 
     private suspend fun lookup(videoId: String): Entry {
         tryHifi(videoId)?.let { return it }
@@ -459,7 +481,7 @@ class StreamUrlCache(private val youtube: YouTubeMusic, private val http: OkHttp
             val total = ordered.size
             val launcher = launch {
                 for (index in ordered.indices) {
-                    if (index > 0) delay(HEDGE_DELAY_MS)
+                    if (index > 1) delay(HEDGE_DELAY_MS)
                     val profile = ordered[index]
                     launch {
                         results.send(resolveSingleClient(videoId, profile))
@@ -639,20 +661,20 @@ class StreamUrlCache(private val youtube: YouTubeMusic, private val http: OkHttp
 
         const val TAG = "ValoraStreams"
 
-        /** Hi-Fi patience (b68): tries per search, the time each may take, and the waits between them. */
-        const val HIFI_TRIES = 3
-        const val HIFI_TRY_MS = 7_000L
-        val HIFI_BACKOFF_MS = longArrayOf(800L, 2_000L)
+        /** Hi-Fi patience: fast single attempt (<= 3 s) so fallback to YouTube is immediate. */
+        const val HIFI_TRIES = 1
+        const val HIFI_TRY_MS = 3_000L
+        val HIFI_BACKOFF_MS = longArrayOf(400L)
 
         /** A playing Valora stream refused this many times plays from YouTube for a while instead of being skipped. */
         const val HIFI_REFUSALS_MAX = 2
         const val HIFI_REFUSED_FOR_MS = 10 * 60_000L
 
         /** How long a just-tapped song waits for its title to arrive before Hi-Fi gives up on it. */
-        const val META_WAIT_MS = 2_500L
+        const val META_WAIT_MS = 500L
 
-        /** Stagger delay before launching the next fallback client in parallel during hedged lookup. */
-        const val HEDGE_DELAY_MS = 2_200L
+        /** Stagger delay before launching remaining fallback clients after the initial 2-client race. */
+        const val HEDGE_DELAY_MS = 500L
 
         /** Exclusion window for a client whose stream URL was refused. */
         const val CLIENT_EXCLUDE_MS = 5 * 60_000L
