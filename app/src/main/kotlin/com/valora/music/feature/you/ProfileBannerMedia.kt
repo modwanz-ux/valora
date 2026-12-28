@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -53,6 +54,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
 enum class BannerMediaKind {
@@ -180,6 +182,28 @@ internal object BannerPlaybackCoordinator {
     }
 
     fun isTopmost(id: Long): Boolean = stack.lastOrNull() == id
+}
+
+/**
+ * In-memory cache of decoded video first frames so re-opening the profile dialog or navigating
+ * across screens renders frame 0 synchronously on the very first Compose frame with zero flash.
+ */
+internal object BannerFirstFrameCache {
+    private val cache = ConcurrentHashMap<String, ImageBitmap>()
+
+    private fun keyFor(path: String): String {
+        val f = File(path)
+        return "$path:${f.lastModified()}:${f.length()}"
+    }
+
+    fun get(path: String): ImageBitmap? = cache[keyFor(path)]
+
+    fun put(path: String, bitmap: ImageBitmap) {
+        if (cache.size >= 6) {
+            cache.clear()
+        }
+        cache[keyFor(path)] = bitmap
+    }
 }
 
 /**
@@ -347,7 +371,9 @@ private fun SeamlessLoopingVideoBanner(
     var revealFallbackReady by remember(filePath) { mutableStateOf(false) }
     var videoWidth by remember(filePath) { mutableIntStateOf(0) }
     var videoHeight by remember(filePath) { mutableIntStateOf(0) }
-    var firstFrameBitmap by remember(filePath) { mutableStateOf<ImageBitmap?>(null) }
+    var firstFrameBitmap by remember(filePath) {
+        mutableStateOf(BannerFirstFrameCache.get(filePath))
+    }
     val textureViewHolder = remember(filePath) { arrayOfNulls<TextureView>(1) }
 
     // Automatically upgrade any raw non-ping-pong video banner into a seamless Ping-Pong MP4 in the background
@@ -355,10 +381,16 @@ private fun SeamlessLoopingVideoBanner(
         ProfileCustomizationStore.upgradeBannerToPingPongIfNeeded(context, filePath)
     }
 
-    // Extract first frame on IO thread for instant zero-black-screen fallback while ExoPlayer prepares
+    // Extract first frame on IO thread if not already cached in RAM
     LaunchedEffect(filePath) {
-        firstFrameBitmap = withContext(Dispatchers.IO) {
-            extractFirstFrameImageBitmap(filePath)
+        if (firstFrameBitmap == null) {
+            val extracted = withContext(Dispatchers.IO) {
+                extractFirstFrameImageBitmap(filePath)
+            }
+            if (extracted != null) {
+                BannerFirstFrameCache.put(filePath, extracted)
+                firstFrameBitmap = extracted
+            }
         }
     }
 
@@ -501,7 +533,7 @@ private fun SeamlessLoopingVideoBanner(
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
-            Box(Modifier.fillMaxSize().background(fallbackBrush))
+            Box(Modifier.fillMaxSize().background(Color(0xFF111114)))
         }
 
         // Pure hardware-accelerated Media3 ExoPlayer surface
