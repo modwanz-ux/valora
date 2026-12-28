@@ -62,8 +62,8 @@ object UpdateFeature : Feature {
                     UpdateController.onForeground(activity)
                     handleOpenIntent(activity, activity.intent)
                     if (UpdateController.consumeOpened()) {
-                        // a cold start waits a little longer so the first screen is drawn before any alert
-                        val wait = if (firstOpen) 4_000L else 1_500L
+                        // Show quickly on every cold start and whenever the app is reopened from background
+                        val wait = if (firstOpen) 1_200L else 500L
                         firstOpen = false
                         Handler(Looper.getMainLooper()).postDelayed({ UpdateController.checkOnOpen(activity) }, wait)
                     }

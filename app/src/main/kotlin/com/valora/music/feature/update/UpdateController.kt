@@ -159,7 +159,8 @@ object UpdateController {
      */
     fun checkOnOpen(context: Context) {
         val now = System.currentTimeMillis()
-        if (!UpdateRules.autoCheckDue(lastOpenCheck, now)) return
+        // Always check when the app is opened or returned from background (only guard against rapid 1.5s duplicates)
+        if (now - lastOpenCheck < 1_500L) return
         lastOpenCheck = now
         val app = context.applicationContext
         app.graph.scope.launch {
@@ -251,7 +252,7 @@ object UpdateController {
     private fun fetchFromValoraUpdateJson(http: OkHttpClient, installedCode: Long): CheckResult =
         runCatching {
             val req = Request.Builder()
-                .url("$VALORA_UPDATE_JSON_URL?t=${System.currentTimeMillis() / 60_000L}")
+                .url("$VALORA_UPDATE_JSON_URL?t=${System.currentTimeMillis()}")
                 .header("Accept", "application/json")
                 .header("Cache-Control", "no-cache")
                 .header("User-Agent", "Valora/${BuildConfig.VERSION_NAME}")
