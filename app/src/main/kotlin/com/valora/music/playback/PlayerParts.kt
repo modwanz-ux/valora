@@ -94,24 +94,40 @@ internal class TaggingMediaSourceFactory(private val delegate: MediaSource.Facto
  */
 @OptIn(UnstableApi::class)
 internal class SongLoadErrorPolicy(private val streams: StreamUrlCache) : DefaultLoadErrorHandlingPolicy() {
-    override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
-        if (info.errorCount > 1) return C.TIME_UNSET
-        val e = info.exception
-        val code = (e as? HttpDataSource.InvalidResponseCodeException)?.responseCode
-        if (code != null && code in REFUSED) {
-            info.loadEventInfo.dataSpec.uri.lastPathSegment?.let { streams.forget(it, excludeClient = true) }
-            return 800
+    private fun extractVideoId(info: LoadErrorHandlingPolicy.LoadErrorInfo): String? {
+        val spec = info.loadEventInfo.dataSpec
+        val fromKey = spec.key?.substringBefore(':')?.takeIf { it.isNotBlank() }
+        if (fromKey != null) return fromKey
+        val uri = spec.uri
+        if (SongUris.isSongScheme(uri.scheme) && uri.host == SongUris.SONG_HOST) {
+            return uri.lastPathSegment?.takeIf { it.isNotBlank() }
         }
-        if (e is RangedDataSource.BadRangeException) return C.TIME_UNSET
-        if (e is NoStreamException || e is PhoneFileException || e is SlowStreamException) return C.TIME_UNSET
-        if (e is HttpDataSource.HttpDataSourceException) return 1000
-        return super.getRetryDelayMsFor(info).let { if (it == C.TIME_UNSET) it else 1000 }
+        return null
     }
 
-    override fun getMinimumLoadableRetryCount(dataType: Int): Int = 1
+    override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+        if (info.errorCount > 2) return C.TIME_UNSET
+        val e = info.exception
+        if (e is NoStreamException || e is PhoneFileException || e is SlowStreamException) return C.TIME_UNSET
+        val code = (e as? HttpDataSource.InvalidResponseCodeException)?.responseCode
+        if ((code != null && code in REFUSED) || e is RangedDataSource.BadRangeException) {
+            extractVideoId(info)?.let { streams.forget(it, excludeClient = true) }
+            return if (info.errorCount == 1) 450L else 900L
+        }
+        if (code != null && code in TRANSIENT_HTTP) {
+            return if (info.errorCount == 1) 600L else 1_200L
+        }
+        if (e is HttpDataSource.HttpDataSourceException) {
+            return if (info.errorCount == 1) 600L else 1_200L
+        }
+        return super.getRetryDelayMsFor(info).let { if (it == C.TIME_UNSET) it else 800L }
+    }
+
+    override fun getMinimumLoadableRetryCount(dataType: Int): Int = 2
 
     companion object {
-        val REFUSED = setOf(401, 403, 404, 410)
+        val REFUSED = setOf(401, 403, 404, 410, 416)
+        val TRANSIENT_HTTP = setOf(408, 429, 500, 502, 503, 504)
     }
 }
 
@@ -144,7 +160,7 @@ internal class SongLoadControl : LoadControl {
         trackSelections: Array<out androidx.media3.exoplayer.trackselection.ExoTrackSelection?>,
     ) = Unit
 
-    override fun getBackBufferDurationUs(playerId: PlayerId): Long = 0
+    override fun getBackBufferDurationUs(playerId: PlayerId): Long = 15_000_000L
 
     override fun retainBackBufferFromKeyframe(playerId: PlayerId): Boolean = false
 
@@ -172,7 +188,7 @@ internal class SongLoadControl : LoadControl {
 
     override fun shouldStartPlayback(parameters: LoadControl.Parameters): Boolean {
         val buffered = playoutUs(parameters.bufferedDurationUs, parameters.playbackSpeed)
-        val need = if (parameters.rebuffering) 2_000_000L else 750_000L
+        val need = if (parameters.rebuffering) 2_000_000L else 500_000L
         return buffered >= need || (!loading && buffered > 0)
     }
 
@@ -181,9 +197,9 @@ internal class SongLoadControl : LoadControl {
         const val LOW_US = 60_000_000L
         const val MAX_US = 90_000_000L
         const val WHOLE_US = 900_000_000L
-        const val WHOLE_BYTES = 8 * 1024 * 1024
-        const val SAVER_BYTES = 2 * 1024 * 1024
-        const val HARD_CAP = 16 * 1024 * 1024
+        const val WHOLE_BYTES = 16 * 1024 * 1024
+        const val SAVER_BYTES = 4 * 1024 * 1024
+        const val HARD_CAP = 24 * 1024 * 1024
     }
 }
 

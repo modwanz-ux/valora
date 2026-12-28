@@ -55,7 +55,18 @@ class RangedDataSource(private val http: HttpDataSource) : DataSource {
         val s = spec ?: throw IOException("not open")
         val want = if (end == C.LENGTH_UNSET.toLong()) CHUNK else min(CHUNK, end - pos)
         val sub = s.buildUpon().setPosition(pos).setLength(want).build()
-        val got = http.open(sub)
+        val got =
+            try {
+                http.open(sub)
+            } catch (e: HttpDataSource.InvalidResponseCodeException) {
+                throw e
+            } catch (e: BadRangeException) {
+                throw e
+            } catch (e: IOException) {
+                // Single transparent retry on transient socket drop / network handover
+                runCatching { http.close() }
+                http.open(sub)
+            }
         chunkOpen = true
         val headers = http.responseHeaders
         val type = header(headers, "Content-Type")?.lowercase()
@@ -77,28 +88,30 @@ class RangedDataSource(private val http: HttpDataSource) : DataSource {
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
         if (!ranged) return http.read(buffer, offset, length)
         if (length == 0) return 0
-        if (end != C.LENGTH_UNSET.toLong() && pos >= end) return C.RESULT_END_OF_INPUT
-        if (chunkLeft <= 0) {
-            closeChunk()
-            if (total != C.LENGTH_UNSET.toLong() && pos >= total) return C.RESULT_END_OF_INPUT
-            openChunk()
-        }
-        val n = http.read(buffer, offset, min(length.toLong(), chunkLeft).toInt())
-        if (n == C.RESULT_END_OF_INPUT) {
-            // the server ended this range early: continue with the next range if more is expected
-            val expectMore = (end != C.LENGTH_UNSET.toLong() && pos < end) || (total != C.LENGTH_UNSET.toLong() && pos < total)
-            if (!expectMore) return C.RESULT_END_OF_INPUT
-            if (chunkRead == 0L) {
-                // a fresh range gave nothing at all: the stream was cut
-                throw DataSourceException(androidx.media3.common.PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED)
+        var advances = 0
+        while (true) {
+            if (end != C.LENGTH_UNSET.toLong() && pos >= end) return C.RESULT_END_OF_INPUT
+            if (chunkLeft <= 0) {
+                closeChunk()
+                if (total != C.LENGTH_UNSET.toLong() && pos >= total) return C.RESULT_END_OF_INPUT
+                openChunk()
             }
-            chunkLeft = 0
-            return read(buffer, offset, length)
+            val n = http.read(buffer, offset, min(length.toLong(), chunkLeft).toInt())
+            if (n == C.RESULT_END_OF_INPUT) {
+                val expectMore = (end != C.LENGTH_UNSET.toLong() && pos < end) || (total != C.LENGTH_UNSET.toLong() && pos < total)
+                if (!expectMore) return C.RESULT_END_OF_INPUT
+                if (chunkRead == 0L || advances >= 3) {
+                    throw DataSourceException(androidx.media3.common.PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED)
+                }
+                chunkLeft = 0
+                advances++
+                continue
+            }
+            pos += n
+            chunkLeft -= n
+            chunkRead += n
+            return n
         }
-        pos += n
-        chunkLeft -= n
-        chunkRead += n
-        return n
     }
 
     private fun closeChunk() {

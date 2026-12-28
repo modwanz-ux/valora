@@ -38,9 +38,9 @@ class StreamResolver(
 ) {
     private val probeHttp by lazy {
         innerTube.http.newBuilder()
-            .connectTimeout(3, TimeUnit.SECONDS)
-            .readTimeout(3, TimeUnit.SECONDS)
-            .callTimeout(4, TimeUnit.SECONDS)
+            .connectTimeout(2500, TimeUnit.MILLISECONDS)
+            .readTimeout(2500, TimeUnit.MILLISECONDS)
+            .callTimeout(3500, TimeUnit.MILLISECONDS)
             .build()
     }
 
@@ -49,7 +49,7 @@ class StreamResolver(
         for (profile in order) {
             val set =
                 try {
-                    withTimeoutOrNull(8_000) { request(profile, videoId) }
+                    withTimeoutOrNull(7_000) { request(profile, videoId) }
                         ?: throw Unplayable(videoId, "timed out")
                 } catch (e: Unplayable) {
                     reasons += "${profile.clientName}: ${e.reason}"
@@ -63,11 +63,19 @@ class StreamResolver(
                 continue
             }
             if (!verify) return set
-            // Verify all candidate audio formats concurrently (bounded 4.5s total) instead of sequentially
+            // Verify top candidate audio formats concurrently (bounded 3.8s total) to avoid socket saturation
+            val toCheck =
+                if (set.formats.size <= 6) {
+                    set.formats
+                } else {
+                    val opus = set.formats.filter { it.isOpus }.take(3)
+                    val other = set.formats.filter { !it.isOpus }.take(3)
+                    (opus + other).distinctBy { it.itag }
+                }
             val ok = coroutineScope {
-                set.formats.map { fmt ->
+                toCheck.map { fmt ->
                     async(Dispatchers.IO) {
-                        val reachable = withTimeoutOrNull(4_500) { answers(fmt.url, profile.userAgent) } == true
+                        val reachable = withTimeoutOrNull(3_800) { answers(fmt.url, profile.userAgent) } == true
                         if (reachable) fmt else null
                     }
                 }.awaitAll().filterNotNull()

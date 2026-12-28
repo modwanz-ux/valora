@@ -23,7 +23,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -76,6 +80,8 @@ class StreamUrlCache(private val youtube: YouTubeMusic, private val http: OkHttp
     }
     private val lookups = ConcurrentHashMap<String, Lookup>()
     private val excluded = ConcurrentHashMap<String, Long>()
+    @Volatile private var lastGoodClientKey: String? = null
+    @Volatile private var hifiAuthBlockedUntil: Long = 0L
     private val meta = ConcurrentHashMap<String, SongMeta>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val hifiCache = ConcurrentHashMap<String, ValoraTrack>(256)
@@ -120,7 +126,8 @@ class StreamUrlCache(private val youtube: YouTubeMusic, private val http: OkHttp
         // Hi-Fi: ask the Valora server right away for the current and the next song (b68), so the answer is ready
         // when the player wants the address and the next song starts at once; a search already running is shared
         if (title.isNotBlank() && hifiCache[videoId] == null && !hifiSearches.containsKey(videoId) &&
-            !hifiRefusedNow(videoId) && prefs.now(PlaybackPrefs.HifiEnabled)
+            !hifiRefusedNow(videoId) && System.currentTimeMillis() >= hifiAuthBlockedUntil &&
+            prefs.now(PlaybackPrefs.HifiEnabled)
         ) {
             val url = Sealed.apiSearch() ?: return
             scope.launch { runCatching { hifiTrack(videoId, url) } }
@@ -131,9 +138,21 @@ class StreamUrlCache(private val youtube: YouTubeMusic, private val http: OkHttp
     fun peek(videoId: String): Entry? {
         val now = System.currentTimeMillis()
         val cached = synchronized(entries) { entries[videoId] }?.takeIf { it.expiresAtMs - now > 60_000 } ?: return null
-        // Hi-Fi is on but this entry is from YouTube — don't serve it, let lookup() call tryHifi()
-        if (prefs.now(PlaybackPrefs.HifiEnabled) && cached.client != "valora-api") return null
+        // Hi-Fi is on and available, but this entry is from YouTube — let lookup() try Hi-Fi
+        if (prefs.now(PlaybackPrefs.HifiEnabled) && cached.client != "valora-api" &&
+            !hifiRefusedNow(videoId) && now >= hifiAuthBlockedUntil
+        ) {
+            return null
+        }
         return cached
+    }
+
+    /** Pre-warms the stream URL for the next song in the background so transitions are instant and gapless. */
+    fun prefetch(videoId: String) {
+        if (videoId.isBlank() || videoId.startsWith(LOCAL_PREFIX)) return
+        if (!NetworkWatch.online) return
+        if (peek(videoId) != null || isResolving(videoId)) return
+        scope.launch { runCatching { get(videoId) } }
     }
 
     fun isResolving(videoId: String): Boolean = lookups[videoId]?.let { it.job.isActive } == true
@@ -187,7 +206,9 @@ class StreamUrlCache(private val youtube: YouTubeMusic, private val http: OkHttp
                 val now = System.currentTimeMillis()
                 hifiRefused.compute(videoId) { _, old -> ((old?.first ?: 0) + 1) to now }
             } else {
-                excluded[e.client] = System.currentTimeMillis() + 90_000
+                val until = System.currentTimeMillis() + CLIENT_EXCLUDE_MS
+                excluded[e.client] = until
+                if (lastGoodClientKey?.startsWith(e.client) == true) lastGoodClientKey = null
             }
         }
     }
@@ -320,6 +341,10 @@ class StreamUrlCache(private val youtube: YouTubeMusic, private val http: OkHttp
                 android.util.Log.w(TAG, "Valora search timed out (try ${attempt + 1}/$HIFI_TRIES)")
             } catch (e: com.valora.engine.api.ValoraHttpException) {
                 android.util.Log.w(TAG, "Valora search answered HTTP ${e.code} (try ${attempt + 1}/$HIFI_TRIES)")
+                if (e.code == 401 || e.code == 403) {
+                    hifiAuthBlockedUntil = System.currentTimeMillis() + HIFI_AUTH_BLOCK_MS
+                    return null
+                }
                 if (!e.retryable) return null
             } catch (e: IOException) {
                 android.util.Log.w(TAG, "Valora search failed (try ${attempt + 1}/$HIFI_TRIES): ${e.message}")
@@ -346,6 +371,7 @@ class StreamUrlCache(private val youtube: YouTubeMusic, private val http: OkHttp
     /** Try to resolve a stream from the Valora API; returns null if disabled, not found, or the API is unavailable. */
     private suspend fun tryHifi(videoId: String): Entry? {
         if (!prefs.now(PlaybackPrefs.HifiEnabled)) return null
+        if (System.currentTimeMillis() < hifiAuthBlockedUntil) return null
         if (hifiRefusedNow(videoId)) return null
         val searchUrl = Sealed.apiSearch() ?: return null
         val streamBase = Sealed.apiStream() ?: return null
@@ -373,50 +399,93 @@ class StreamUrlCache(private val youtube: YouTubeMusic, private val http: OkHttp
         return entry
     }
 
+    private suspend fun resolveSingleClient(
+        videoId: String,
+        profile: com.valora.engine.net.ClientProfile,
+    ): Pair<Entry?, String?> {
+        val set: StreamSet =
+            try {
+                withTimeout(10_000) { StreamResolver(youtube.innerTube, listOf(profile)).resolve(videoId) }
+            } catch (e: Unplayable) {
+                return null to e.reason
+            } catch (e: TimeoutCancellationException) {
+                return null to "${profile.clientName}: timed out"
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return null to "${profile.clientName}: ${e.message}"
+            }
+        val preferred = choose(set)
+        val candidates = buildList {
+            if (preferred != null) add(preferred)
+            set.formats.forEach { if (it != preferred) add(it) }
+        }
+        var chosen: AudioFormat? = null
+        for (fmt in candidates.take(3)) {
+            if (endByteAnswers(fmt, set.userAgent)) {
+                chosen = fmt
+                break
+            }
+        }
+        if (chosen == null) {
+            excluded[profile.idKey] = System.currentTimeMillis() + CLIENT_EXCLUDE_MS
+            return null to "${profile.clientName}: last byte refused"
+        }
+        lastGoodClientKey = profile.idKey
+        return store(videoId, set, chosen, null) to null
+    }
+
     private suspend fun lookup(videoId: String): Entry {
         tryHifi(videoId)?.let { return it }
         val all = Clients.PLAYBACK_ORDER
         val now = System.currentTimeMillis()
-        // Prioritize non-excluded clients first, then fall back to recently excluded clients as last resort
         val nonExcluded = all.filter { (excluded[it.idKey] ?: 0L) < now && (excluded[it.clientName] ?: 0L) < now }
         val recentlyExcluded = all.filter { it !in nonExcluded }
-        val ordered = nonExcluded + recentlyExcluded
+        // Sticky healthy client first so subsequent songs resolve in 1 fast round-trip
+        val stickyKey = lastGoodClientKey
+        val sticky = nonExcluded.firstOrNull { it.idKey == stickyKey }
+        val ordered = buildList {
+            if (sticky != null) add(sticky)
+            nonExcluded.forEach { if (it != sticky) add(it) }
+            addAll(recentlyExcluded)
+        }
 
         var lastReason = "no client gave audio"
         var ageRestricted = false
 
-        for (profile in ordered) {
-            val set: StreamSet =
-                try {
-                    withTimeout(12_000) { StreamResolver(youtube.innerTube, listOf(profile)).resolve(videoId) }
-                } catch (e: Unplayable) {
-                    lastReason = e.reason
-                    if (looksAgeRestricted(e.reason)) ageRestricted = true
-                    continue
-                } catch (e: TimeoutCancellationException) {
-                    lastReason = "${profile.clientName}: timed out"
-                    continue
+        // Hedged concurrent resolution: start client #0 immediately; if slow or failed, launch next clients staggered
+        val winner: Entry? = coroutineScope {
+            val results = Channel<Pair<Entry?, String?>>(Channel.UNLIMITED)
+            val total = ordered.size
+            val launcher = launch {
+                for (index in ordered.indices) {
+                    if (index > 0) delay(HEDGE_DELAY_MS)
+                    val profile = ordered[index]
+                    launch {
+                        results.send(resolveSingleClient(videoId, profile))
+                    }
                 }
-            // Try preferred format first; if its end-byte is refused, try the next available format from this client
-            val preferred = choose(set)
-            val candidates = buildList {
-                if (preferred != null) add(preferred)
-                set.formats.forEach { if (it != preferred) add(it) }
             }
-            var chosen: AudioFormat? = null
-            for (fmt in candidates.take(3)) {
-                if (endByteAnswers(fmt, set.userAgent)) {
-                    chosen = fmt
+            var received = 0
+            var found: Entry? = null
+            while (received < total) {
+                val (entry, reason) = results.receive()
+                received++
+                if (entry != null) {
+                    found = entry
                     break
                 }
+                if (reason != null) {
+                    lastReason = reason
+                    if (looksAgeRestricted(reason)) ageRestricted = true
+                }
             }
-            if (chosen == null) {
-                excluded[profile.idKey] = System.currentTimeMillis() + 90_000
-                lastReason = "${profile.clientName}: last byte refused"
-                continue
-            }
-            return store(videoId, set, chosen, null)
+            launcher.cancel()
+            coroutineContext.cancelChildren()
+            found
         }
+        if (winner != null) return winner
+
         alternative(videoId)?.let { return it }
         throw NoStreamException(videoId, lastReason, ageRestricted)
     }
@@ -581,5 +650,14 @@ class StreamUrlCache(private val youtube: YouTubeMusic, private val http: OkHttp
 
         /** How long a just-tapped song waits for its title to arrive before Hi-Fi gives up on it. */
         const val META_WAIT_MS = 2_500L
+
+        /** Stagger delay before launching the next fallback client in parallel during hedged lookup. */
+        const val HEDGE_DELAY_MS = 2_200L
+
+        /** Exclusion window for a client whose stream URL was refused. */
+        const val CLIENT_EXCLUDE_MS = 5 * 60_000L
+
+        /** Cooldown when Hi-Fi server returns 401/403 (e.g. build without API key). */
+        const val HIFI_AUTH_BLOCK_MS = 15 * 60_000L
     }
 }

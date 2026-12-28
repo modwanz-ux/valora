@@ -138,6 +138,20 @@ object Clients {
             acceptsLogin = true,
         )
 
-    /** Order in which the player is asked for a song's audio (5 resilient clients). */
-    val PLAYBACK_ORDER: List<ClientProfile> = listOf(VISION_OS, TV_SAMSUNG, IOS_PRODUCER, ANDROID_VR, TV_DOWNGRADED)
+    /** Embedded TV player: resilient fallback for age/login-gated tracks without PO token. */
+    val TV_EMBEDDED =
+        ClientProfile(
+            clientName = "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
+            clientId = 85,
+            clientVersion = "2.0",
+            userAgent = "Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1 (KHTML, like Gecko) Version/2.4.0 TV Safari/538.1",
+            fields =
+                mapOf(
+                    "clientScreen" to "EMBED",
+                ),
+            acceptsLogin = true,
+        )
+
+    /** Order in which the player is asked for a song's audio (6 resilient clients). */
+    val PLAYBACK_ORDER: List<ClientProfile> = listOf(VISION_OS, TV_SAMSUNG, ANDROID_VR, IOS_PRODUCER, TV_DOWNGRADED, TV_EMBEDDED)
 }

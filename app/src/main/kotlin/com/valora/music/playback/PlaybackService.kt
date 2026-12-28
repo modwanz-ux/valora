@@ -546,16 +546,21 @@ class PlaybackService : MediaLibraryService() {
 
         }
 
-    /** Tells the address cache about the current and next songs; lookups for other songs are cancelled. */
+    /** Tells the address cache about the current and next songs, pre-warms the next stream, and cancels stale lookups. */
     private fun describeAround() {
         val ids = HashSet<String>()
-        for (i in listOf(exo.currentMediaItemIndex, exo.nextMediaItemIndex)) {
+        val curIdx = exo.currentMediaItemIndex
+        val nextIdx = exo.nextMediaItemIndex
+        for (i in listOf(curIdx, nextIdx)) {
             if (i == C.INDEX_UNSET || i !in 0 until exo.mediaItemCount) continue
             val it = exo.getMediaItemAt(i)
             ids += it.mediaId
             val m = it.mediaMetadata
             val names = m.extras?.getString(EXTRA_ARTIST_NAMES)?.split('\u001F') ?: m.artist?.toString()?.split(", ").orEmpty()
             graph.streams.describe(it.mediaId, m.title?.toString().orEmpty(), names.filter { n -> n.isNotBlank() }, it.durationSec)
+            if (i == nextIdx && i != curIdx && !it.isLocal && SongCache.fullyCached(it.mediaId) == null) {
+                graph.streams.prefetch(it.mediaId)
+            }
         }
         graph.streams.retainOnly(ids)
     }

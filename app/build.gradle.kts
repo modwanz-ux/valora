@@ -439,8 +439,6 @@ android {
 
     buildTypes {
         debug {
-            // test builds are debug-signed: their own id, so they never collide with a release-signed install
-            applicationIdSuffix = ".preview"
             versionNameSuffix = "-debug"
         }
         release {
@@ -454,7 +452,6 @@ android {
         // build type and the id keep the old name "preview" so the installed beta keeps its data.
         create("preview") {
             initWith(getByName("release"))
-            applicationIdSuffix = ".preview"
             versionNameSuffix = ""
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release")
@@ -486,7 +483,7 @@ android {
     }
 
     // a developer preview of the chat look with sample messages (round b56), only in a build made with
-    // -PauDevChat=true (`adb shell am start -n com.valora.music.preview/com.valora.music.feature.live.DevChatActivity`);
+    // -PauDevChat=true (`adb shell am start -n com.valora.music/com.valora.music.feature.live.DevChatActivity`);
     // a beta or a release never has it
     if ((project.findProperty("auDevChat") as String?) == "true") {
         sourceSets.getByName("preview") {
@@ -496,7 +493,7 @@ android {
     }
     // developer samples of the recap (round b57: the story, the share picture and the Rekap page with sample listening),
     // only in a build made with -PauDevRecap=true
-    // (`adb shell am start -n com.valora.music.preview/com.valora.music.feature.you.RecapSamplesActivity`); a beta or a
+    // (`adb shell am start -n com.valora.music/com.valora.music.feature.you.RecapSamplesActivity`); a beta or a
     // release never has them
     if ((project.findProperty("auDevRecap") as String?) == "true") {
         sourceSets.getByName("preview") {

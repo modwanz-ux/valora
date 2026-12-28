@@ -48,7 +48,7 @@ internal object RecoveryRules {
                 if (attempt >= d.size) null else Step(d[attempt], freshStream = attempt >= 2)
             }
             ErrorKind.STREAM_REFUSED -> {
-                val d = longArrayOf(800, 2_000, 4_000)
+                val d = longArrayOf(400, 1_000, 2_000, 3_500)
                 if (attempt >= d.size) null else Step(d[attempt], freshStream = true, clearCache = attempt >= 1, excludeClient = true)
             }
             ErrorKind.CACHE_MISMATCH, ErrorKind.UNKNOWN -> {
@@ -60,7 +60,10 @@ internal object RecoveryRules {
                 val d = longArrayOf(1_500, 3_000)
                 if (attempt >= d.size) null else Step(d[attempt], freshStream = false)
             }
-            ErrorKind.UNAVAILABLE -> if (attempt >= 1) null else Step(450, freshStream = true, clearCache = true, excludeClient = true)
+            ErrorKind.UNAVAILABLE -> {
+                val d = longArrayOf(400, 1_200)
+                if (attempt >= d.size) null else Step(d[attempt], freshStream = true, clearCache = true, excludeClient = true)
+            }
             ErrorKind.AGE_RESTRICTED, ErrorKind.PHONE_FILE -> null
         }
 
@@ -419,7 +422,7 @@ internal class PlaybackGuard(
         if (!NetworkWatch.online || graph.streams.isResolving(item.mediaId) || item.isLocal) return
         stallMs += 1000
         val nearStart = pos < 5_000 && !everPlayed
-        val thresholds = if (nearStart) longArrayOf(12_000, 20_000, 30_000) else longArrayOf(20_000, 30_000, 45_000)
+        val thresholds = if (nearStart) longArrayOf(7_000, 14_000, 22_000) else longArrayOf(12_000, 22_000, 35_000)
         if (stallStage < thresholds.size && stallMs >= thresholds[stallStage]) {
             stallStage++
             reloadFresh(item.mediaId)
@@ -433,7 +436,7 @@ internal class PlaybackGuard(
     /** Fresh address and a new prepare at the current position (a stalled read is really dropped). */
     fun reloadFresh(id: String) {
         val p = player()
-        graph.streams.forget(id)
+        graph.streams.forget(id, excludeClient = true)
         val idx = p.currentMediaItemIndex
         val pos = p.currentPosition
         val play = p.playWhenReady

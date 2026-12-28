@@ -344,8 +344,17 @@ class InnerTube(
 
         fun defaultHttpClient(): OkHttpClient =
             OkHttpClient.Builder()
-                .connectTimeout(java.time.Duration.ofSeconds(15))
-                .readTimeout(java.time.Duration.ofSeconds(20))
+                .dispatcher(
+                    okhttp3.Dispatcher().apply {
+                        maxRequests = 64
+                        maxRequestsPerHost = 12
+                    },
+                )
+                .connectionPool(okhttp3.ConnectionPool(10, 5, java.util.concurrent.TimeUnit.MINUTES))
+                .retryOnConnectionFailure(true)
+                .connectTimeout(java.time.Duration.ofSeconds(10))
+                .readTimeout(java.time.Duration.ofSeconds(15))
+                .writeTimeout(java.time.Duration.ofSeconds(15))
                 .proxySelector(NetProxy.selector)
                 .proxyAuthenticator(NetProxy.authenticator)
                 .build()
