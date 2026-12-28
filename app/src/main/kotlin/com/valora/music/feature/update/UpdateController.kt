@@ -68,8 +68,12 @@ sealed interface UpdateState {
 object UpdateController {
     private const val TAG = "ValoraUpdate"
     const val MODWANZ_MANAGER_PKG = "com.modwanz.manager"
+    private const val VALORA_UPDATE_JSON_URL = "https://raw.githubusercontent.com/modwanz-ux/valora/refs/heads/main/update.json"
     private const val MODWANZ_APPS_JSON_URL = "https://raw.githubusercontent.com/modwanz-ux/manager/main/apps.json"
     private const val GITHUB_RELEASES_URL = "https://api.github.com/repos/modwanz-ux/valora/releases/latest"
+    @Volatile private var activeTargetPackage: String = MODWANZ_MANAGER_PKG
+    @Volatile var activeTitle: String = "Versi baru tersedia"
+        private set
     private val feedJson = Json { ignoreUnknownKeys = true }
 
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
@@ -202,7 +206,14 @@ object UpdateController {
             val http = app.graph.http.newBuilder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(12, TimeUnit.SECONDS).build()
             val installed = installedCode(app)
 
-            // 1. Primary: Modwanz Manager apps.json
+            // 1. Primary: Direct control file in modwanz-ux/valora/update.json (editable via GitHub & Termux)
+            val fromValoraJson = fetchFromValoraUpdateJson(http, installed)
+            if (fromValoraJson is CheckResult.Available || fromValoraJson is CheckResult.None) {
+                if (fromValoraJson is CheckResult.Available) cachedManifest = fromValoraJson.manifest
+                return@withContext fromValoraJson
+            }
+
+            // 2. Fallback: Modwanz Manager apps.json
             val fromModwanz = fetchFromModwanzAppsJson(http, app.packageName, installed)
             if (fromModwanz is CheckResult.Available) {
                 cachedManifest = fromModwanz.manifest
@@ -236,6 +247,60 @@ object UpdateController {
 
             if (fromModwanz is CheckResult.None || fromGithub is CheckResult.None) CheckResult.None else CheckResult.Failed
         }
+
+    private fun fetchFromValoraUpdateJson(http: OkHttpClient, installedCode: Long): CheckResult =
+        runCatching {
+            val req = Request.Builder()
+                .url("$VALORA_UPDATE_JSON_URL?t=${System.currentTimeMillis() / 60_000L}")
+                .header("Accept", "application/json")
+                .header("Cache-Control", "no-cache")
+                .header("User-Agent", "Valora/${BuildConfig.VERSION_NAME}")
+                .get()
+                .build()
+            http.newCall(req).execute().use { resp ->
+                if (resp.code == 404) return@use CheckResult.Failed
+                if (!resp.isSuccessful) return@use CheckResult.Failed
+                val body = resp.body?.string().orEmpty()
+                if (body.isBlank()) return@use CheckResult.Failed
+                val obj = feedJson.parseToJsonElement(body) as? JsonObject ?: return@use CheckResult.Failed
+                val enableVal = (obj["enableUpdate"] as? JsonPrimitive)?.contentOrNull
+                    ?: (obj["enabled"] as? JsonPrimitive)?.contentOrNull
+                val enabled = enableVal?.lowercase() != "false"
+                if (!enabled) return@use CheckResult.None
+
+                activeTitle = obj.strAny("title").orEmpty().ifBlank { "Versi baru tersedia" }
+                val rawName = obj.strAny("versionName", "version", "version_name").orEmpty().trim()
+                val rawCode = obj.longAny("versionCode", "version_code", "code") ?: 0L
+                val forceFlag = (obj["forceUpdate"] as? JsonPrimitive)?.contentOrNull?.lowercase() == "true"
+                val minCodeRaw = obj.longAny("minVersionCode", "min_version_code", "min") ?: 0L
+                val targetPkg = obj.strAny("targetPackage", "target_package").orEmpty().ifBlank { MODWANZ_MANAGER_PKG }
+                activeTargetPackage = targetPkg
+                val notesRaw = obj.notesAny("changelog", "notes", "whatsNew", "whats_new")
+
+                val isNewerByName = rawName.isNotBlank() && compareSemver(rawName, BuildConfig.VERSION_NAME) > 0
+                val effectiveCode = when {
+                    rawCode > installedCode -> rawCode
+                    isNewerByName -> maxOf(installedCode + 1L, semverToCode(rawName))
+                    rawCode > 0L -> rawCode
+                    else -> installedCode
+                }
+                val effectiveMin = if (forceFlag) maxOf(minCodeRaw, effectiveCode) else minCodeRaw
+                val displayName = rawName.ifBlank { BuildConfig.VERSION_NAME }
+                CheckResult.Available(
+                    UpdateManifest(
+                        code = effectiveCode,
+                        name = displayName,
+                        size = 0L,
+                        sha256 = "",
+                        notes = UpdateManifestParser.notes(notesRaw),
+                        min = effectiveMin,
+                        at = 0L,
+                        url = "",
+                    ),
+                    resp.header("ETag"),
+                )
+            }
+        }.getOrElse { CheckResult.Failed }
 
     private fun fetchFromModwanzAppsJson(http: OkHttpClient, pkg: String, installedCode: Long): CheckResult =
         runCatching {
@@ -415,7 +480,8 @@ object UpdateController {
      */
     fun openModwanzManager(context: Context) {
         val forced = (_state.value as? UpdateState.Offer)?.forced == true
-        val launch = runCatching { context.packageManager.getLaunchIntentForPackage(MODWANZ_MANAGER_PKG) }.getOrNull()
+        val pkg = activeTargetPackage.ifBlank { MODWANZ_MANAGER_PKG }
+        val launch = runCatching { context.packageManager.getLaunchIntentForPackage(pkg) }.getOrNull()
         if (launch != null) {
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             launch.putExtra("target_package", context.packageName)

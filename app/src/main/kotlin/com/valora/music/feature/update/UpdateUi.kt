@@ -224,7 +224,7 @@ private fun OfferAlert(s: UpdateState.Offer) {
             Spacer(Modifier.height(18.dp))
 
             Text(
-                text = "Versi baru tersedia",
+                text = UpdateController.activeTitle.ifBlank { "Versi baru tersedia" },
                 style = Au.type.display.copy(
                     fontSize = 22.sp,
                     lineHeight = 28.sp,
