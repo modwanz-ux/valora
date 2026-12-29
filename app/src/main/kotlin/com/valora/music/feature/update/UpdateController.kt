@@ -173,6 +173,7 @@ object UpdateController {
             val isForced = UpdateRules.isForced(manifest, installed)
             if (!notifyOn && !isForced) return@launch
             prefs.set(UpdatePrefs.NotifiedCode, UpdateRules.notifiedAfter(prefs.now(UpdatePrefs.NotifiedCode), manifest.code))
+            if (notifyOn) UpdateNotifications.available(app, manifest)
             offer(app, manifest, installed)
         }
     }
@@ -191,6 +192,7 @@ object UpdateController {
                     manifest != null && UpdateRules.isNewer(manifest.code, installed) -> {
                         val prefs = app.graph.prefs
                         prefs.set(UpdatePrefs.NotifiedCode, UpdateRules.notifiedAfter(prefs.now(UpdatePrefs.NotifiedCode), manifest.code))
+                        if (prefs.now(UpdatePrefs.Notify)) UpdateNotifications.available(app, manifest)
                         offer(app, manifest, installed)
                     }
                     result is CheckResult.Failed -> Toasts.show(app.getString(R.string.update_failed))

@@ -1,5 +1,12 @@
 package com.valora.music.feature.update
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -381,6 +388,14 @@ private fun DownloadAlert(s: UpdateState.Downloading, locale: Locale) {
 fun UpdateRows() {
     val context = LocalContext.current
     val checking by UpdateController.checking.collectAsState()
+    val notifPermission =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) {
+                UpdateController.checkOnOpen(context, forceImmediate = true)
+            } else {
+                com.valora.music.ui.components.Toasts.show("Izinkan notifikasi agar pengingat pembaruan muncul di bilah status")
+            }
+        }
     SettingsRow(
         stringResource(if (checking) R.string.update_checking else R.string.update_check),
         icon = AuIcons.Update,
@@ -394,10 +409,20 @@ fun UpdateRows() {
         onChange = { on ->
             context.graph.prefs.put(UpdatePrefs.Notify, on)
             UpdateBackground.schedule(context, on)
-            com.valora.music.ui.components.Toasts.show(
-                if (on) "Notifikasi pembaruan diaktifkan" else "Notifikasi pembaruan dimatikan",
-            )
-            if (on) UpdateController.checkOnOpen(context, forceImmediate = true)
+            if (on) {
+                com.valora.music.ui.components.Toasts.show("Notifikasi pembaruan diaktifkan")
+                val needsPerm =
+                    Build.VERSION.SDK_INT >= 33 &&
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                if (needsPerm) {
+                    notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    UpdateController.checkOnOpen(context, forceImmediate = true)
+                }
+            } else {
+                UpdateNotifications.cancel(context, UpdateNotifications.ID_AVAILABLE)
+                com.valora.music.ui.components.Toasts.show("Notifikasi pembaruan dimatikan")
+            }
         },
     )
 }

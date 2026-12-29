@@ -70,7 +70,7 @@ object UpdateBackground {
         val manifest = (result as? CheckResult.Available)?.manifest ?: return
         val installed = UpdateController.installedCode(app)
         val last = withContext(Dispatchers.IO) { prefs.now(UpdatePrefs.NotifiedCode) }
-        if (UpdateRules.shouldNotify(manifest.code, installed, last, enabled, UpdateNotifications.allowed(app), UpdateController.appVisible)) {
+        if (enabled && UpdateNotifications.allowed(app) && UpdateRules.isNewer(manifest.code, installed)) {
             UpdateNotifications.available(app, manifest)
             prefs.set(UpdatePrefs.NotifiedCode, UpdateRules.notifiedAfter(last, manifest.code))
         }

@@ -14,11 +14,12 @@ import com.valora.music.MainActivity
 import com.valora.music.R
 import java.util.Locale
 
-/** The notifications of the updater, all in the channel "Pembaruan" (low importance, no sound). */
+/** The notifications of the updater: high-importance heads-up + launcher badge for new updates, silent channel for progress. */
 object UpdateNotifications {
     const val CHANNEL = "valora_updates"
+    const val CHANNEL_ALERT = "valora_updates_alert"
 
-    /** "Pembaruan tersedia" (background check). */
+    /** "Pembaruan tersedia" (heads-up banner + app icon badge). */
     const val ID_AVAILABLE = 4210
 
     /** The download and install progress (the foreground service's notification). */
@@ -39,13 +40,23 @@ object UpdateNotifications {
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT < 26) return
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        if (nm.getNotificationChannel(CHANNEL) != null) return
-        nm.createNotificationChannel(
-            NotificationChannel(CHANNEL, context.getString(R.string.update_channel), NotificationManager.IMPORTANCE_LOW).apply {
-                setShowBadge(false)
-                setSound(null, null)
-            },
-        )
+        if (nm.getNotificationChannel(CHANNEL) == null) {
+            nm.createNotificationChannel(
+                NotificationChannel(CHANNEL, context.getString(R.string.update_channel), NotificationManager.IMPORTANCE_LOW).apply {
+                    setShowBadge(false)
+                    setSound(null, null)
+                },
+            )
+        }
+        if (nm.getNotificationChannel(CHANNEL_ALERT) == null) {
+            nm.createNotificationChannel(
+                NotificationChannel(CHANNEL_ALERT, "${context.getString(R.string.update_channel)} (Notifikasi)", NotificationManager.IMPORTANCE_HIGH).apply {
+                    setShowBadge(true)
+                    enableVibration(true)
+                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                },
+            )
+        }
     }
 
     /** True when the app may post notifications (the permission on Android 13+, and the user's own switch). */
@@ -58,6 +69,24 @@ object UpdateNotifications {
             Intent(context, MainActivity::class.java).setAction(ACTION_SHOW).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+
+    private fun openModwanzOrApp(context: Context, request: Int): PendingIntent {
+        val launch = runCatching { context.packageManager.getLaunchIntentForPackage(UpdateController.MODWANZ_MANAGER_PKG) }.getOrNull()
+        val intent = if (launch != null) {
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            launch.putExtra("target_package", context.packageName)
+            launch.putExtra("app_name", "Valora")
+            launch
+        } else {
+            Intent(context, MainActivity::class.java).setAction(ACTION_SHOW).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
+        return PendingIntent.getActivity(
+            context,
+            request,
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+    }
 
     private fun base(context: Context): NotificationCompat.Builder {
         ensureChannel(context)
@@ -74,13 +103,24 @@ object UpdateNotifications {
         runCatching { NotificationManagerCompat.from(context).cancel(id) }
     }
 
-    /** "Pembaruan tersedia": tapping it opens the app on the update alert. */
+    /** "Pembaruan tersedia": heads-up status bar notification + app icon badge (dot / count 1) + "Perbarui" action. */
     fun available(context: Context, manifest: UpdateManifest) {
+        ensureChannel(context)
+        val title = UpdateController.activeTitle.ifBlank { context.getString(R.string.update_title) }
+        val text = "Versi ${manifest.name} tersedia. Ketuk untuk memperbarui."
         val n =
-            base(context)
-                .setContentTitle(context.getString(R.string.update_title))
-                .setContentText(context.getString(R.string.update_notify_text, manifest.name))
+            NotificationCompat.Builder(context, CHANNEL_ALERT)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .setContentIntent(openApp(context, 1))
+                .addAction(0, context.getString(R.string.update_now), openModwanzOrApp(context, 11))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setDefaults(NotificationCompat.DEFAULT_ALL)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setBadgeIconType(NotificationCompat.BADGE_ICON_SMALL)
+                .setNumber(1)
                 .setAutoCancel(true)
                 .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
                 .build()
