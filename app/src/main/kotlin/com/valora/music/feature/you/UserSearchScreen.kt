@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -444,18 +445,20 @@ private fun PublicOwnerProfileDialog(
                 .background(c.surface)
                 .border(1.dp, c.line, RoundedCornerShape(24.dp)),
         ) {
-            // Unified DeveloperBanner-style Hero: full-bleed Photo/GIF/Video, name bottom-left, ringed avatar bottom-right
+            // Unified YouTab-style Hero: clipped to bounds + opaque bottom fade so video never bleeds below
+            val cardBg = if (c.dark) Color(0xFF111114) else c.background
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(272.dp)
+                    .height(300.dp)
+                    .clipToBounds()
                     .background(Color.Black),
             ) {
                 ProfileBannerMedia(
                     localPath = if (showDetails) selfCustom?.bannerPath else null,
                     remoteModel = if (showDetails) remoteBannerModel else null,
                     fallbackBrush = Brush.verticalGradient(
-                        listOf(accent.copy(alpha = if (c.dark) 0.44f else 0.22f), c.surface),
+                        listOf(accent.copy(alpha = if (c.dark) 0.44f else 0.22f), cardBg),
                     ),
                     contentDescription = "Sampul @${u.username}",
                     modifier = Modifier.fillMaxSize(),
@@ -465,9 +468,9 @@ private fun PublicOwnerProfileDialog(
                         Brush.verticalGradient(
                             0.0f to Color.Transparent,
                             0.38f to Color.Transparent,
-                            0.72f to c.surface.copy(alpha = 0.85f),
-                            0.92f to c.surface,
-                            1.0f to c.surface,
+                            0.72f to cardBg.copy(alpha = 0.85f),
+                            0.92f to cardBg,
+                            1.0f to cardBg,
                         ),
                     ),
                 )

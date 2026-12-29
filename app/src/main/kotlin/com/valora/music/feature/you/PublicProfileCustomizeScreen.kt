@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -800,28 +801,30 @@ private fun PublicProfileLivePreviewCard(
     val badgeSymbol = custom.badgeOption.symbol
     val displayName = if (badgeSymbol != null) "@$username $badgeSymbol" else "@$username"
 
+    val cardBg = if (c.dark) Color(0xFF111114) else c.background
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
-            .background(c.surface)
+            .background(cardBg)
             .border(1.dp, c.line, RoundedCornerShape(22.dp)),
     ) {
-        // Unified Hero Card matching DeveloperBanner style: full-bleed Photo/GIF/Video, name bottom-left, ringed avatar bottom-right
+        // Unified Hero Card matching YouTab style: clipped to bounds, opaque bottom fade so video never bleeds below
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(260.dp)
+                .height(310.dp)
+                .clipToBounds()
                 .background(Color.Black),
         ) {
             if (custom.showBanner) {
                 ProfileBannerMedia(
                     localPath = custom.bannerPath,
-                    fallbackBrush = Brush.linearGradient(
+                    fallbackBrush = Brush.verticalGradient(
                         listOf(
-                            accent.copy(alpha = 0.55f * custom.bgOpacity + 0.18f),
-                            c.surfaceHigh,
-                            c.surface,
+                            accent.copy(alpha = if (c.dark) 0.45f else 0.25f),
+                            cardBg,
+                            cardBg,
                         ),
                     ),
                     modifier = Modifier.fillMaxSize(),
@@ -841,9 +844,9 @@ private fun PublicProfileLivePreviewCard(
                         Brush.verticalGradient(
                             0.0f to Color.Transparent,
                             0.38f to Color.Transparent,
-                            0.72f to c.surface.copy(alpha = 0.85f),
-                            0.92f to c.surface,
-                            1.0f to c.surface,
+                            0.72f to cardBg.copy(alpha = 0.85f),
+                            0.92f to cardBg,
+                            1.0f to cardBg,
                         ),
                     ),
             )
@@ -879,6 +882,7 @@ private fun PublicProfileLivePreviewCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .background(cardBg)
                 .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
             horizontalAlignment = Alignment.Start,
         ) {
