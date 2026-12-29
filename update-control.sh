@@ -9,7 +9,7 @@ ensure_file() {
 {
   "enableUpdate": true,
   "title": "Versi baru tersedia",
-  "versionName": "1.0.1 - modwanz",
+  "versionName": "1.0.0 - modwanz",
   "forceUpdate": false,
   "changelog": "- Perbaikan bug\n- Peningkatan performa"
 }
